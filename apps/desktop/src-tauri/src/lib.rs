@@ -1,6 +1,7 @@
 mod audio;
 mod capture_sources;
 mod cursor;
+mod editor;
 mod geometry;
 mod hud_hit_test;
 mod permissions;
@@ -251,6 +252,21 @@ fn reveal_recording(path: String) -> Result<(), String> {
     recordings::reveal(&path)
 }
 
+#[tauri::command]
+fn load_project(video_path: String) -> Result<Option<serde_json::Value>, String> {
+    editor::load_project(&video_path)
+}
+
+#[tauri::command]
+fn save_project(video_path: String, project: serde_json::Value) -> Result<(), String> {
+    editor::save_project(&video_path, project)
+}
+
+#[tauri::command]
+async fn export_recording(options: editor::ExportOptions) -> Result<String, String> {
+    editor::export(options)
+}
+
 fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
     match event {
         WindowEvent::CloseRequested { api, .. }
@@ -314,7 +330,10 @@ pub fn run() {
             quit_app,
             list_recordings,
             delete_recording,
-            reveal_recording
+            reveal_recording,
+            load_project,
+            save_project,
+            export_recording
         ])
         .setup(|app| {
             let handle = app.handle().clone();

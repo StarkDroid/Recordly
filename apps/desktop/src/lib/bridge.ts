@@ -87,6 +87,27 @@ export interface RecordingEntry {
 	sizeBytes: number;
 }
 
+export interface ExportOptions {
+	input: string;
+	output: string;
+	trimStart: number;
+	trimEnd: number;
+	format: "mp4" | "gif";
+	width?: number;
+	height?: number;
+	fps?: number;
+	overlays?: Array<{
+		kind: string;
+		start: number;
+		end: number;
+		text: string;
+		x: number;
+		y: number;
+		size: number;
+		color: string;
+	}>;
+}
+
 export interface HudRegion {
 	x: number;
 	y: number;
@@ -228,6 +249,18 @@ export function deleteRecording(path: string): Promise<void> {
 
 export function revealRecording(path: string): Promise<void> {
 	return invoke<void>("reveal_recording", { path });
+}
+
+export function loadProject(videoPath: string): Promise<unknown | null> {
+	return invoke<unknown | null>("load_project", { videoPath });
+}
+
+export function saveProject(videoPath: string, project: unknown): Promise<void> {
+	return invoke<void>("save_project", { videoPath, project });
+}
+
+export function exportRecording(options: ExportOptions): Promise<string> {
+	return invoke<string>("export_recording", { options });
 }
 
 export function onStopRecording(handler: () => void): Promise<UnlistenFn> {

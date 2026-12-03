@@ -718,6 +718,10 @@ pub fn finish_onboarding_intro(app: &AppHandle) -> Result<(), String> {
 
 /// Startup path: HUD hidden behind the logo reveal, intro on top.
 pub fn bootstrap(app: &AppHandle) -> Result<(), String> {
+    if std::env::var_os("RECORDLY_OPEN_EDITOR").is_some() {
+        open(app, WindowKind::Editor)?;
+        return Ok(());
+    }
     let hud = match app.get_webview_window(WindowKind::HudOverlay.label()) {
         Some(window) => window,
         None => create_window_with_visibility(app, WindowKind::HudOverlay, None, false)?,
