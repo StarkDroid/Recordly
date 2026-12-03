@@ -56,9 +56,11 @@ design preview but is not part of the normal launch path.
 
 ### Source selector and capture picker
 
-- Displays come from `list_monitors`; Windows device names are mapped to
-  `Built-in Display` / `Display N`.
-- Selecting a display broadcasts `recordly://selected-source` and updates the
+- Displays and top-level windows are enumerated on Windows; thumbnails come
+  from GDI/PrintWindow at 320x180 and are returned as data URLs.
+- Windows device names are mapped to `Built-in Display` / `Display N`, and the
+  installer's own HUD/overlay windows are filtered out.
+- Selecting a source broadcasts `recordly://selected-source` and updates the
   HUD.
 - The capture picker supports whole-display and drag-area selection and reports
   the area through `accept_capture_area`.
@@ -99,8 +101,8 @@ Events: `recordly://stop-recording`, `recordly://selected-source`,
 
 - HUD bar drag inside the full-screen window, capture protection and floating
   webcam preview need the capture pipeline.
-- Source rows list displays only; windows, thumbnails and real capture arrive
-  with Windows Graphics Capture.
+- Window thumbnails use GDI/PrintWindow; Windows Graphics Capture will replace
+  them and provide live window tracking.
 - The update toast renders preview payloads from the query string until the
   update feed exists.
 - The intro glass shader and soundtrack are not ported.

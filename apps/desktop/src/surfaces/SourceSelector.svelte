@@ -3,12 +3,13 @@
 	import {
 		closeWindow,
 		isTauri,
+		listCaptureSources,
 		listMonitors,
 		setSelectedSource,
-		type MonitorInfo,
+		type CaptureSource,
 	} from "../lib/bridge";
 
-	let monitors = $state<MonitorInfo[]>([]);
+	let sources = $state<CaptureSource[]>([]);
 	let loading = $state(true);
 	let selecting = $state(false);
 	let error = $state<string | null>(null);
@@ -17,7 +18,19 @@
 		loading = true;
 		error = null;
 		try {
-			monitors = isTauri() ? await listMonitors() : [];
+			if (isTauri()) {
+				sources = await listCaptureSources();
+			} else {
+				const monitors = await listMonitors();
+				sources = monitors.map((monitor, index) => ({
+					id: `screen:${index}`,
+					name: monitor.primary ? "Built-in Display" : `Display ${index + 1}`,
+					kind: "screen",
+					thumbnail: null,
+					displayId: String(index),
+					appName: null,
+				}));
+			}
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : String(cause);
 		} finally {
@@ -33,12 +46,11 @@
 		}
 	}
 
-	async function select(monitor: MonitorInfo, index: number) {
+	async function select(source: CaptureSource) {
 		if (selecting) return;
 		selecting = true;
-		const name = displayName(monitor, index);
 		try {
-			if (isTauri()) await setSelectedSource(name);
+			if (isTauri()) await setSelectedSource(source.name);
 			close();
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : String(cause);
@@ -47,23 +59,8 @@
 		}
 	}
 
-	function displayName(monitor: MonitorInfo, index: number) {
-		const name = monitor.name?.trim();
-		if (!name || /^\\\\\.\\DISPLAY/i.test(name) || /^DISPLAY\d/i.test(name)) {
-			return monitor.primary ? "Built-in Display" : `Display ${index + 1}`;
-		}
-		return name;
-	}
-
-	function label(monitor: MonitorInfo, index: number) {
-		const name = displayName(monitor, index);
-		return monitor.primary ? `${name} — Primary` : name;
-	}
-
-	function dimensions(monitor: MonitorInfo) {
-		const factor = monitor.scaleFactor || 1;
-		return `${Math.round(monitor.width / factor)} × ${Math.round(monitor.height / factor)}`;
-	}
+	const screens = $derived(sources.filter((source) => source.kind === "screen"));
+	const windows = $derived(sources.filter((source) => source.kind === "window"));
 
 	onMount(() => {
 		void refresh();
@@ -89,43 +86,59 @@
 			<p class="source-error" role="alert">{error}</p>
 		{/if}
 
-		{#if loading || monitors.length === 0}
+		{#if loading || sources.length === 0}
 			<p class="source-status" role="status">
 				{loading ? "Loading sources…" : "No sources found"}
 			</p>
 		{:else}
-			<section class="source-section">
-				<h2>Screens</h2>
-				<div class="source-list">
-					{#each monitors as monitor, index (monitor.name ?? index)}
-						<button
-							class="source-row"
-							type="button"
-							disabled={selecting}
-							onclick={() => void select(monitor, index)}
-						>
-							<span class="source-thumb" aria-hidden="true">
-								<svg viewBox="0 0 160 90" width="80" height="45">
-									<defs>
-										<linearGradient id={`screen-${index}`} x1="0" y1="0" x2="1" y2="1">
-											<stop offset="0" stop-color="#1e3a8a" />
-											<stop offset="1" stop-color="#0f766e" />
-										</linearGradient>
-									</defs>
-									<rect width="160" height="90" rx="6" fill={`url(#screen-${index})`} />
-									<rect x="12" y="14" width="88" height="6" rx="3" fill="#fff" opacity=".5" />
-									<rect x="12" y="26" width="60" height="5" rx="2.5" fill="#fff" opacity=".3" />
-									<rect x="12" y="56" width="136" height="22" rx="5" fill="#000" opacity=".22" />
-								</svg>
-							</span>
-							<span class="source-copy">
-								<span class="source-name">{label(monitor, index)}</span>
-								<span class="source-meta">{dimensions(monitor)}</span>
-							</span>
-						</button>
-					{/each}
-				</div>
-			</section>
+			{#each [{ label: "Screens", items: screens }, { label: "Windows", items: windows }] as group (group.label)}
+				{#if group.items.length > 0}
+					<section class="source-section">
+						<h2>{group.label}</h2>
+						<div class="source-list">
+							{#each group.items as source (source.id)}
+								<button
+									class="source-row"
+									type="button"
+									disabled={selecting}
+									onclick={() => void select(source)}
+								>
+									<span class="source-thumb" aria-hidden="true">
+										{#if source.thumbnail}
+											<img src={source.thumbnail} alt="" />
+										{:else}
+											<svg viewBox="0 0 160 90" width="80" height="45">
+												<defs>
+													<linearGradient
+														id={`fallback-${source.id.replace(/[^a-z0-9]/gi, "-")}`}
+														x1="0"
+														y1="0"
+														x2="1"
+														y2="1"
+													>
+														<stop offset="0" stop-color="#1e3a8a" />
+														<stop offset="1" stop-color="#0f766e" />
+													</linearGradient>
+												</defs>
+												<rect
+													width="160"
+													height="90"
+													rx="6"
+													fill={`url(#fallback-${source.id.replace(/[^a-z0-9]/gi, "-")})`}
+												/>
+												<rect x="12" y="14" width="88" height="6" rx="3" fill="#fff" opacity=".5" />
+												<rect x="12" y="26" width="60" height="5" rx="2.5" fill="#fff" opacity=".3" />
+												<rect x="12" y="56" width="136" height="22" rx="5" fill="#000" opacity=".22" />
+											</svg>
+										{/if}
+									</span>
+									<span class="source-name">{source.name}</span>
+								</button>
+							{/each}
+						</div>
+					</section>
+				{/if}
+			{/each}
 		{/if}
 	</div>
 
@@ -225,6 +238,8 @@
 		background: transparent;
 		color: var(--foreground);
 		font-family: inherit;
+		font-size: 13px;
+		font-weight: 500;
 		text-align: left;
 		cursor: pointer;
 		transition: background-color 120ms ease;
@@ -252,24 +267,19 @@
 		line-height: 0;
 	}
 
-	.source-copy {
-		display: flex;
-		min-width: 0;
-		flex-direction: column;
-		gap: 2px;
+	.source-thumb img {
+		display: block;
+		width: 80px;
+		height: 45px;
+		object-fit: cover;
 	}
 
 	.source-name {
+		min-width: 0;
+		flex: 1;
 		overflow: hidden;
-		font-size: 13px;
-		font-weight: 500;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	.source-meta {
-		color: var(--muted);
-		font-size: 11px;
 	}
 
 	.source-footer {

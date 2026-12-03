@@ -47,6 +47,7 @@ live update payloads. Phase 2 (capture and audio) is next.
   idle/recording/paused controls and mic, camera and countdown popovers.
 - Source selector, countdown, update toast, capture picker, onboarding, logo
   reveal, permission accessory, tray menu and single-instance behavior.
+- Display and window source discovery with live thumbnails for the selector.
 - HUD is hidden while the editor or a full-screen surface is open so the
   Windows layered-window compositor never paints a black overlay.
 - Signing deliberately deferred until the port is complete.

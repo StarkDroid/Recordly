@@ -496,10 +496,10 @@ fn create_window_with_visibility(
 
     let window = builder.build().map_err(|error| error.to_string())?;
     let _ = window.set_decorations(false);
-    strip_native_frame(&window);
     if !kind.resizable() {
         let _ = window.set_resizable(false);
     }
+    strip_native_frame(&window);
     if kind == WindowKind::HudOverlay {
         window
             .set_ignore_cursor_events(true)
@@ -513,10 +513,10 @@ fn create_window_with_visibility(
     if show {
         window.show().map_err(|error| error.to_string())?;
         let _ = window.set_decorations(false);
-        strip_native_frame(&window);
         if !kind.resizable() {
             let _ = window.set_resizable(false);
         }
+        strip_native_frame(&window);
         if focus {
             window.set_focus().map_err(|error| error.to_string())?;
         }
@@ -584,8 +584,8 @@ pub fn open_capture_picker(app: &AppHandle) -> Result<Vec<WindowInfo>, String> {
         .build()
         .map_err(|error| error.to_string())?;
         let _ = window.set_decorations(false);
-        strip_native_frame(&window);
         let _ = window.set_resizable(false);
+        strip_native_frame(&window);
         window.show().map_err(|error| error.to_string())?;
         windows.push(WindowInfo {
             kind: WindowKind::CapturePicker,

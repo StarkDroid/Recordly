@@ -45,6 +45,15 @@ export interface RecordingState {
 	sourceName: string;
 }
 
+export interface CaptureSource {
+	id: string;
+	name: string;
+	kind: "screen" | "window";
+	thumbnail: string | null;
+	displayId: string | null;
+	appName: string | null;
+}
+
 export interface HudRegion {
 	x: number;
 	y: number;
@@ -93,6 +102,10 @@ export function listWindows(): Promise<WindowInfo[]> {
 
 export function listMonitors(): Promise<MonitorInfo[]> {
 	return invoke<MonitorInfo[]>("list_monitors");
+}
+
+export function listCaptureSources(): Promise<CaptureSource[]> {
+	return invoke<CaptureSource[]>("list_capture_sources");
 }
 
 export function finishOnboardingIntro(): Promise<void> {

@@ -70,8 +70,10 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
       and drawing shortcuts, so they move with those features.
 - [x] **done** Single-instance behavior and app lifecycle.
 
-## Phase 2 — recording pipeline
+## Phase 2 - recording pipeline
 
+- [x] **done** Enumerate displays and top-level windows with thumbnails for the
+      source selector.
 - [ ] **next** Windows Graphics Capture for displays and windows.
 - [ ] **next** Cursor telemetry capture and storage.
 - [ ] **next** WASAPI microphone capture.

@@ -1,3 +1,4 @@
+mod capture_sources;
 mod geometry;
 mod hud_hit_test;
 mod permissions;
@@ -89,6 +90,11 @@ async fn hide_window(
 #[tauri::command]
 async fn close_window(app: AppHandle, kind: WindowKind) -> Result<(), String> {
     window_manager::close(&app, kind)
+}
+
+#[tauri::command]
+async fn list_capture_sources(app: AppHandle) -> Vec<capture_sources::CaptureSource> {
+    capture_sources::discover(&app)
 }
 
 #[tauri::command]
@@ -229,6 +235,7 @@ pub fn run() {
             hide_window,
             close_window,
             list_windows,
+            list_capture_sources,
             list_monitors,
             finish_onboarding_intro,
             permission_status,
