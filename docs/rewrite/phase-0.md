@@ -12,7 +12,7 @@ gates that keep the rewrite honest.
 - [x] Branch `rewrite/tauri` from `feat/local-production` at `c42fbb33`.
 - [x] Keep the legacy app runnable in `E:\Recordly` as the parity reference.
 - [x] Add the rewrite app under `apps/desktop` in a separate worktree.
-- [ ] Push the phase-0 commit to `fork/rewrite/tauri`.
+- [x] Push the phase-0 commit to `fork/rewrite/tauri`.
 
 ### Shell
 
@@ -50,17 +50,18 @@ gates that keep the rewrite honest.
 - [x] `svelte-check` passes.
 - [x] Renderer production build passes.
 - [x] `cargo test -p recordly-core` passes.
-- [ ] MSVC toolchain verified and release build produced with it.
+- [x] MSVC toolchain verified and release build produced with it.
 - [x] CI workflow for renderer, Rust and visual regression.
 - [x] Playwright visual regression against the shell.
 - [x] Bundle-size budget script.
 - [x] Startup and idle-memory measurement script.
+- [x] Release performance baseline captured.
 - [ ] Accessibility smoke test.
 
 ### Packaging and signing
 
-- [ ] NSIS installer produced by Tauri.
-- [ ] Installer and app icons match the reference.
+- [x] NSIS installer produced by Tauri.
+- [x] Installer and app icons match the reference.
 - [ ] Update feed and signature verification.
 - [ ] Free OSS signing applications submitted.
 - [ ] Windows signing and macOS notarization intentionally deferred until a
@@ -68,15 +69,14 @@ gates that keep the rewrite honest.
 
 ## Toolchain note
 
-The machine currently has both Rust toolchains:
+The machine now has the supported MSVC toolchain:
 
-- `stable-x86_64-pc-windows-msvc` is the default, but Visual Studio's C++
-  workload was not installed when Phase 0 started.
-- `stable-x86_64-pc-windows-gnu` can build and run the shell, but the GNU linker
-  prints `.rsrc merge failure: multiple non-default manifests` and is not the
-  supported Tauri Windows toolchain.
+- `stable-x86_64-pc-windows-msvc` is the default and produced the release build
+  and NSIS installer.
+- `stable-x86_64-pc-windows-gnu` remains available as a development fallback,
+  but its linker prints `.rsrc merge failure: multiple non-default manifests`.
 
-Install the supported toolchain:
+Visual Studio Build Tools were installed with the C++ workload:
 
 ```powershell
 winget install --id Microsoft.VisualStudio.2022.BuildTools `
@@ -84,7 +84,7 @@ winget install --id Microsoft.VisualStudio.2022.BuildTools `
   --override "--wait --quiet --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 ```
 
-Then verify:
+Verify:
 
 ```powershell
 & "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" `

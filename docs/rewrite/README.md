@@ -41,10 +41,9 @@ docs/rewrite/                 Rewrite architecture, parity and signing docs
 - Visual Studio 2022 Build Tools with **Desktop development with C++**
 - Git
 
-The current machine can build the shell with the GNU Rust toolchain as a
-fallback, but MSVC is the supported Tauri Windows toolchain. The GNU linker
-emits a manifest-merge warning, so release artifacts must be produced with
-MSVC.
+The MSVC toolchain is installed and the release build is verified. The GNU Rust
+toolchain can still build the shell as a development fallback, but its linker
+emits a manifest-merge warning; release artifacts must be produced with MSVC.
 
 ## Run
 
@@ -89,4 +88,5 @@ npm run tauri:build
 - [Design tokens](design-tokens.json)
 - [Phase 0](phase-0.md)
 - [Reference baseline](reference-baseline.md)
+- [Performance](performance.md)
 - [Code signing](signing.md)
