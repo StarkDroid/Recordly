@@ -415,6 +415,10 @@
 		window.addEventListener("keydown", onKey);
 		window.addEventListener("pointermove", moveBar);
 		window.addEventListener("pointerup", finishBarDrag);
+		const onStorage = (event: StorageEvent) => {
+			if (event.key === "recordly.hud.offset") barOffset = loadBarOffset();
+		};
+		window.addEventListener("storage", onStorage);
 
 		const regionTimer = setInterval(reportRegions, 250);
 		reportRegions();
@@ -423,6 +427,7 @@
 			window.removeEventListener("keydown", onKey);
 			window.removeEventListener("pointermove", moveBar);
 			window.removeEventListener("pointerup", finishBarDrag);
+			window.removeEventListener("storage", onStorage);
 			clearInterval(regionTimer);
 			if (startTimer) clearTimeout(startTimer);
 			if (recordTimer) clearInterval(recordTimer);
@@ -615,7 +620,7 @@
 				</div>
 			{:else}
 				<div class="hud-controls">
-					<span class="hud-grip" role="presentation" title="Drag recording controls" onpointerdown={beginBarDrag}>
+					<span class="hud-grip" role="presentation" title="Drag recording controls · double-click to reset" onpointerdown={beginBarDrag} ondblclick={() => { barOffset = { x: 0, y: 0 }; localStorage.removeItem("recordly.hud.offset"); }}>
 						<i></i><i></i><i></i><i></i><i></i><i></i>
 					</span>
 					<button

@@ -61,8 +61,9 @@ relinking remain.
 ## Backend commands
 
 `list_recordings`, `delete_recording`, `reveal_recording`, `import_recording`,
-`ensure_recording_thumbnail`, `import_wallpaper`, `load_project`,
-`save_project`, `export_captions`, `export_recording`, `cancel_export`.
+`ensure_recording_thumbnail`, `import_wallpaper`, `save_webcam`,
+`load_project`, `save_project`, `export_captions`, `export_recording`,
+`cancel_export`.
 
 ## Known gaps
 

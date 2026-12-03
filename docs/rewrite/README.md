@@ -23,7 +23,7 @@ recording, editing and export pipelines are still Phase 2 to Phase 4 work.
 | Audio and cursor | WASAPI system/microphone capture, device selection and cursor telemetry |
 | Editor | Project library, scene styling, timeline, annotations, captions, cursor, zoom and crop |
 | Export | MP4/GIF with scene, cursor, text, captions, zoom, crop, audio and progress |
-| Windows audio/cursor/webcam backends | Audio and cursor landed; webcam is still open |
+| Windows media backends | WASAPI audio, cursor telemetry and webcam capture |
 | Legacy Electron/React app | Kept runnable as the parity reference |
 | CI and visual regression | Running with screenshot and bundle budgets |
 | Reference screenshots | Captured for every window state |
@@ -34,7 +34,7 @@ display/window recording, WASAPI audio, microphone selection, cursor telemetry,
 thumbnails and the finalizing UI; webcam and interruption recovery remain. Phase
 3 has the editor shell, library, scene/frame styling, timeline editing,
 annotations, captions, cursor styling, zoom, crop, autosave and export; generated
-captions, video wallpapers, webcam editing and relinking remain. Phase 4 has
+captions, video wallpapers, webcam hardware validation and relinking remain. Phase 4 has
 MP4/GIF export with progress, cancel and diagnostics; ffmpeg/ffprobe bundle
 from `resources/` when provisioned before a release build.
 

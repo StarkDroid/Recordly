@@ -85,6 +85,11 @@
 		mirror: boolean;
 		radius: number;
 	}
+	interface CaptionStyle {
+		size: number;
+		color: string;
+		background: string;
+	}
 	interface ProjectState {
 		version: number;
 		trimStart: number;
@@ -94,6 +99,7 @@
 		cursor: CursorState;
 		frame: FrameState;
 		webcam: WebcamState;
+		captionStyle: CaptionStyle;
 		zooms: ZoomRegion[];
 		annotations: Annotation[];
 		captions: Caption[];
@@ -325,6 +331,7 @@
 				mirror: true,
 				radius: 14,
 			},
+			captionStyle: { size: 24, color: "#ffffff", background: "#000000" },
 			zooms: [],
 			annotations: [],
 			captions: [],
@@ -351,6 +358,7 @@
 				crop: { ...base.frame.crop, ...(value.frame?.crop ?? {}) },
 			},
 			webcam: { ...base.webcam, ...(value.webcam ?? {}) },
+			captionStyle: { ...base.captionStyle, ...(value.captionStyle ?? {}) },
 			zooms: Array.isArray(value.zooms) ? value.zooms : [],
 			annotations: Array.isArray(value.annotations) ? value.annotations : [],
 			captions: Array.isArray(value.captions) ? value.captions : [],
@@ -1108,8 +1116,8 @@
 				text: caption.text,
 				x: 0.5,
 				y: 0.92,
-				size: 24,
-				color: "#ffffff",
+				size: project.captionStyle.size,
+				color: project.captionStyle.color,
 			})),
 		];
 		try {
@@ -1178,6 +1186,11 @@
 
 	function recordNew() {
 		void showWindow("hud-overlay");
+	}
+
+	function resetHudPosition() {
+		localStorage.removeItem("recordly.hud.offset");
+		toast = "HUD position reset";
 	}
 
 	async function importVideo() {
@@ -1743,7 +1756,7 @@
 								{/if}
 
 								{#if visibleCaption}
-									<div class="preview-caption">{visibleCaption.text}</div>
+									<div class="preview-caption" style={`font-size:${project.captionStyle.size}px;color:${project.captionStyle.color};background:${project.captionStyle.background}cc;`}>{visibleCaption.text}</div>
 								{/if}
 								</div>
 							</div>
@@ -2054,6 +2067,17 @@
 							</div>
 						{/if}
 						{#if project.captions.length > 0}
+							<div class="panel-block">
+								<p class="panel-eyebrow">Caption style</p>
+								<label class="slider-row">
+									<span>Font size · {project.captionStyle.size}px</span>
+									<input type="range" min="12" max="64" step="1" value={project.captionStyle.size} oninput={(event) => commit((next) => { next.captionStyle.size = Number(event.currentTarget.value); })} />
+								</label>
+								<div class="field-row">
+									<label class="field"><span>Text colour</span><input type="color" value={project.captionStyle.color} oninput={(event) => commit((next) => { next.captionStyle.color = event.currentTarget.value; })} /></label>
+									<label class="field"><span>Background</span><input type="color" value={project.captionStyle.background} oninput={(event) => commit((next) => { next.captionStyle.background = event.currentTarget.value; })} /></label>
+								</div>
+							</div>
 							<div class="caption-export-row">
 								<button type="button" disabled={captionExporting !== null} onclick={() => void exportCaptionFile("srt")}>{captionExporting === "srt" ? "Saving…" : "Export SRT"}</button>
 								<button type="button" disabled={captionExporting !== null} onclick={() => void exportCaptionFile("vtt")}>{captionExporting === "vtt" ? "Saving…" : "Export VTT"}</button>
@@ -2173,6 +2197,10 @@
 					<div class="settings-card row-card">
 						<div><strong>Recordings folder</strong><span>%USERPROFILE%\Videos\Recordly</span></div>
 						<button type="button" onclick={() => selected && revealRecording(selected.path)}>Open folder</button>
+					</div>
+					<div class="settings-card row-card">
+						<div><strong>Recording HUD</strong><span>Restore the bar to the bottom centre.</span></div>
+						<button type="button" onclick={resetHudPosition}>Reset position</button>
 					</div>
 				{:else if settingsSection === "recording"}
 					<h2>Recording</h2>
