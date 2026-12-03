@@ -6,9 +6,9 @@ implementations only; they are not part of the target architecture.
 
 ## Status
 
-Phase 0 is the foundation phase. It does not port editor features yet. It
-establishes the branch, the app shell, the design-token source of truth, the
-media-core contracts, the parity inventory and the quality gates.
+Phase 1 is the window and presence phase. It ports every window type, the
+onboarding and permission surfaces, the tray and single-instance behavior. The
+recording, editing and export pipelines are still Phase 2 to Phase 4 work.
 
 | Area | State |
 | --- | --- |
@@ -16,13 +16,17 @@ media-core contracts, the parity inventory and the quality gates.
 | Svelte 5 renderer | Scaffolded with Vite 8, TypeScript and Tailwind 4 |
 | Design tokens | Extracted from the current packaged dark theme |
 | Rust media core | Contract crate with capture, audio, cursor, export and timeline types |
+| Window manager | Editor, HUD, source picker, countdown, update toast, capture picker, onboarding, intro and permission accessory |
+| Onboarding and permissions | Windows reports permissions as allowed and skips the prompt |
+| Tray and lifecycle | Tray menu, stop-from-tray event and single-instance focus |
 | Windows capture/audio/export backends | Not ported yet |
 | Legacy Electron/React app | Kept runnable as the parity reference |
 | CI and visual regression | Scaffolded, budgets being calibrated |
 | Reference screenshots | Captured for every window state |
 
-Phase 0 is complete except for an accessibility smoke test and recorded
-reference clips. Phase 1 (window manager, onboarding, permissions, tray) is next.
+Phase 0 is complete except for recorded reference clips. Phase 1 is complete
+except for HUD drag/capture protection (which needs the capture pipeline) and
+live update payloads. Phase 2 (capture and audio) is next.
 
 ## Progress log
 
@@ -37,6 +41,14 @@ reference clips. Phase 1 (window manager, onboarding, permissions, tray) is next
   startup and ~182 MB idle private memory.
 - Reference screenshots captured for every window state, plus editor main,
   export, annotation, home and settings surfaces.
+- Phase 1 window manager: all nine window types with reference geometry,
+  frameless chrome, transparency and per-monitor capture pickers.
+- HUD overlay: click-through cursor watcher, interactive-region reporting,
+  idle/recording/paused controls and mic, camera and countdown popovers.
+- Source selector, countdown, update toast, capture picker, onboarding, logo
+  reveal, permission accessory, tray menu and single-instance behavior.
+- HUD is hidden while the editor or a full-screen surface is open so the
+  Windows layered-window compositor never paints a black overlay.
 - Signing deliberately deferred until the port is complete.
 
 
@@ -108,6 +120,7 @@ npm run tauri:build
 - [Architecture](architecture.md)
 - [Design tokens](design-tokens.json)
 - [Phase 0](phase-0.md)
+- [Phase 1](phase-1.md)
 - [Reference baseline](reference-baseline.md)
 - [Reference screenshots](reference/README.md)
 - [Performance](performance.md)

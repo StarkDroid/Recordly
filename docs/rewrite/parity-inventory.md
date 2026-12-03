@@ -16,14 +16,14 @@ not the feature; **pending** means the feature still has to be ported;
 | Window | Query value | Reference geometry and behavior | Status |
 | --- | --- | --- | --- |
 | Editor | `editor` | Full primary work area, frameless on Windows, min 800×600, background `#000000`, custom controls | Scaffolded |
-| HUD overlay | `hud-overlay` | Transparent, always on top, click-through regions, draggable, detached webcam preview | Pending |
-| Source selector | `source-selector` | 620×640, min height 420, max 760, centered, transparent, always on top | Pending |
-| Countdown | `countdown` | 200×200 centered, transparent, always on top, no taskbar entry | Pending |
-| Update toast | `update-toast` | 420×236, top center, transparent, always on top | Pending |
-| Capture picker | `capture-picker` | Full display, transparent, region/window selection overlay | Pending |
-| Onboarding | `onboarding` | Square, 85% of work-area height, centered, frameless, background `#111214` | Pending |
-| Onboarding intro | `onboarding-intro` | Full display, logo reveal, soundtrack handoff | Pending |
-| Permission accessory | `permission-accessory` | Small permission callout owned by a parent window | Pending |
+| HUD overlay | `hud-overlay` | Transparent, always on top, click-through regions, draggable, detached webcam preview | Scaffolded |
+| Source selector | `source-selector` | 620×640, min height 420, max 760, centered, transparent, always on top | Scaffolded |
+| Countdown | `countdown` | 200×200 centered, transparent, always on top, no taskbar entry | Scaffolded |
+| Update toast | `update-toast` | 420×236, top center, transparent, always on top | Scaffolded |
+| Capture picker | `capture-picker` | Full display, transparent, region/window selection overlay | Scaffolded |
+| Onboarding | `onboarding` | Square, 85% of work-area height, centered, frameless, background `#111214` | Scaffolded |
+| Onboarding intro | `onboarding-intro` | Full display, logo reveal, soundtrack handoff | Scaffolded |
+| Permission accessory | `permission-accessory` | Small permission callout owned by a parent window | Scaffolded |
 
 ## Recording and launch
 

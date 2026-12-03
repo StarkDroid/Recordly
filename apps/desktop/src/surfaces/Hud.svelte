@@ -1,0 +1,713 @@
+<script lang="ts">
+	import { onMount } from "svelte";
+	import Icon from "../lib/Icon.svelte";
+	import {
+		getSelectedSource,
+		hideWindow,
+		isTauri,
+		onSelectedSource,
+		onStopRecording,
+		openWindow,
+		setHudInteractiveRegions,
+		setRecordingState,
+		type HudRegion,
+	} from "../lib/bridge";
+
+	type Popover = "mic" | "cam" | "countdown" | null;
+
+	const DEVICE_FALLBACK = [
+		{ deviceId: "default", label: "Microphone Array (Realtek Audio)" },
+		{ deviceId: "mic-usb", label: "USB Condenser Microphone" },
+	];
+	const CAMERA_FALLBACK = [{ deviceId: "default", label: "HD Pro Webcam C920" }];
+	const COUNTDOWN_OPTIONS = [0, 3, 5, 10];
+
+	let popover = $state<Popover>(null);
+	let selectedSource = $state<string | null>(null);
+	let microphoneEnabled = $state(false);
+	let systemAudioEnabled = $state(false);
+	let webcamEnabled = $state(false);
+	let countdownDelay = $state(
+		Number.parseInt(localStorage.getItem("recordly.launch.countdown") ?? "0", 10) || 0,
+	);
+	let micDevices = $state(DEVICE_FALLBACK);
+	let cameraDevices = $state(CAMERA_FALLBACK);
+	let selectedMic = $state("default");
+	let selectedCamera = $state("default");
+
+	let recording = $state(false);
+	let paused = $state(false);
+	let elapsed = $state(0);
+	let starting = $state(false);
+	let startTimer: ReturnType<typeof setTimeout> | null = null;
+	let recordTimer: ReturnType<typeof setInterval> | null = null;
+
+	const timerText = $derived(
+		`${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`,
+	);
+	const sourceLabel = $derived(selectedSource ?? "Pick source");
+
+	function setDelay(value: number) {
+		countdownDelay = value;
+		localStorage.setItem("recordly.launch.countdown", String(value));
+		popover = null;
+	}
+
+	function startRecording() {
+		if (starting || recording) return;
+		starting = true;
+		if (isTauri()) {
+			void setRecordingState(true, selectedSource ?? "Display").catch(() => undefined);
+		}
+		const begin = () => {
+			starting = false;
+			recording = true;
+			paused = false;
+			elapsed = 0;
+			recordTimer = setInterval(() => {
+				if (!paused) elapsed += 1;
+			}, 1000);
+		};
+		if (countdownDelay > 0) {
+			void openWindow("countdown", { seconds: countdownDelay }).catch(() => undefined);
+			startTimer = setTimeout(begin, countdownDelay * 1000);
+		} else {
+			begin();
+		}
+	}
+
+	function stopRecording() {
+		if (startTimer) clearTimeout(startTimer);
+		startTimer = null;
+		starting = false;
+		recording = false;
+		paused = false;
+		if (recordTimer) clearInterval(recordTimer);
+		recordTimer = null;
+		elapsed = 0;
+		if (isTauri()) {
+			void setRecordingState(false).catch(() => undefined);
+		}
+	}
+
+	function togglePause() {
+		paused = !paused;
+	}
+
+	async function pickSource() {
+		try {
+			await openWindow("source-selector");
+		} catch {
+			// The source selector is unavailable in the renderer-only preview.
+		}
+	}
+
+	async function openHome() {
+		try {
+			await openWindow("editor");
+		} catch {
+			// The editor is a separate window in the packaged app.
+		}
+	}
+
+	function hideHud() {
+		if (isTauri()) {
+			void hideWindow("hud-overlay");
+		} else {
+			window.close();
+		}
+	}
+
+	function reportRegions() {
+		if (!isTauri()) return;
+		const regions: HudRegion[] = [];
+		for (const element of document.querySelectorAll<HTMLElement>("[data-hud-interactive]")) {
+			const rect = element.getBoundingClientRect();
+			if (rect.width > 0 && rect.height > 0) {
+				regions.push({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
+			}
+		}
+		void setHudInteractiveRegions(regions).catch(() => undefined);
+	}
+
+	onMount(() => {
+		let unlistenSource: (() => void) | undefined;
+		let unlistenStop: (() => void) | undefined;
+		if (isTauri()) {
+			void getSelectedSource()
+				.then((source) => {
+					selectedSource = source;
+				})
+				.catch(() => undefined);
+			void onSelectedSource((event) => {
+				selectedSource = event.payload;
+			}).then((unlisten) => {
+				unlistenSource = unlisten;
+			});
+			void onStopRecording(() => stopRecording()).then((unlisten) => {
+				unlistenStop = unlisten;
+			});
+		}
+
+		void navigator.mediaDevices
+			?.enumerateDevices()
+			.then((devices) => {
+				const mics = devices
+					.filter((device) => device.kind === "audioinput")
+					.map((device, index) => ({
+						deviceId: device.deviceId || `mic-${index}`,
+						label: device.label || `Microphone ${index + 1}`,
+					}));
+				const cameras = devices
+					.filter((device) => device.kind === "videoinput")
+					.map((device, index) => ({
+						deviceId: device.deviceId || `camera-${index}`,
+						label: device.label || `Camera ${index + 1}`,
+					}));
+				if (mics.length > 0) {
+					micDevices = mics;
+					selectedMic = mics[0].deviceId;
+				}
+				if (cameras.length > 0) {
+					cameraDevices = cameras;
+					selectedCamera = cameras[0].deviceId;
+				}
+			})
+			.catch(() => undefined);
+
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === "Escape") popover = null;
+		};
+		window.addEventListener("keydown", onKey);
+
+		const regionTimer = setInterval(reportRegions, 250);
+		reportRegions();
+
+		return () => {
+			window.removeEventListener("keydown", onKey);
+			clearInterval(regionTimer);
+			if (startTimer) clearTimeout(startTimer);
+			if (recordTimer) clearInterval(recordTimer);
+			unlistenSource?.();
+			unlistenStop?.();
+		};
+	});
+
+	$effect(() => {
+		// Popovers change the interactive area immediately.
+		void popover;
+		const frame = requestAnimationFrame(reportRegions);
+		return () => cancelAnimationFrame(frame);
+	});
+</script>
+
+<div class="hud-root">
+	<div class="hud-column">
+		{#if popover === "mic"}
+			<div class="hud-popover hud-popover-start" data-hud-interactive>
+				<button
+					class="hud-row"
+					type="button"
+					data-selected={systemAudioEnabled}
+					onclick={() => (systemAudioEnabled = !systemAudioEnabled)}
+				>
+					<Icon name="volumeLoud" size={16} weight={systemAudioEnabled ? "fill" : "regular"} />
+					<span>Computer audio</span>
+				</button>
+				<div class="hud-label">Microphone</div>
+				{#if !microphoneEnabled}
+					<p class="hud-note">Select a microphone to enable</p>
+				{/if}
+				{#each micDevices as device (device.deviceId)}
+					<button
+						class="hud-row hud-device-row"
+						type="button"
+						data-selected={microphoneEnabled && selectedMic === device.deviceId}
+						onclick={() => {
+							microphoneEnabled = true;
+							selectedMic = device.deviceId;
+							popover = null;
+						}}
+					>
+						<Icon name="microphone" size={16} />
+						<span class="hud-device-label">{device.label}</span>
+						<span class="hud-level" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+					</button>
+				{/each}
+				{#if microphoneEnabled}
+					<button
+						class="hud-row"
+						type="button"
+						onclick={() => {
+							microphoneEnabled = false;
+							popover = null;
+						}}
+					>
+						<Icon name="close" size={16} />
+						<span>Turn off microphone</span>
+					</button>
+				{/if}
+			</div>
+		{:else if popover === "cam"}
+			<div class="hud-popover hud-popover-start" data-hud-interactive>
+				<div class="hud-label">Webcam</div>
+				{#if !webcamEnabled}
+					<p class="hud-note">Select a webcam to enable</p>
+				{/if}
+				{#each cameraDevices as device (device.deviceId)}
+					<button
+						class="hud-row"
+						type="button"
+						data-selected={webcamEnabled && selectedCamera === device.deviceId}
+						onclick={() => {
+							webcamEnabled = true;
+							selectedCamera = device.deviceId;
+							popover = null;
+						}}
+					>
+						<Icon name="videocamera" size={16} weight={webcamEnabled ? "fill" : "regular"} />
+						<span class="hud-device-label">{device.label}</span>
+					</button>
+				{/each}
+			</div>
+		{:else if popover === "countdown"}
+			<div class="hud-popover hud-popover-center" data-hud-interactive>
+				<div class="hud-label">Countdown delay</div>
+				{#each COUNTDOWN_OPTIONS as delay (delay)}
+					<button
+						class="hud-row"
+						type="button"
+						data-selected={countdownDelay === delay}
+						onclick={() => setDelay(delay)}
+					>
+						<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+							<circle cx="12" cy="14" r="8.5" stroke="currentColor" stroke-width="1.5" />
+							<path
+								d="M10 2h4M12 2v3.5M18.5 7.5 20 6"
+								stroke="currentColor"
+								stroke-width="1.5"
+								stroke-linecap="round"
+							/>
+							<text
+								x="12"
+								y="14"
+								fill="currentColor"
+								font-size="9"
+								font-weight="600"
+								text-anchor="middle"
+								dominant-baseline="central">{delay}</text
+							>
+						</svg>
+						<span>{delay === 0 ? "No delay" : `${delay} sec`}</span>
+					</button>
+				{/each}
+			</div>
+		{/if}
+
+		<div
+			class="hud-bar launch-theme"
+			data-hud-interactive
+			data-recording-state={recording ? (paused ? "paused" : "recording") : "idle"}
+			role="toolbar"
+			aria-label="Recording controls"
+		>
+			{#if recording}
+				<div class="hud-controls">
+					<button class="launch-icon-button hud-action" type="button" aria-label="Stop recording" onclick={stopRecording}>
+						<span class="hud-stop" aria-hidden="true"></span>
+					</button>
+					<div class="hud-timer" role="timer" aria-live="off">
+						{timerText.replace(/^0(?=\d:)/, "")}
+					</div>
+					<span class="hud-divider" aria-hidden="true"></span>
+					<button
+						class="launch-icon-button hud-action"
+						type="button"
+						aria-label={paused ? "Resume" : "Pause"}
+						onclick={togglePause}
+					>
+						<Icon name={paused ? "play" : "pause"} size={18} weight="fill" />
+					</button>
+					<button class="launch-icon-button hud-action" type="button" aria-label="Discard recording" onclick={stopRecording}>
+						<Icon name="trash" size={18} />
+					</button>
+				</div>
+			{:else}
+				<div class="hud-controls">
+					<button
+						class="hud-record"
+						type="button"
+						aria-label="Start recording"
+						disabled={starting}
+						onclick={startRecording}
+					>
+						<span class="hud-record-dot" aria-hidden="true"></span>
+					</button>
+
+					<button
+						class="hud-source"
+						type="button"
+						aria-label="Choose recording source"
+						title={selectedSource ?? "Choose recording source"}
+						onclick={() => void pickSource()}
+					>
+						<Icon name="monitor" size={18} />
+						<span>{sourceLabel}</span>
+					</button>
+
+					<span class="hud-divider" aria-hidden="true"></span>
+
+					<button
+						class="launch-icon-button hud-action"
+						type="button"
+						aria-label="Audio settings"
+						title="Audio settings"
+						data-active={microphoneEnabled || systemAudioEnabled}
+						onclick={() => (popover = popover === "mic" ? null : "mic")}
+					>
+						<Icon
+							name={
+								microphoneEnabled
+									? "microphone"
+									: systemAudioEnabled
+										? "volumeLoud"
+										: "microphoneSlash"
+							}
+							size={18}
+							weight={microphoneEnabled ? "fill" : "regular"}
+						/>
+					</button>
+
+					<button
+						class="launch-icon-button hud-action"
+						type="button"
+						aria-label="Camera settings"
+						title="Camera settings"
+						data-active={webcamEnabled}
+						onclick={() => (popover = popover === "cam" ? null : "cam")}
+					>
+						<Icon
+							name={webcamEnabled ? "videocamera" : "videocameraOff"}
+							size={18}
+							weight={webcamEnabled ? "fill" : "regular"}
+						/>
+					</button>
+
+					<button
+						class="launch-icon-button hud-action"
+						type="button"
+						aria-label="Countdown delay"
+						title="Countdown delay"
+						data-active={countdownDelay > 0}
+						onclick={() => (popover = popover === "countdown" ? null : "countdown")}
+					>
+						<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+							<circle cx="12" cy="14" r="8.5" stroke="currentColor" stroke-width="1.5" />
+							<path
+								d="M10 2h4M12 2v3.5M18.5 7.5 20 6"
+								stroke="currentColor"
+								stroke-width="1.5"
+								stroke-linecap="round"
+							/>
+							{#if countdownDelay > 0}
+								<text
+									x="12"
+									y="14"
+									fill="currentColor"
+									font-size="9"
+									font-weight="600"
+									text-anchor="middle"
+									dominant-baseline="central">{countdownDelay}</text
+								>
+							{/if}
+						</svg>
+					</button>
+
+					<span class="hud-divider" aria-hidden="true"></span>
+
+					<button
+						class="launch-icon-button hud-action"
+						type="button"
+						aria-label="Home"
+						title="Home"
+						onclick={() => void openHome()}
+					>
+						<Icon name="home" size={18} weight="fill" />
+					</button>
+
+					<button
+						class="launch-icon-button hud-action"
+						type="button"
+						aria-label="Hide HUD"
+						title="Hide HUD"
+						onclick={hideHud}
+					>
+						<Icon name="close" size={18} />
+					</button>
+				</div>
+			{/if}
+		</div>
+	</div>
+</div>
+
+<style>
+	.hud-root {
+		display: flex;
+		align-items: flex-end;
+		justify-content: center;
+		width: 100%;
+		height: 100vh;
+		padding-bottom: 24px;
+		box-sizing: border-box;
+		overflow: visible;
+		background: transparent;
+		pointer-events: none;
+	}
+
+	.hud-column {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		overflow: visible;
+		padding: 8px;
+		pointer-events: none;
+	}
+
+	.hud-bar {
+		position: relative;
+		display: flex;
+		align-items: center;
+		width: max-content;
+		max-width: min(1200px, calc(100vw - 32px));
+		padding: 8px 14px;
+		border: 1px solid var(--separator);
+		border-radius: 999px;
+		background: var(--surface);
+		box-shadow: 0 2px 8px rgb(0 0 0 / 10%);
+		color: var(--foreground);
+		pointer-events: auto;
+		cursor: grab;
+		user-select: none;
+	}
+
+	.hud-bar[data-recording-state="paused"] {
+		border-color: var(--warning);
+	}
+
+	.hud-controls {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 36px;
+		white-space: nowrap;
+	}
+
+	.hud-record {
+		display: grid;
+		place-items: center;
+		width: 36px;
+		min-width: 36px;
+		height: 36px;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: var(--danger);
+		color: #fff;
+		cursor: pointer;
+		transition: filter 120ms ease;
+	}
+
+	.hud-record:hover {
+		filter: brightness(1.08);
+	}
+
+	.hud-record:disabled {
+		opacity: 0.6;
+		cursor: wait;
+	}
+
+	.hud-record-dot {
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: #fff;
+	}
+
+	.hud-source {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 120px;
+		max-width: 120px;
+		height: 36px;
+		padding: 0 8px;
+		border: 0;
+		border-radius: var(--radius-lg);
+		background: transparent;
+		color: var(--foreground);
+		font-family: inherit;
+		font-size: 13px;
+		font-weight: 500;
+		cursor: pointer;
+	}
+
+	.hud-source:hover {
+		background: var(--default-hover);
+	}
+
+	.hud-source > span {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.hud-action {
+		width: 36px;
+		min-width: 36px;
+		height: 36px;
+	}
+
+	.hud-divider {
+		width: 1px;
+		height: 24px;
+		margin: 0 2px;
+		background: var(--separator);
+	}
+
+	.hud-stop {
+		display: block;
+		width: 15px;
+		height: 15px;
+		border-radius: 3px;
+		background: var(--danger);
+	}
+
+	.hud-timer {
+		min-width: 56px;
+		padding-inline: 2px;
+		color: var(--danger);
+		font-size: 16px;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		text-align: center;
+	}
+
+	.hud-popover {
+		position: absolute;
+		bottom: calc(100% + 2px);
+		z-index: 5;
+		min-width: 250px;
+		max-width: 300px;
+		padding: 6px;
+		border: 1px solid var(--separator);
+		border-radius: 14px;
+		background: var(--overlay);
+		box-shadow: 0 12px 32px rgb(0 0 0 / 32%);
+		color: var(--foreground);
+		pointer-events: auto;
+	}
+
+	.hud-popover-start {
+		left: 24px;
+	}
+
+	.hud-popover-center {
+		left: 50%;
+		transform: translateX(-50%);
+	}
+
+	.hud-label {
+		padding: 6px 10px 4px;
+		color: var(--muted);
+		font-size: 9px;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
+	.hud-note {
+		margin: 0;
+		padding: 2px 10px 6px;
+		color: var(--muted);
+		font-size: 12px;
+	}
+
+	.hud-row {
+		display: flex;
+		width: 100%;
+		align-items: center;
+		gap: 8px;
+		min-height: 34px;
+		padding: 6px 10px;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--foreground);
+		font-family: inherit;
+		font-size: 13px;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.hud-row:hover {
+		background: var(--default-hover);
+	}
+
+	.hud-row[data-selected="true"] {
+		background: color-mix(in oklab, var(--accent) 24%, transparent);
+		color: var(--accent);
+	}
+
+	.hud-row:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+
+	.hud-device-row {
+		font-size: 12px;
+	}
+
+	.hud-device-label {
+		min-width: 0;
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.hud-level {
+		display: inline-flex;
+		flex-shrink: 0;
+		align-items: center;
+		gap: 2px;
+		height: 12px;
+	}
+
+	.hud-level i {
+		display: block;
+		width: 2px;
+		height: 4px;
+		border-radius: 1px;
+		background: currentColor;
+		opacity: 0.45;
+	}
+
+	.hud-level i:nth-child(2) {
+		height: 7px;
+	}
+
+	.hud-level i:nth-child(3) {
+		height: 10px;
+	}
+
+	.hud-level i:nth-child(4) {
+		height: 6px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.hud-record {
+			transition: none;
+		}
+	}
+</style>

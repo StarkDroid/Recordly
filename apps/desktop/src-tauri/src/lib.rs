@@ -1,4 +1,14 @@
+mod geometry;
+mod hud_hit_test;
+mod permissions;
+mod state;
+mod tray;
+mod window_manager;
+
 use serde::Serialize;
+use state::{AppState, HudRegion, RecordingState};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use window_manager::{MonitorInfo, WindowInfo, WindowKind};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,10 +37,216 @@ fn core_info() -> CoreInfo {
     }
 }
 
+#[tauri::command]
+async fn open_window(
+    app: AppHandle,
+    kind: WindowKind,
+    permission: Option<String>,
+    seconds: Option<u32>,
+) -> Result<Vec<WindowInfo>, String> {
+    if kind == WindowKind::CapturePicker {
+        return window_manager::open_capture_picker(&app);
+    }
+    let extra = match (kind, permission.as_deref()) {
+        (WindowKind::PermissionAccessory, Some(value)) => Some(format!("permission={value}")),
+        (WindowKind::Countdown, _) => seconds.map(|value| format!("seconds={}", value.min(60))),
+        _ => None,
+    };
+    let info = if let Some(extra) = extra.as_deref() {
+        window_manager::destroy(&app, kind)?;
+        window_manager::open_with_query(&app, kind, Some(extra))?
+    } else {
+        window_manager::open(&app, kind)?
+    };
+    Ok(vec![info])
+}
+
+#[tauri::command]
+async fn show_window(app: AppHandle, kind: WindowKind) -> Result<Vec<WindowInfo>, String> {
+    if kind == WindowKind::HudOverlay {
+        return window_manager::show_hud(&app).map(|info| vec![info]);
+    }
+    if kind == WindowKind::CapturePicker {
+        return window_manager::open_capture_picker(&app);
+    }
+    window_manager::open(&app, kind).map(|info| vec![info])
+}
+
+#[tauri::command]
+async fn hide_window(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    kind: WindowKind,
+) -> Result<(), String> {
+    if kind == WindowKind::HudOverlay {
+        state
+            .hud_hidden_by_user
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    window_manager::hide(&app, kind)
+}
+
+#[tauri::command]
+async fn close_window(app: AppHandle, kind: WindowKind) -> Result<(), String> {
+    window_manager::close(&app, kind)
+}
+
+#[tauri::command]
+fn list_windows(app: AppHandle) -> Vec<WindowInfo> {
+    window_manager::list(&app)
+}
+
+#[tauri::command]
+fn list_monitors(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
+    window_manager::monitor_list(&app)
+}
+
+#[tauri::command]
+async fn finish_onboarding_intro(app: AppHandle) -> Result<(), String> {
+    window_manager::finish_onboarding_intro(&app)
+}
+
+#[tauri::command]
+fn permission_status() -> permissions::PermissionStatus {
+    permissions::status()
+}
+
+#[tauri::command]
+fn get_recording_state(state: State<AppState>) -> RecordingState {
+    state.recording_state()
+}
+
+#[tauri::command]
+fn get_selected_source(state: State<AppState>) -> Option<String> {
+    state
+        .selected_source
+        .lock()
+        .ok()
+        .and_then(|source| source.clone())
+}
+
+#[tauri::command]
+fn set_selected_source(
+    app: AppHandle,
+    state: State<AppState>,
+    source: Option<String>,
+) -> Option<String> {
+    if let Ok(mut stored) = state.selected_source.lock() {
+        *stored = source.clone();
+    }
+    let _ = app.emit("recordly://selected-source", source.clone());
+    source
+}
+
+#[tauri::command]
+async fn accept_capture_area(
+    app: AppHandle,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> state::CaptureArea {
+    let area = state::CaptureArea {
+        x,
+        y,
+        width,
+        height,
+    };
+    let _ = app.emit("recordly://capture-area", area.clone());
+    window_manager::close(&app, WindowKind::CapturePicker).ok();
+    area
+}
+
+#[tauri::command]
+fn set_recording_state(
+    app: AppHandle,
+    state: State<AppState>,
+    recording: bool,
+    source_name: Option<String>,
+) -> RecordingState {
+    tray::set_recording(&app, recording, source_name);
+    state.recording_state()
+}
+
+#[tauri::command]
+fn set_hud_interactive_regions(
+    app: AppHandle,
+    state: State<AppState>,
+    regions: Vec<HudRegion>,
+) -> Result<(), String> {
+    window_manager::set_hud_regions(&state, regions);
+    hud_hit_test::sync(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
+fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
+    match event {
+        WindowEvent::CloseRequested { api, .. }
+            if window.label() == WindowKind::HudOverlay.label() =>
+        {
+            // The close button hides the bar; quitting goes through the tray.
+            api.prevent_close();
+            let window = window.clone();
+            std::thread::spawn(move || {
+                let _ = window.hide();
+            });
+        }
+        WindowEvent::Destroyed => {
+            if window.label() == WindowKind::HudOverlay.label() {
+                window_manager::note_recording_owner_lost(window.app_handle());
+            } else {
+                let app = window.app_handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                    window_manager::restore_hud_if_idle(&app);
+                });
+            }
+        }
+        _ => {}
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![app_version, core_info])
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                let _ = window_manager::show_hud(&app);
+            });
+        }))
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            app_version,
+            core_info,
+            open_window,
+            show_window,
+            hide_window,
+            close_window,
+            list_windows,
+            list_monitors,
+            finish_onboarding_intro,
+            permission_status,
+            get_recording_state,
+            set_recording_state,
+            get_selected_source,
+            set_selected_source,
+            accept_capture_area,
+            set_hud_interactive_regions,
+            quit_app
+        ])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            tray::create(&handle)?;
+            window_manager::bootstrap(&handle)?;
+            Ok(())
+        })
+        .on_window_event(handle_window_event)
         .run(tauri::generate_context!())
         .expect("error while running Recordly");
 }

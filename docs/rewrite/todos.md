@@ -46,23 +46,29 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
 - [ ] **next** Recorded reference clips for editor and export comparisons.
 - [ ] **later** Accessibility smoke test and audit.
 
-## Phase 1 — windows, onboarding, permissions, tray
+## Phase 1 - windows, onboarding, permissions, tray
 
-- [ ] **next** Window manager: create, show, position and close every window type
+- [x] **done** Window manager: create, show, position and close every window type
       with reference geometry and transparency.
-- [ ] **next** Editor window geometry and custom controls on Windows.
-- [ ] **next** HUD overlay: transparent, always on top, click-through regions,
-      drag, show/hide, capture protection.
-- [ ] **next** Source selector window and list-based source picker.
-- [ ] **next** Countdown window.
-- [ ] **next** Update toast window.
-- [ ] **next** Capture picker window.
-- [ ] **next** Onboarding window and Windows permission reporting.
-- [ ] **next** Onboarding intro logo reveal on every fresh launch.
-- [ ] **next** Permission accessory window.
-- [ ] **next** Tray icon, tray menu and stop-from-tray.
-- [ ] **next** Global shortcuts.
-- [ ] **next** Single-instance behavior and app lifecycle.
+- [x] **done** Editor window geometry and custom controls on Windows.
+- [x] **done** HUD overlay: transparent, always on top, click-through regions,
+      show/hide, and hidden while a desktop surface is open.
+- [ ] **next** HUD bar drag, capture protection and recording-state transitions
+      owned by the capture pipeline.
+- [x] **done** Source selector window and list-based source picker for displays.
+      Window targets arrive with the capture backend.
+- [x] **done** Countdown window.
+- [x] **done** Update toast window shell. Live update payloads land with the
+      update feed.
+- [x] **done** Capture picker window with whole-screen and drag-area selection.
+      Window target hit-testing arrives with the capture backend.
+- [x] **done** Onboarding window and Windows permission reporting.
+- [x] **done** Onboarding intro logo reveal on every fresh launch.
+- [x] **done** Permission accessory window.
+- [x] **done** Tray icon, tray menu and stop-from-tray event.
+- [ ] **later** Global shortcuts. The reference only registers contextual zoom
+      and drawing shortcuts, so they move with those features.
+- [x] **done** Single-instance behavior and app lifecycle.
 
 ## Phase 2 — recording pipeline
 

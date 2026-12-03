@@ -11,22 +11,7 @@
 		"frontendDist": "../dist"
 	},
 	"app": {
-		"windows": [
-			{
-				"label": "main",
-				"title": "Recordly",
-				"width": 1180,
-				"height": 760,
-				"minWidth": 800,
-				"minHeight": 600,
-				"center": true,
-				"maximized": true,
-				"decorations": false,
-				"resizable": true,
-				"backgroundColor": "#000000",
-				"dragDropEnabled": false
-			}
-		],
+		"windows": [],
 		"security": {
 			"csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' asset: http://asset.localhost blob: data:; media-src 'self' asset: http://asset.localhost blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'",
 			"devCsp": null

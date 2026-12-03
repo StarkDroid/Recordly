@@ -32,11 +32,19 @@
 	--muted: oklch(70.5% 0.015 286.067);
 	--accent: oklch(62.04% 0.195 253.83);
 	--accent-foreground: oklch(99.11% 0 0);
+	--accent-soft: color-mix(in oklab, var(--accent) 12%, transparent);
 	--default: oklch(27.4% 0.006 286.033);
+	--default-hover: color-mix(in oklab, var(--default) 96%, var(--foreground) 4%);
 	--danger: oklch(59.4% 0.1967 24.63);
+	--success: oklch(73.29% 0.1935 150.81);
+	--warning: oklch(82.03% 0.1388 76.34);
 	--border: oklch(28% 0.006 286.033);
 	--separator: oklch(25% 0.006 286.033);
+	--surface-shadow: 0 0 0 0 transparent inset;
+	--overlay-shadow: 0 0 1px 0 rgb(255 255 255 / 30%) inset;
 	--radius: 0.5rem;
+	--radius-lg: 0.5rem;
+	--radius-xl: 0.75rem;
 	--app-font-sans:
 		"DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
 		sans-serif;
@@ -53,10 +61,16 @@
 	--color-muted: var(--muted);
 	--color-accent: var(--accent);
 	--color-accent-foreground: var(--accent-foreground);
+	--color-accent-soft: var(--accent-soft);
 	--color-default: var(--default);
+	--color-default-hover: var(--default-hover);
 	--color-danger: var(--danger);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
 	--color-border: var(--border);
 	--color-separator: var(--separator);
+	--radius-lg: var(--radius-lg);
+	--radius-xl: var(--radius-xl);
 }
 
 @layer base {
@@ -163,5 +177,156 @@
 		.brand-frame {
 			corner-shape: squircle;
 		}
+	}
+}
+
+/* Transparent surfaces must not paint the default window background. */
+html[data-window-type="hud-overlay"],
+html[data-window-type="source-selector"],
+html[data-window-type="countdown"],
+html[data-window-type="update-toast"],
+html[data-window-type="capture-picker"],
+html[data-window-type="onboarding-intro"],
+html[data-window-type="permission-accessory"] {
+	background: transparent !important;
+}
+
+html[data-window-type="hud-overlay"] body,
+html[data-window-type="source-selector"] body,
+html[data-window-type="countdown"] body,
+html[data-window-type="update-toast"] body,
+html[data-window-type="capture-picker"] body,
+html[data-window-type="onboarding-intro"] body,
+html[data-window-type="permission-accessory"] body,
+html[data-window-type="hud-overlay"] #app,
+html[data-window-type="source-selector"] #app,
+html[data-window-type="countdown"] #app,
+html[data-window-type="update-toast"] #app,
+html[data-window-type="capture-picker"] #app,
+html[data-window-type="onboarding-intro"] #app,
+html[data-window-type="permission-accessory"] #app {
+	background: transparent !important;
+}
+
+html[data-window-type="hud-overlay"] body {
+	overflow: hidden;
+}
+
+.launch-theme {
+	--launch-surface: var(--overlay);
+	--launch-panel: var(--surface);
+	--launch-border: var(--border);
+	--launch-border-strong: var(--separator);
+	--launch-text: var(--foreground);
+	--launch-text-muted: var(--muted);
+	--launch-label: var(--muted);
+	--launch-hover: var(--default-hover);
+	--launch-selected: var(--accent-soft);
+	--launch-accent: var(--accent);
+	--launch-accent-soft: var(--accent-soft);
+	--launch-bar-bg: var(--surface);
+	--launch-bar-border: var(--border);
+	--launch-bar-shadow: var(--surface-shadow);
+	color: var(--foreground);
+}
+
+/* Shared interaction styling for the ported launch surfaces. */
+.launch-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	height: 36px;
+	padding-inline: 14px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--foreground);
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.2;
+	cursor: pointer;
+	transition:
+		background-color 120ms ease,
+		color 120ms ease,
+		opacity 120ms ease;
+}
+
+.launch-button:hover {
+	background: var(--default-hover);
+}
+
+.launch-button:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.launch-button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.launch-button[data-variant="secondary"] {
+	background: var(--default);
+	color: var(--foreground);
+}
+
+.launch-button[data-variant="primary"] {
+	background: var(--accent);
+	color: var(--accent-foreground);
+}
+
+.launch-button[data-variant="primary"]:hover {
+	background: var(--accent-hover, var(--accent));
+}
+
+.launch-icon-button {
+	display: grid;
+	place-items: center;
+	width: 36px;
+	min-width: 36px;
+	height: 36px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+	transition:
+		background-color 120ms ease,
+		color 120ms ease;
+}
+
+.launch-icon-button:hover {
+	background: var(--default-hover);
+	color: var(--foreground);
+}
+
+.launch-icon-button[data-active="true"] {
+	color: var(--accent);
+}
+
+.launch-icon-button:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.launch-icon-button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.launch-card {
+	border: 1px solid var(--separator);
+	border-radius: calc(var(--radius) * 1.5);
+	background: var(--overlay);
+	box-shadow: var(--overlay-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.launch-button,
+	.launch-icon-button {
+		transition: none;
 	}
 }

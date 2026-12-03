@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { WindowType } from "./windowType";
 
 export interface CoreInfo {
 	version: string;
@@ -6,6 +8,48 @@ export interface CoreInfo {
 	audio: boolean;
 	cursor: boolean;
 	export: boolean;
+}
+
+export interface WindowInfo {
+	kind: WindowType;
+	label: string;
+	visible: boolean;
+}
+
+export interface MonitorInfo {
+	name: string | null;
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	workX: number;
+	workY: number;
+	workWidth: number;
+	workHeight: number;
+	scaleFactor: number;
+	primary: boolean;
+}
+
+export interface PermissionStatus {
+	platform: "win32" | "darwin" | "linux";
+	screen: "granted" | "denied" | "unknown";
+	accessibility: "granted" | "denied" | "unknown";
+	microphone: "granted" | "denied" | "unknown";
+	camera: "granted" | "denied" | "unknown";
+	onboardingRequired: boolean;
+	canRequest: boolean;
+}
+
+export interface RecordingState {
+	recording: boolean;
+	sourceName: string;
+}
+
+export interface HudRegion {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
 }
 
 export function isTauri(): boolean {
@@ -18,4 +62,108 @@ export function getAppVersion(): Promise<string> {
 
 export function getCoreInfo(): Promise<CoreInfo> {
 	return invoke<CoreInfo>("core_info");
+}
+
+export function openWindow(
+	kind: WindowType,
+	options: { permission?: "screen" | "accessibility"; seconds?: number } = {},
+): Promise<WindowInfo[]> {
+	return invoke<WindowInfo[]>("open_window", {
+		kind,
+		permission: options.permission ?? null,
+		seconds: options.seconds ?? null,
+	});
+}
+
+export function showWindow(kind: WindowType): Promise<WindowInfo[]> {
+	return invoke<WindowInfo[]>("show_window", { kind });
+}
+
+export function hideWindow(kind: WindowType): Promise<void> {
+	return invoke<void>("hide_window", { kind });
+}
+
+export function closeWindow(kind: WindowType): Promise<void> {
+	return invoke<void>("close_window", { kind });
+}
+
+export function listWindows(): Promise<WindowInfo[]> {
+	return invoke<WindowInfo[]>("list_windows");
+}
+
+export function listMonitors(): Promise<MonitorInfo[]> {
+	return invoke<MonitorInfo[]>("list_monitors");
+}
+
+export function finishOnboardingIntro(): Promise<void> {
+	return invoke<void>("finish_onboarding_intro");
+}
+
+export function getPermissionStatus(): Promise<PermissionStatus> {
+	return invoke<PermissionStatus>("permission_status");
+}
+
+export function getRecordingState(): Promise<RecordingState> {
+	return invoke<RecordingState>("get_recording_state");
+}
+
+export function getSelectedSource(): Promise<string | null> {
+	return invoke<string | null>("get_selected_source");
+}
+
+export function setSelectedSource(source: string | null): Promise<string | null> {
+	return invoke<string | null>("set_selected_source", { source });
+}
+
+export interface CaptureArea {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
+export function acceptCaptureArea(area: CaptureArea): Promise<CaptureArea> {
+	return invoke<CaptureArea>("accept_capture_area", { ...area });
+}
+
+export function setRecordingState(
+	recording: boolean,
+	sourceName?: string,
+): Promise<RecordingState> {
+	return invoke<RecordingState>("set_recording_state", {
+		recording,
+		sourceName: sourceName ?? null,
+	});
+}
+
+export function setHudInteractiveRegions(regions: HudRegion[]): Promise<void> {
+	return invoke<void>("set_hud_interactive_regions", { regions });
+}
+
+export function quitApp(): Promise<void> {
+	return invoke<void>("quit_app");
+}
+
+export function onStopRecording(handler: () => void): Promise<UnlistenFn> {
+	return listen("recordly://stop-recording", handler);
+}
+
+export function onIntroFinished(handler: () => void): Promise<UnlistenFn> {
+	return listen("recordly://intro-finished", handler);
+}
+
+export function onRecordingOwnerLost(handler: () => void): Promise<UnlistenFn> {
+	return listen("recordly://recording-owner-lost", handler);
+}
+
+export function onSelectedSource(
+	handler: (event: { payload: string | null }) => void,
+): Promise<UnlistenFn> {
+	return listen<string | null>("recordly://selected-source", handler);
+}
+
+export function onCaptureArea(
+	handler: (event: { payload: CaptureArea }) => void,
+): Promise<UnlistenFn> {
+	return listen<CaptureArea>("recordly://capture-area", handler);
 }

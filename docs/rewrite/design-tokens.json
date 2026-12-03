@@ -19,7 +19,10 @@
       "default": "oklch(27.4% 0.006 286.033)",
       "accent": "oklch(62.04% 0.195 253.83)",
       "accentForeground": "oklch(99.11% 0 0)",
+      "accentSoft": "color-mix(in oklab, var(--accent) 12%, transparent)",
       "danger": "oklch(59.4% 0.1967 24.63)",
+      "success": "oklch(73.29% 0.1935 150.81)",
+      "warning": "oklch(82.03% 0.1388 76.34)",
       "border": "oklch(28% 0.006 286.033)",
       "separator": "oklch(25% 0.006 286.033)",
       "fieldBackground": "oklch(21.03% 0.0059 285.89)",
@@ -88,7 +91,30 @@
     "updateToast": {
       "width": 420,
       "height": 236,
+      "bottomMargin": 16,
       "transparent": true
+    },
+    "hudOverlay": {
+      "geometry": "primary work area",
+      "transparent": true,
+      "alwaysOnTop": true,
+      "interactive": "renderer-reported regions"
+    },
+    "capturePicker": {
+      "geometry": "one window per display bounds",
+      "transparent": true,
+      "alwaysOnTop": true
+    },
+    "onboardingIntro": {
+      "geometry": "primary display bounds",
+      "transparent": true,
+      "alwaysOnTop": true
+    },
+    "permissionAccessory": {
+      "width": 368,
+      "height": 264,
+      "transparent": true,
+      "alwaysOnTop": true
     },
     "onboarding": {
       "background": "#111214",
