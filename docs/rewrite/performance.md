@@ -17,7 +17,7 @@ foundation is sound and give the port a budget to defend.
 
 | Artifact | Size |
 | --- | --- |
-| `recordly-desktop.exe` | 4.46 MB |
+| `Recordly.exe` | 4.46 MB |
 | `Recordly_2.0.0_x64-setup.exe` | 1.59 MB |
 | Renderer `dist/` | 0.58 MB |
 | Renderer JS (gzip) | 21.6 KB |
@@ -47,7 +47,7 @@ Breakdown of the idle tree:
 
 | Process | Working set | Private |
 | --- | --- | --- |
-| `recordly-desktop.exe` | 27.2 MB | 6.4 MB |
+| `Recordly.exe` | 27.2 MB | 6.4 MB |
 | WebView2 browser | 120.5 MB | 37.3 MB |
 | WebView2 GPU | 85.2 MB | 89.7 MB |
 | WebView2 renderer | 62.1 MB | 25.0 MB |

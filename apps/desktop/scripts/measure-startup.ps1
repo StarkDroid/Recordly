@@ -1,5 +1,5 @@
 param(
-    [string]$Exe = ".\src-tauri\target\release\recordly-desktop.exe",
+    [string]$Exe = ".\src-tauri\target\release\Recordly.exe",
     [int]$Samples = 3,
     [int]$IdleSeconds = 10
 )
