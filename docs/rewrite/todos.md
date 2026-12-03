@@ -82,7 +82,7 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
 - [x] **done** Recording thumbnail and HUD finalizing/error states.
 - [x] **done** Editor project library with open, delete and reveal.
 - [x] **done** Single-recording playback, scrubbing and timeline shell.
-- [ ] **next** Microphone device selection and audio level controls.
+- [x] **done** Microphone device selection by device name.\n- [ ] **next** Microphone audio level meters.
 - [ ] **next** Interruption recovery and recorder edge cases.
 - [ ] **next** Webcam capture and detached preview.
 - [ ] **next** Streaming recording writes and recovery.
@@ -94,33 +94,33 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
 
 - [x] **done** Editor shell: header, preview stage, timeline, inspector, library.
 - [x] **done** Single-recording playback and scrubbing.
-- [ ] **next** Timeline zoom and pan.
-- [ ] **next** Timeline tracks, clips, trim, split, merge, reorder and snapping.
-- [ ] **next** Undo and redo.
-- [ ] **next** Auto zoom suggestions and manual zoom regions.
-- [ ] **next** Annotations: arrows, shapes, text, blur and drawings.
-- [ ] **next** Captions: generation, editing, styling and SRT/VTT export.
-- [ ] **next** Audio tracks, gain, mute and fades.
+- [x] **done** Timeline zoom and pan.
+- [x] **done** Trim, split and a single clip track.\n- [ ] **next** Merge, reorder, multi-track and snapping.
+- [x] **done** Undo and redo.
+- [x] **done** Auto zoom from cursor clicks and manual zoom regions.
+- [x] **done** Text, arrow and blur annotations in the preview and timeline.\n- [ ] **next** Image annotations and exporting every annotation kind.
+- [x] **done** Caption editing, styling and SRT/VTT export.\n- [ ] **next** Caption generation.
+- [x] **done** Audio volume, mute and fades.\n- [ ] **next** Multi-track audio.
 - [ ] **next** Webcam editing: size, position, shape, mirror, border and shadow.
-- [ ] **next** Backgrounds: color, gradient, wallpaper, image, blur and padding.
+- [x] **done** Colour and gradient backgrounds, blur, padding, shadow and radius.\n- [ ] **next** Image and video wallpapers.
 - [ ] **next** Frame: aspect ratio, resolution, FPS, crop and corners.
-- [ ] **next** Cursor styling.
+- [x] **done** Cursor styling in the preview and in exported MP4s.
 - [ ] **next** Projects: save, save as, open, autosave, recovery and relink.
-- [ ] **next** Library: recent recordings, previews, delete and reveal.
+- [x] **done** Library search, filters, sorting, import, delete and reveal.\n- [ ] **next** Library folders and cleanup.
 - [ ] **next** Presets for motion, captions and backgrounds.
-- [ ] **next** Settings: app, recording, export, shortcuts, language, diagnostics.
-- [ ] **next** Keyboard shortcuts and command menu.
+- [x] **done** Settings and shortcut reference UI.
+- [x] **done** Keyboard shortcuts.
 - [ ] **next** 14 locales and i18n plumbing.
 - [ ] **next** Accessibility: keyboard navigation, focus and reduced motion.
 
 ## Phase 4 — export
 
-- [ ] **next** MP4 H.264 export.
-- [ ] **next** Native static-layout compositor.
-- [ ] **next** GIF export.
-- [ ] **next** Audio muxing.
-- [ ] **next** Burned-in captions and free sidecar export.
-- [ ] **next** Progress, ETA, cancel and recovery diagnostics.
+- [x] **done** MP4 H.264 export.
+- [x] **done** Static scene compositor with padding and rounded corners.
+- [x] **done** GIF export.
+- [x] **done** Audio muxing with volume and fades.
+- [x] **done** Burned-in captions and SRT/VTT sidecar export.\n- [x] **done** Cursor burn-in from telemetry.
+- [x] **done** Export progress and cancel.
 - [ ] **next** File naming and save policy.
 - [ ] **next** Export diagnostics.
 

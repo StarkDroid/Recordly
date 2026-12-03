@@ -19,7 +19,8 @@
 		"verify": "npm run check && npm run build && npm run budget"
 	},
 	"dependencies": {
-		"@tauri-apps/api": "^2"
+		"@tauri-apps/api": "^2",
+		"@tauri-apps/plugin-dialog": "^2.9.0"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.65.2",

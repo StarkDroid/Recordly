@@ -79,6 +79,95 @@ fn sidecar(video: &Path, extension: &str) -> Option<PathBuf> {
     path.exists().then_some(path)
 }
 
+fn entry_for(path: PathBuf) -> Option<RecordingEntry> {
+    let metadata = std::fs::metadata(&path).ok()?;
+    if !metadata.is_file() {
+        return None;
+    }
+    let name = path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("Recording")
+        .to_string();
+    let created_at_ms = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or_default();
+    Some(RecordingEntry {
+        path: path.to_string_lossy().to_string(),
+        name,
+        thumbnail: sidecar(&path, "jpg").map(|path| path.to_string_lossy().to_string()),
+        cursor: sidecar(&path, "cursor.json").map(|path| path.to_string_lossy().to_string()),
+        created_at_ms,
+        size_bytes: metadata.len(),
+    })
+}
+
+fn thumbnail(video: &Path) -> Option<PathBuf> {
+    let target = video.with_extension("jpg");
+    let status = std::process::Command::new(
+        std::env::var("RECORDLY_FFMPEG_PATH").unwrap_or_else(|_| "ffmpeg".to_string()),
+    )
+    .args(["-y", "-nostdin", "-ss", "0.5", "-i"])
+    .arg(video)
+    .args(["-frames:v", "1", "-vf", "scale=480:-1", "-q:v", "3"])
+    .arg(&target)
+    .status()
+    .ok()?;
+    status.success().then_some(target)
+}
+
+/// Copies an MP4 into the Recordly library and creates its thumbnail.
+pub fn import(source: &str) -> Result<RecordingEntry, String> {
+    let source_path = PathBuf::from(source);
+    if source_path.extension().and_then(|value| value.to_str()) != Some("mp4") {
+        return Err("Import supports MP4 files".to_string());
+    }
+    if !source_path.is_file() {
+        return Err("The selected file is not available".to_string());
+    }
+    let directory = recordings_dir();
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let raw_name = source_path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("Imported");
+    let mut name: String = raw_name
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | ' ') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    name = name.trim().to_string();
+    if name.is_empty() {
+        name = "Imported".to_string();
+    }
+    let mut target = directory.join(format!("{name}.mp4"));
+    let mut suffix = 2;
+    while target.exists() {
+        target = directory.join(format!("{name} ({suffix}).mp4"));
+        suffix += 1;
+    }
+    std::fs::copy(&source_path, &target).map_err(|error| error.to_string())?;
+    let _ = thumbnail(&target);
+    entry_for(target).ok_or_else(|| "Imported file could not be added".to_string())
+}
+
+pub fn ensure_thumbnail(path: &str) -> Result<Option<String>, String> {
+    let video = validate(path)?;
+    let target = match sidecar(&video, "jpg") {
+        Some(path) => path,
+        None => thumbnail(&video).ok_or_else(|| "Thumbnail generation failed".to_string())?,
+    };
+    Ok(Some(target.to_string_lossy().to_string()))
+}
+
 fn validate(path: &str) -> Result<PathBuf, String> {
     let requested = PathBuf::from(path);
     let directory = recordings_dir();
@@ -101,6 +190,9 @@ pub fn delete(path: &str) -> Result<(), String> {
         video.with_extension("cursor.json"),
         video.with_extension("video-only.mp4"),
         video.with_extension("muxed.mp4"),
+        video.with_extension("recordly.json"),
+        video.with_extension("srt"),
+        video.with_extension("vtt"),
     ];
     std::fs::remove_file(&video).map_err(|error| error.to_string())?;
     for sidecar in sidecars {

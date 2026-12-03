@@ -2,13 +2,18 @@
 	import { onMount } from "svelte";
 	import { convertFileSrc } from "@tauri-apps/api/core";
 	import { getCurrentWindow } from "@tauri-apps/api/window";
+	import { open } from "@tauri-apps/plugin-dialog";
 	import Icon from "../lib/Icon.svelte";
 	import {
+		cancelExport,
 		deleteRecording,
+		exportCaptions,
 		exportRecording,
+		importRecording,
 		isTauri,
 		listRecordings,
 		loadProject,
+		onExportProgress,
 		revealRecording,
 		saveProject,
 		showWindow,
@@ -79,6 +84,8 @@
 		volume: number;
 		muted: boolean;
 		speed: number;
+		fadeIn: number;
+		fadeOut: number;
 	}
 	interface CursorSample {
 		t: number;
@@ -184,9 +191,12 @@
 	let exportFps = $state(60);
 	let exportError = $state<string | null>(null);
 	let exportedPath = $state<string | null>(null);
+	let exportProgress = $state(0);
+	let exportUnlisten: (() => void) | null = null;
 	let toast = $state<string | null>(null);
 	let keyboardOpen = $state(false);
-	let storeOpen = $state(false);
+	let importing = $state(false);
+	let captionExporting = $state<"srt" | "vtt" | null>(null);
 
 	const scene = $derived(project.scene);
 	const activeZh = $derived(project.zooms.find((region) => region.id === activeZoom) ?? null);
@@ -283,6 +293,8 @@
 			volume: 100,
 			muted: false,
 			speed: 1,
+			fadeIn: 0,
+			fadeOut: 0,
 		};
 	}
 
@@ -348,6 +360,13 @@
 				.catch(() => undefined);
 		}
 		void refresh();
+		if (isTauri()) {
+			void onExportProgress((progress) => {
+				exportProgress = progress;
+			}).then((unlisten) => {
+				exportUnlisten = unlisten;
+			});
+		}
 		const move = (event: PointerEvent) => updateDrag(event);
 		const up = () => finishDrag();
 		const key = (event: KeyboardEvent) => handleShortcut(event);
@@ -363,6 +382,7 @@
 			window.removeEventListener("pointerup", up);
 			window.removeEventListener("keydown", key);
 			observer.disconnect();
+			exportUnlisten?.();
 			if (saveTimer) clearTimeout(saveTimer);
 		};
 	});
@@ -790,6 +810,52 @@
 		tool = "zoom";
 	}
 
+	function autoZoomFromClicks() {
+		const samples = cursorTrack?.samples;
+		if (!samples?.length) {
+			toast = "No cursor telemetry for this recording";
+			return;
+		}
+		const regions: ZoomRegion[] = [];
+		let pressed = false;
+		for (const sample of samples) {
+			const down = (sample.buttons & 1) !== 0;
+			if (down && !pressed) {
+				const time = sample.t / 1000;
+				if (time >= project.trimStart && time <= project.trimEnd) {
+					regions.push({
+						id: crypto.randomUUID(),
+						start: Math.max(project.trimStart, time - 0.35),
+						end: Math.min(project.trimEnd, time + 1.6),
+						scale: 1.35,
+						x: sample.x,
+						y: sample.y,
+					});
+				}
+			}
+			pressed = down;
+		}
+		if (regions.length === 0) {
+			toast = "No clicks found to zoom into";
+			return;
+		}
+		regions.sort((a, b) => a.start - b.start);
+		const merged: ZoomRegion[] = [];
+		for (const region of regions) {
+			const previous = merged.at(-1);
+			if (previous && region.start <= previous.end + 0.2) {
+				previous.end = Math.max(previous.end, region.end);
+			} else {
+				merged.push(region);
+			}
+		}
+		commit((next) => {
+			next.zooms = [...next.zooms, ...merged];
+		});
+		activeZoom = merged[0]?.id ?? null;
+		toast = `Added ${merged.length} zoom ${merged.length === 1 ? "region" : "regions"}`;
+	}
+
 	function updateZoom(id: string, patch: Partial<ZoomRegion>) {
 		commit((next) => {
 			next.zooms = next.zooms.map((region) =>
@@ -815,6 +881,17 @@
 			next.speed = value;
 		});
 		if (video) video.playbackRate = value;
+	}
+
+	function setVolume(value: number) {
+		commit((next) => {
+			next.volume = value;
+			next.muted = value === 0 ? true : next.muted;
+		});
+		if (video) {
+			video.volume = value / 100;
+			video.muted = project.muted;
+		}
 	}
 
 	function toggleMute() {
@@ -892,6 +969,7 @@
 		exporting = true;
 		exportError = null;
 		exportedPath = null;
+		exportProgress = 0;
 		const extension = exportFormat;
 		const output = selected.path.replace(/\.mp4$/i, `-edited.${extension}`);
 		const dimensions =
@@ -938,6 +1016,21 @@
 				fps: exportFps,
 				overlays,
 				scene: project.scene,
+				cursor:
+					project.cursor.show && selected.cursor
+						? { path: selected.cursor, ...project.cursor }
+						: null,
+				zooms: project.zooms.map(({ start, end, scale, x, y }) => ({
+					start,
+					end,
+					scale,
+					x,
+					y,
+				})),
+				volume: project.volume / 100,
+				muted: project.muted,
+				fadeIn: project.fadeIn,
+				fadeOut: project.fadeOut,
 				...dimensions,
 			});
 			toast = "Export finished";
@@ -946,6 +1039,10 @@
 		} finally {
 			exporting = false;
 		}
+	}
+
+	async function cancelCurrentExport() {
+		await cancelExport().catch(() => undefined);
 	}
 
 	async function minimize() {
@@ -963,6 +1060,44 @@
 
 	function recordNew() {
 		void showWindow("hud-overlay");
+	}
+
+	async function importVideo() {
+		if (importing) return;
+		try {
+			const file = await open({
+				multiple: false,
+				directory: false,
+				filters: [{ name: "MP4 video", extensions: ["mp4"] }],
+			});
+			if (!file) return;
+			importing = true;
+			const entry = await importRecording(file as string);
+			await refresh();
+			toast = `Imported ${entry.name}`;
+			await openRecording(entry);
+		} catch (cause) {
+			error = cause instanceof Error ? cause.message : String(cause);
+		} finally {
+			importing = false;
+		}
+	}
+
+	async function exportCaptionFile(format: "srt" | "vtt") {
+		if (!selected || captionExporting) return;
+		captionExporting = format;
+		try {
+			const path = await exportCaptions(
+				selected.path,
+				project.captions.map(({ start, end, text }) => ({ start, end, text })),
+				format,
+			);
+			toast = `Captions saved to ${path}`;
+		} catch (cause) {
+			toast = cause instanceof Error ? cause.message : String(cause);
+		} finally {
+			captionExporting = null;
+		}
 	}
 
 	function previewStyle() {
@@ -1059,9 +1194,9 @@
 						<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
 						<input bind:value={search} placeholder="Search projects…" aria-label="Search projects" />
 					</div>
-					<button class="toolbar-import" type="button" onclick={() => (storeOpen = true)}>
+					<button class="toolbar-import" type="button" disabled={importing} onclick={() => void importVideo()}>
 						<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
-						Import
+						{importing ? "Importing…" : "Import"}
 					</button>
 				</div>
 				<div class="project-filters">
@@ -1098,7 +1233,7 @@
 						<p>{search ? "Try a different search or filter." : "Record your first video or import an existing video to start a project."}</p>
 						<div class="empty-actions">
 							<button class="record-cta" type="button" onclick={recordNew}><span class="record-dot"></span>Record your first video</button>
-							<button class="ghost-cta" type="button" onclick={() => (storeOpen = true)}>Import video</button>
+							<button class="ghost-cta" type="button" disabled={importing} onclick={() => void importVideo()}>Import video</button>
 						</div>
 					</div>
 				{:else}
@@ -1196,10 +1331,17 @@
 									<button type="button" onclick={() => revealRecording(exportedPath!)}>Reveal</button>
 								</div>
 							{/if}
-							<button class="export-start" type="button" disabled={exporting} onclick={() => void startExport()}>
-								<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
-								{exporting ? "Exporting…" : "Export Video"}
-							</button>
+							{#if exporting}
+								<div class="export-progress">
+									<div class="export-progress-track"><span style={`width:${Math.round(exportProgress * 100)}%`}></span></div>
+									<div class="export-progress-meta"><span>{Math.round(exportProgress * 100)}%</span><button type="button" onclick={() => void cancelCurrentExport()}>Cancel</button></div>
+								</div>
+							{:else}
+								<button class="export-start" type="button" onclick={() => void startExport()}>
+									<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+									Export Video
+								</button>
+							{/if}
 						</div>
 					{/if}
 				</div>
@@ -1519,6 +1661,22 @@
 								</div>
 							{/if}
 						</div>
+						<div class="panel-block">
+							<p class="panel-eyebrow">Audio</p>
+							<label class="slider-row">
+								<span>Volume · {project.muted ? "Muted" : `${project.volume}%`}</span>
+								<input type="range" min="0" max="100" step="1" value={project.muted ? 0 : project.volume} oninput={(event) => setVolume(Number(event.currentTarget.value))} />
+							</label>
+							<label class="switch-row compact">
+								<span>Mute audio</span>
+								<input type="checkbox" checked={project.muted} onchange={(event) => { const muted = event.currentTarget.checked; commit((next) => { next.muted = muted; }); if (video) video.muted = muted; }} />
+								<span class="toggle-track"></span>
+							</label>
+							<div class="field-row">
+								<label class="field"><span>Fade in (s)</span><input type="number" min="0" max="5" step="0.1" value={project.fadeIn} onchange={(event) => commit((next) => { next.fadeIn = Math.max(0, Number(event.currentTarget.value)); })} /></label>
+								<label class="field"><span>Fade out (s)</span><input type="number" min="0" max="5" step="0.1" value={project.fadeOut} onchange={(event) => commit((next) => { next.fadeOut = Math.max(0, Number(event.currentTarget.value)); })} /></label>
+							</div>
+						</div>
 						{/if}
 					</div>
 				</aside>
@@ -1527,6 +1685,7 @@
 					<header class="panel-header"><h2>Zoom</h2><span class="panel-hint">Auto + manual</span></header>
 					<div class="panel-scroll">
 						<button class="primary-wide" type="button" onclick={addZoom}>Add zoom at playhead</button>
+						<button class="secondary-wide" type="button" onclick={autoZoomFromClicks}>Auto zoom from clicks</button>
 						<div class="panel-block">
 							<p class="panel-eyebrow">Regions</p>
 							{#if project.zooms.length === 0}
@@ -1622,6 +1781,12 @@
 									<label class="field"><span>End</span><input type="number" min="0" step="0.1" value={selectedCaption.end} onchange={(event) => updateCaption(selectedCaption!.id, { end: Number(event.currentTarget.value) })} /></label>
 								</div>
 								<button class="delete-wide" type="button" onclick={removeSelection}>Delete caption</button>
+							</div>
+						{/if}
+						{#if project.captions.length > 0}
+							<div class="caption-export-row">
+								<button type="button" disabled={captionExporting !== null} onclick={() => void exportCaptionFile("srt")}>{captionExporting === "srt" ? "Saving…" : "Export SRT"}</button>
+								<button type="button" disabled={captionExporting !== null} onclick={() => void exportCaptionFile("vtt")}>{captionExporting === "vtt" ? "Saving…" : "Export VTT"}</button>
 							</div>
 						{/if}
 					</div>
@@ -1777,20 +1942,6 @@
 				<div class="shortcut-row"><span>{pair[0]}</span><kbd>{pair[1]}</kbd></div>
 			{/each}
 			<button class="ghost-cta" type="button" onclick={() => (keyboardOpen = false)}>Close</button>
-		</div>
-	</div>
-{/if}
-
-{#if storeOpen}
-	<div class="modal-backdrop" role="presentation" tabindex="-1" onclick={() => (storeOpen = false)} onkeydown={(event) => { if (event.key === "Escape") storeOpen = false; }}>
-		<div class="shortcuts-popover import-panel" role="dialog" aria-label="Import video" tabindex="-1" onclick={(event) => event.stopPropagation()} onkeydown={(event) => event.stopPropagation()}>
-			<h3>Import video</h3>
-			<p>Copy an MP4 into your Recordly library, then edit, trim and export it like a recording.</p>
-			<p class="panel-empty-copy">The native file importer is queued for the projects phase. For now, drop a video into <code>Videos\Recordly</code> and press Refresh.</p>
-			<div class="import-actions">
-				<button class="record-cta" type="button" onclick={() => { storeOpen = false; void refresh(); }}>Refresh library</button>
-				<button class="ghost-cta" type="button" onclick={() => (storeOpen = false)}>Cancel</button>
-			</div>
 		</div>
 	</div>
 {/if}
@@ -2491,6 +2642,39 @@
 		font-size: 11px;
 		cursor: pointer;
 	}
+	.export-progress {
+		margin-top: 16px;
+	}
+	.export-progress-track {
+		height: 6px;
+		overflow: hidden;
+		border-radius: 999px;
+		background: var(--surface);
+	}
+	.export-progress-track span {
+		display: block;
+		height: 100%;
+		border-radius: 999px;
+		background: #0a84ff;
+		transition: width 160ms linear;
+	}
+	.export-progress-meta {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: 8px;
+		color: var(--muted);
+		font-size: 11px;
+		font-variant-numeric: tabular-nums;
+	}
+	.export-progress-meta button {
+		border: 0;
+		background: transparent;
+		color: var(--danger);
+		font: inherit;
+		font-size: 11px;
+		cursor: pointer;
+	}
 	.editor-window-controls {
 		margin-left: 6px;
 	}
@@ -3019,6 +3203,21 @@
 		font-size: 12px;
 		cursor: pointer;
 	}
+	.secondary-wide {
+		width: 100%;
+		height: 34px;
+		margin-top: 6px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--surface);
+		color: var(--foreground);
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
+	}
+	.secondary-wide:hover {
+		background: var(--default-hover);
+	}
 	.stack-list {
 		display: flex;
 		flex-direction: column;
@@ -3064,6 +3263,31 @@
 		font: inherit;
 		font-size: 11.5px;
 		cursor: pointer;
+	}
+	.caption-export-row {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 6px;
+		margin-top: 14px;
+		padding-top: 12px;
+		border-top: 1px solid var(--separator);
+	}
+	.caption-export-row button {
+		height: 32px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--surface);
+		color: var(--foreground);
+		font: inherit;
+		font-size: 11px;
+		cursor: pointer;
+	}
+	.caption-export-row button:hover:not(:disabled) {
+		background: var(--default-hover);
+	}
+	.caption-export-row button:disabled {
+		opacity: 0.55;
+		cursor: progress;
 	}
 	.annotation-tabs {
 		display: grid;
@@ -3516,20 +3740,5 @@
 		margin: 0 0 12px;
 		font-size: 15px;
 		font-weight: 500;
-	}
-	.import-panel p {
-		margin: 0;
-		color: var(--muted);
-		font-size: 12px;
-		line-height: 1.6;
-	}
-	.import-panel code {
-		color: var(--foreground);
-		font-size: 11px;
-	}
-	.import-actions {
-		display: flex;
-		gap: 8px;
-		margin-top: 18px;
 	}
 </style>

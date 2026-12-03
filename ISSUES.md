@@ -12,24 +12,29 @@ shared view of what is open and where the rewrite is going.
 
 <!-- Add new bugs here. One checkbox per item, with the screen or action. -->
 
-- [ ] HUD bar drag inside the full-screen overlay is not implemented.
 - [ ] Packaged builds do not bundle ffmpeg yet; audio muxing expects it on
       `PATH` or `RECORDLY_FFMPEG_PATH`.
 - [ ] The intro soundtrack is not ported.
+- [ ] Annotations only burn text into the export; arrows, blur and image
+      annotations are preview-only.
+- [ ] Image/video scene wallpapers are not implemented; colour and gradient
+      wallpapers export.
 
 ## Open — features
 
 <!-- Add new feature requests here. One checkbox per item. -->
 
 - [ ] Interruption recovery for recordings that end unexpectedly.
-- [ ] Microphone device selection and audio level controls.
+- [ ] Microphone audio level meters in the HUD.
 - [ ] Webcam recording and the detached floating preview.
-- [ ] Editor timeline: zoom, pan, tracks, trim, split, merge, reorder and
-      snapping.
+- [ ] Editor timeline: merge, reorder and snapping (zoom, pan, trim and split
+      are in).
+- [ ] Animated zoom easing and auto-zoom heuristics beyond click clustering.
 - [ ] Live update payloads for the update-toast window.
-- [ ] Editor parity: playback, timeline, annotations, captions, backgrounds,
-      frames, projects, library, settings and shortcuts.
-- [ ] Export parity: MP4/GIF, captions, progress, cancel and diagnostics.
+- [ ] Editor parity: image/video wallpapers, frames, generated captions,
+      multi-track audio and project recovery.
+- [ ] Export parity: diagnostics and a bundled ffmpeg; MP4/GIF, burned
+      captions, progress and cancel are in.
 - [ ] macOS and Linux ports after Windows parity.
 - [ ] App signing and notarization once the port is complete.
 
@@ -58,6 +63,20 @@ shared view of what is open and where the rewrite is going.
 - [x] ~~Recording thumbnails.~~
 - [x] ~~Project library with thumbnails, open/delete/reveal.~~
 - [x] ~~Single-recording playback and scrubbing shell.~~
+- [x] ~~HUD bar drag inside the full-screen overlay.~~
+- [x] ~~Microphone device selection by captured device name.~~
+- [x] ~~Editor scene panel with colour/gradient wallpapers, padding, blur,
+      shadow, radius and remove-background.~~ Landed in the reference editor
+      rebuild.
+- [x] ~~Timeline zoom, pan, trim, split and ruler.~~
+- [x] ~~Undo and redo.~~
+- [x] ~~Manual zoom regions and auto zoom from cursor clicks.~~
+- [x] ~~Annotation text, arrow and blur tools with preview styling.~~
+- [x] ~~Caption editing plus SRT and VTT sidecar export.~~
+- [x] ~~Cursor styling in the preview and burned into MP4 exports.~~
+- [x] ~~Audio volume, mute, fade-in and fade-out in preview and exports.~~
+- [x] ~~Export progress and cancel with ffmpeg progress parsing.~~
+- [x] ~~Native MP4 import into the project library with thumbnails.~~
 - [x] ~~Source selector thumbnails and window list.~~
       Landed in `bee6ef18`.
 - [x] ~~Phase 0 foundation and Phase 1 window manager, HUD, tray and launch
@@ -85,7 +104,8 @@ Current phase: **Phase 3 — editor parity**.
 - [x] Source selector, countdown, update-toast shell and capture picker
 - [x] Onboarding, glass logo reveal and permission accessory
 - [x] Tray menu, stop-from-tray and single-instance behavior
-- [ ] HUD bar drag and capture-protection toggle
+- [x] HUD bar drag
+- [ ] HUD capture-protection toggle
 - [ ] Accessibility smoke test
 
 ### Phase 2 — recording pipeline
@@ -99,7 +119,8 @@ Current phase: **Phase 3 — editor parity**.
 - [x] WASAPI microphone capture and mixing
 - [x] Cursor telemetry
 - [x] Thumbnails, finalizing and error UI
-- [ ] Microphone device selection and audio levels
+- [x] Microphone device selection
+- [ ] Microphone level meters
 - [ ] Webcam capture and floating preview
 - [ ] Interruption recovery
 
@@ -107,31 +128,41 @@ Current phase: **Phase 3 — editor parity**.
 
 - [x] Editor shell and preview stage
 - [x] Single-recording playback and scrubbing
-- [x] Project library with thumbnails, open, delete and reveal
-- [ ] Timeline zoom and pan
-- [ ] Timeline tracks, trim, split, merge, reorder and snapping
-- [ ] Undo and redo
-- [ ] Auto zoom and manual zoom regions
-- [ ] Annotations
-- [ ] Captions and SRT/VTT export
-- [ ] Audio tracks and fades
+- [x] Project library with thumbnails, open, delete, reveal and import
+- [x] Timeline zoom and pan
+- [x] Timeline trim and split
+- [ ] Timeline merge, reorder and snapping
+- [x] Undo and redo
+- [x] Auto zoom and manual zoom regions
+- [x] Text, arrow and blur annotations
+- [ ] Image annotations and exporting every annotation kind
+- [x] Captions and SRT/VTT export
+- [ ] Generated captions
+- [x] Audio volume, mute and fades
+- [ ] Multi-track audio
 - [ ] Webcam editing
-- [ ] Backgrounds and frames
-- [ ] Cursor styling
+- [x] Colour and gradient backgrounds
+- [ ] Image and video wallpapers, frames
+- [x] Cursor styling
 - [ ] Projects, autosave, recovery and relink
-- [ ] Library
-- [ ] Settings and shortcuts
+- [x] Library search, filters, sorting and import
+- [ ] Library folders and cleanup
+- [x] Settings and shortcuts
 - [ ] 14 locales
 - [ ] Accessibility
 
 ### Phase 4 — export
 
-- [ ] MP4 H.264 export
-- [ ] Native static-layout compositor
-- [ ] GIF export
-- [ ] Audio muxing
-- [ ] Burned-in captions and free sidecar export
-- [ ] Progress, ETA, cancel and diagnostics
+- [x] MP4 H.264 export
+- [x] Native static-layout compositor
+- [x] Colour/gradient scene compositing with padding and rounded corners
+- [x] GIF export
+- [x] Audio muxing, volume and fades
+- [x] Burned-in captions and free sidecar export
+- [x] Cursor burn-in from telemetry
+- [x] Zoom-region compositing
+- [x] Progress and cancel
+- [ ] Export diagnostics
 - [ ] File naming and save policy
 
 ### Phase 5 — packaging and release

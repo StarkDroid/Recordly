@@ -12,11 +12,13 @@ use std::thread::JoinHandle;
 
 use serde::Deserialize;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioOptions {
     pub microphone: bool,
     pub system_audio: bool,
+    #[serde(default)]
+    pub microphone_name: Option<String>,
 }
 
 pub struct AudioCapture {
@@ -54,20 +56,30 @@ pub fn start(options: AudioOptions, stop: Arc<AtomicBool>) -> Option<AudioCaptur
     if options.microphone {
         let path = directory.join("microphone.wav");
         files.push(path.clone());
-        handles.push(spawn_source(false, path, stop.clone()));
+        handles.push(spawn_source(
+            false,
+            options.microphone_name.clone(),
+            path,
+            stop.clone(),
+        ));
     }
     if options.system_audio {
         let path = directory.join("system.wav");
         files.push(path.clone());
-        handles.push(spawn_source(true, path, stop));
+        handles.push(spawn_source(true, None, path, stop));
     }
 
     Some(AudioCapture { files, handles })
 }
 
-fn spawn_source(loopback: bool, path: PathBuf, stop: Arc<AtomicBool>) -> JoinHandle<()> {
+fn spawn_source(
+    loopback: bool,
+    microphone_name: Option<String>,
+    path: PathBuf,
+    stop: Arc<AtomicBool>,
+) -> JoinHandle<()> {
     std::thread::spawn(move || {
-        if let Err(error) = capture_loop(loopback, path.clone(), stop) {
+        if let Err(error) = capture_loop(loopback, microphone_name, path.clone(), stop) {
             eprintln!(
                 "[audio] {} capture failed: {error}",
                 path.file_stem().unwrap_or_default().to_string_lossy()
@@ -79,6 +91,7 @@ fn spawn_source(loopback: bool, path: PathBuf, stop: Arc<AtomicBool>) -> JoinHan
 #[cfg(target_os = "windows")]
 fn capture_loop(
     loopback: bool,
+    microphone_name: Option<String>,
     path: PathBuf,
     stop: Arc<AtomicBool>,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -89,7 +102,25 @@ fn capture_loop(
     let device = if loopback {
         enumerator.get_default_device(&Direction::Render)?
     } else {
-        enumerator.get_default_device(&Direction::Capture)?
+        match microphone_name.as_deref().filter(|name| !name.is_empty()) {
+            Some(wanted) => {
+                let collection = enumerator.get_device_collection(&Direction::Capture)?;
+                let count = collection.get_nbr_devices().unwrap_or(0);
+                let mut selected = None;
+                for index in 0..count {
+                    let Ok(candidate) = collection.get_device_at_index(index) else {
+                        continue;
+                    };
+                    let name = candidate.get_friendlyname().unwrap_or_default();
+                    if name.eq_ignore_ascii_case(wanted) {
+                        selected = Some(candidate);
+                        break;
+                    }
+                }
+                selected.unwrap_or(enumerator.get_default_device(&Direction::Capture)?)
+            }
+            None => enumerator.get_default_device(&Direction::Capture)?,
+        }
     };
     let mut client = device.get_iaudioclient()?;
     let format = WaveFormat::new(16, 16, &SampleType::Int, 48_000, 2, None);
@@ -130,6 +161,7 @@ fn capture_loop(
 #[cfg(not(target_os = "windows"))]
 fn capture_loop(
     _loopback: bool,
+    _microphone_name: Option<String>,
     _path: PathBuf,
     _stop: Arc<AtomicBool>,
 ) -> Result<(), Box<dyn std::error::Error>> {

@@ -253,6 +253,25 @@ fn reveal_recording(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn import_recording(source: String) -> Result<recordings::RecordingEntry, String> {
+    recordings::import(&source)
+}
+
+#[tauri::command]
+fn ensure_recording_thumbnail(path: String) -> Result<Option<String>, String> {
+    recordings::ensure_thumbnail(&path)
+}
+
+#[tauri::command]
+fn export_captions(
+    video_path: String,
+    captions: Vec<editor::CaptionEntry>,
+    format: String,
+) -> Result<String, String> {
+    editor::export_captions(&video_path, &captions, &format)
+}
+
+#[tauri::command]
 fn load_project(video_path: String) -> Result<Option<serde_json::Value>, String> {
     editor::load_project(&video_path)
 }
@@ -263,8 +282,28 @@ fn save_project(video_path: String, project: serde_json::Value) -> Result<(), St
 }
 
 #[tauri::command]
-async fn export_recording(options: editor::ExportOptions) -> Result<String, String> {
-    editor::export(options)
+async fn export_recording(
+    app: AppHandle,
+    options: editor::ExportOptions,
+) -> Result<String, String> {
+    let handle = app.clone();
+    let output = tauri::async_runtime::spawn_blocking(move || {
+        editor::export_with_progress(options, |progress| {
+            let _ = handle.emit(
+                "export-progress",
+                serde_json::json!({ "progress": progress }),
+            );
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    let _ = recordings::ensure_thumbnail(&output);
+    Ok(output)
+}
+
+#[tauri::command]
+fn cancel_export() {
+    editor::cancel_export();
 }
 
 fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
@@ -297,6 +336,7 @@ fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             let app = app.clone();
             std::thread::spawn(move || {
@@ -331,9 +371,13 @@ pub fn run() {
             list_recordings,
             delete_recording,
             reveal_recording,
+            import_recording,
+            ensure_recording_thumbnail,
+            export_captions,
             load_project,
             save_project,
-            export_recording
+            export_recording,
+            cancel_export
         ])
         .setup(|app| {
             let handle = app.handle().clone();

@@ -68,6 +68,7 @@ export interface RecordingInfo {
 export interface AudioOptions {
 	microphone: boolean;
 	systemAudio: boolean;
+	microphoneName?: string | null;
 }
 
 export interface RecordingFinished {
@@ -114,6 +115,25 @@ export interface ExportOptions {
 		blur: number;
 		removeBackground: boolean;
 	};
+	cursor?: {
+		path: string;
+		style: string;
+		size: number;
+		clickEffect: string;
+		scaleOnClick: boolean;
+		hideWhenIdle: boolean;
+	} | null;
+	zooms?: Array<{
+		start: number;
+		end: number;
+		scale: number;
+		x: number;
+		y: number;
+	}>;
+	volume?: number;
+	muted?: boolean;
+	fadeIn?: number;
+	fadeOut?: number;
 }
 
 export interface HudRegion {
@@ -259,6 +279,22 @@ export function revealRecording(path: string): Promise<void> {
 	return invoke<void>("reveal_recording", { path });
 }
 
+export function importRecording(source: string): Promise<RecordingEntry> {
+	return invoke<RecordingEntry>("import_recording", { source });
+}
+
+export function ensureRecordingThumbnail(path: string): Promise<string | null> {
+	return invoke<string | null>("ensure_recording_thumbnail", { path });
+}
+
+export function exportCaptions(
+	videoPath: string,
+	captions: Array<{ start: number; end: number; text: string }>,
+	format: "srt" | "vtt",
+): Promise<string> {
+	return invoke<string>("export_captions", { videoPath, captions, format });
+}
+
 export function loadProject(videoPath: string): Promise<unknown | null> {
 	return invoke<unknown | null>("load_project", { videoPath });
 }
@@ -269,6 +305,16 @@ export function saveProject(videoPath: string, project: unknown): Promise<void> 
 
 export function exportRecording(options: ExportOptions): Promise<string> {
 	return invoke<string>("export_recording", { options });
+}
+
+export function cancelExport(): Promise<void> {
+	return invoke<void>("cancel_export");
+}
+
+export function onExportProgress(handler: (progress: number) => void): Promise<UnlistenFn> {
+	return listen<{ progress: number }>("export-progress", (event) =>
+		handler(event.payload.progress),
+	);
 }
 
 export function onStopRecording(handler: () => void): Promise<UnlistenFn> {

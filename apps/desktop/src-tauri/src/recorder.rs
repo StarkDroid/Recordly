@@ -571,6 +571,7 @@ mod tests {
             AudioOptions {
                 microphone: false,
                 system_audio: true,
+                microphone_name: None,
             },
             control.stop.clone(),
         )

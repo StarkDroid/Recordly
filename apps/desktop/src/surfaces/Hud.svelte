@@ -39,6 +39,14 @@
 	let camerasLoading = $state(false);
 	let selectedMic = $state("default");
 	let selectedCamera = $state("default");
+	let barEl = $state<HTMLElement | null>(null);
+	let barOffset = $state(loadBarOffset());
+	let barDrag: {
+		startX: number;
+		startY: number;
+		offsetX: number;
+		offsetY: number;
+	} | null = null;
 
 	let recording = $state(false);
 	let paused = $state(false);
@@ -60,6 +68,50 @@
 		countdownDelay = value;
 		localStorage.setItem("recordly.launch.countdown", String(value));
 		popover = null;
+	}
+
+	function loadBarOffset() {
+		try {
+			const raw = localStorage.getItem("recordly.hud.offset");
+			if (!raw) return { x: 0, y: 0 };
+			const value = JSON.parse(raw) as { x?: number; y?: number };
+			return {
+				x: Number.isFinite(value.x) ? Number(value.x) : 0,
+				y: Number.isFinite(value.y) ? Number(value.y) : 0,
+			};
+		} catch {
+			return { x: 0, y: 0 };
+		}
+	}
+
+	function beginBarDrag(event: PointerEvent) {
+		if (event.button !== 0) return;
+		const target = event.target as HTMLElement | null;
+		if (target?.closest("button, input, select, textarea, a")) return;
+		barDrag = {
+			startX: event.clientX,
+			startY: event.clientY,
+			offsetX: barOffset.x,
+			offsetY: barOffset.y,
+		};
+		(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+	}
+
+	function moveBar(event: PointerEvent) {
+		if (!barDrag) return;
+		const rect = barEl?.getBoundingClientRect();
+		if (!rect) return;
+		const maxX = Math.max(0, (window.innerWidth - rect.width) / 2 - 8);
+		const maxUp = Math.max(0, window.innerHeight - rect.height - 32);
+		const x = Math.max(-maxX, Math.min(maxX, barDrag.offsetX + event.clientX - barDrag.startX));
+		const y = Math.max(-maxUp, Math.min(0, barDrag.offsetY + event.clientY - barDrag.startY));
+		barOffset = { x, y };
+	}
+
+	function finishBarDrag() {
+		if (!barDrag) return;
+		barDrag = null;
+		localStorage.setItem("recordly.hud.offset", JSON.stringify(barOffset));
 	}
 
 	async function loadMicrophones(requestLabels: boolean) {
@@ -125,6 +177,9 @@
 				await startRecording(selectedSource!.id, selectedSource!.name, {
 					microphone: microphoneEnabled,
 					systemAudio: systemAudioEnabled,
+					microphoneName: microphoneEnabled
+						? (micDevices.find((device) => device.deviceId === selectedMic)?.label ?? null)
+						: null,
 				});
 				starting = false;
 				recording = true;
@@ -288,12 +343,16 @@
 			if (event.key === "Escape") popover = null;
 		};
 		window.addEventListener("keydown", onKey);
+		window.addEventListener("pointermove", moveBar);
+		window.addEventListener("pointerup", finishBarDrag);
 
 		const regionTimer = setInterval(reportRegions, 250);
 		reportRegions();
 
 		return () => {
 			window.removeEventListener("keydown", onKey);
+			window.removeEventListener("pointermove", moveBar);
+			window.removeEventListener("pointerup", finishBarDrag);
 			clearInterval(regionTimer);
 			if (startTimer) clearTimeout(startTimer);
 			if (recordTimer) clearInterval(recordTimer);
@@ -315,7 +374,13 @@
 </script>
 
 <div class="hud-root">
-	<div class="hud-column">
+	<div
+		class="hud-column"
+		bind:this={barEl}
+		style={`transform:translate(${barOffset.x}px, ${barOffset.y}px);`}
+		onpointerdown={beginBarDrag}
+		role="presentation"
+	>
 		{#if popover === "mic"}
 			<div class="hud-popover hud-popover-start" data-hud-interactive>
 				<button
