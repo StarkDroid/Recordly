@@ -27,7 +27,8 @@ recording, editing and export pipelines are still Phase 2 to Phase 4 work.
 
 Phase 0 is complete except for recorded reference clips. Phase 1 is complete
 except for HUD drag/capture protection (which needs the capture pipeline) and
-live update payloads. Phase 2 (capture and audio) is next.
+live update payloads. Phase 2 is in progress: display and window recording now
+writes H.264 MP4 files; audio, cursor telemetry, webcam and the editor remain.
 
 ## Progress log
 
