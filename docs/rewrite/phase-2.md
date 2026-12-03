@@ -19,6 +19,7 @@ display or window with Windows Graphics Capture and writes an H.264 MP4.
   stereo WAV, mixed and muxed into AAC 192 kbps at the end of the recording.
 - Audio is captured on separate threads so it never blocks the video encoder;
   `RECORDLY_FFMPEG_PATH` overrides the ffmpeg executable used for muxing.
+- When no audio source is enabled, ffmpeg strips the encoder's empty AAC track.
 - The HUD hides itself from the capture with
   `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` while recording.
 - The tray reflects the real recording state and stop-from-tray stops the

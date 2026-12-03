@@ -91,6 +91,10 @@ pub fn start(
             if let Err(error) = mux_audio(&thread_control.path, &audio_files) {
                 eprintln!("[audio] Could not mux audio: {error}");
             }
+        } else if result.is_ok() {
+            if let Err(error) = strip_audio(&thread_control.path) {
+                eprintln!("[audio] Could not strip the empty audio track: {error}");
+            }
         }
         let audio_directory = audio_files
             .first()
@@ -383,6 +387,35 @@ fn mux_audio(video: &std::path::Path, files: &[PathBuf]) -> Result<(), String> {
 #[cfg(not(target_os = "windows"))]
 fn mux_audio(_video: &std::path::Path, _files: &[PathBuf]) -> Result<(), String> {
     Err("Audio muxing is only available on Windows".to_string())
+}
+
+#[cfg(target_os = "windows")]
+fn strip_audio(video: &std::path::Path) -> Result<(), String> {
+    use std::process::Command;
+
+    let ffmpeg = std::env::var("RECORDLY_FFMPEG_PATH").unwrap_or_else(|_| "ffmpeg".to_string());
+    let output = video.with_extension("video-only.mp4");
+    let status = Command::new(ffmpeg)
+        .arg("-y")
+        .arg("-nostdin")
+        .arg("-i")
+        .arg(video)
+        .args(["-map", "0:v:0", "-c", "copy", "-an"])
+        .arg(&output)
+        .status()
+        .map_err(|error| format!("Could not run ffmpeg: {error}"))?;
+    if !status.success() {
+        let _ = std::fs::remove_file(&output);
+        return Err(format!("ffmpeg exited with {status}"));
+    }
+    std::fs::copy(&output, video).map_err(|error| error.to_string())?;
+    let _ = std::fs::remove_file(output);
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn strip_audio(_video: &std::path::Path) -> Result<(), String> {
+    Ok(())
 }
 
 #[cfg(all(test, target_os = "windows"))]

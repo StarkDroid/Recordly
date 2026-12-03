@@ -51,6 +51,8 @@ shared view of what is open and where the rewrite is going.
       Fixed in `0fe5fb0a`.
 - [x] ~~System audio and microphone recording with WASAPI, muxed as AAC
       192 kbps.~~ Landed in the audio pipeline commit.
+- [x] ~~Remove the empty AAC track when audio is disabled.~~ Landed with the
+      audio pipeline.
 - [x] ~~Source selector thumbnails and window list.~~
       Landed in `bee6ef18`.
 - [x] ~~Phase 0 foundation and Phase 1 window manager, HUD, tray and launch
