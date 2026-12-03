@@ -71,8 +71,8 @@ design preview but is not part of the normal launch path.
   granted on Windows and requires no onboarding.
 - The onboarding surface ports the permission recovery design with the bundled
   demo artwork.
-- The intro uses the bundled brand mark with the reference fade/scale timing.
-  The WebGL glass shader and soundtrack are deferred.
+- The intro ports the reference WebGL glass reveal: the same signed distance
+  field, spring timeline, refraction shader, 400 ms hold and 180 ms release.
 - The permission accessory ports the drag target layout. Native macOS dragging
   lands with the macOS port.
 
@@ -105,7 +105,7 @@ Events: `recordly://stop-recording`, `recordly://selected-source`,
   them and provide live window tracking.
 - The update toast renders preview payloads from the query string until the
   update feed exists.
-- The intro glass shader and soundtrack are not ported.
+- The intro soundtrack is not ported; the visual reveal is.
 - macOS permission probes and the native permission-accessory drag are not
   implemented.
 

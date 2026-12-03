@@ -112,6 +112,14 @@ export function finishOnboardingIntro(): Promise<void> {
 	return invoke<void>("finish_onboarding_intro");
 }
 
+export function cancelCountdown(): Promise<void> {
+	return invoke<void>("cancel_countdown");
+}
+
+export function showOnboardingIntro(): Promise<void> {
+	return invoke<void>("show_onboarding_intro");
+}
+
 export function getPermissionStatus(): Promise<PermissionStatus> {
 	return invoke<PermissionStatus>("permission_status");
 }
@@ -179,4 +187,8 @@ export function onCaptureArea(
 	handler: (event: { payload: CaptureArea }) => void,
 ): Promise<UnlistenFn> {
 	return listen<CaptureArea>("recordly://capture-area", handler);
+}
+
+export function onCountdownCancelled(handler: () => void): Promise<UnlistenFn> {
+	return listen("recordly://countdown-cancelled", handler);
 }

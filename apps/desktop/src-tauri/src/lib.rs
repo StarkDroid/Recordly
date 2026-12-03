@@ -93,6 +93,23 @@ async fn close_window(app: AppHandle, kind: WindowKind) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn show_onboarding_intro(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(WindowKind::OnboardingIntro.label()) {
+        window.show().map_err(|error| error.to_string())?;
+        window
+            .set_always_on_top(true)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn cancel_countdown(app: AppHandle) {
+    let _ = app.emit("recordly://countdown-cancelled", ());
+    let _ = window_manager::close(&app, WindowKind::Countdown);
+}
+
+#[tauri::command]
 async fn list_capture_sources(app: AppHandle) -> Vec<capture_sources::CaptureSource> {
     capture_sources::discover(&app)
 }
@@ -241,6 +258,8 @@ pub fn run() {
             permission_status,
             get_recording_state,
             set_recording_state,
+            cancel_countdown,
+            show_onboarding_intro,
             get_selected_source,
             set_selected_source,
             accept_capture_area,

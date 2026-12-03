@@ -37,7 +37,7 @@ test("window type query selects every surface", async ({ page }) => {
 	await expect(page.getByRole("heading", { name: /Allow Recordly to record/ })).toBeVisible();
 
 	await page.goto("/?windowType=onboarding-intro");
-	await expect(page.locator(".intro-mark")).toBeVisible();
+	await expect(page.locator(".onboarding-intro")).toBeVisible();
 
 	await page.goto("/?windowType=permission-accessory&permission=screen");
 	await expect(page.getByRole("heading", { name: "Drag to System Settings" })).toBeVisible();

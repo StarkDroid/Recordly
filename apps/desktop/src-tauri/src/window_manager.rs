@@ -226,6 +226,10 @@ fn kind_for_label(label: &str) -> Option<WindowKind> {
 /// caption bits for non-resizable transparent windows.
 #[cfg(target_os = "windows")]
 fn strip_native_frame(window: &WebviewWindow) {
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE,
+        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
         GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED,
         SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CAPTION, WS_MAXIMIZEBOX,
@@ -249,6 +253,25 @@ fn strip_native_frame(window: &WebviewWindow) {
             0,
             0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+
+        // Transparent Recordly windows draw their own rounded cards. Windows
+        // would otherwise add an accent border and round the window corners,
+        // which shows up as coloured pixels outside the card radius.
+        let no_border = DWMWA_COLOR_NONE;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR,
+            &no_border as *const _ as *const _,
+            std::mem::size_of::<u32>() as u32,
+        );
+        let no_rounding = DWMWCP_DONOTROUND;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &no_rounding as *const _ as *const _,
+            std::mem::size_of::<windows::Win32::Graphics::Dwm::DWM_WINDOW_CORNER_PREFERENCE>()
+                as u32,
         );
     }
 }
@@ -451,6 +474,7 @@ fn create_window_with_visibility(
         .title(kind.title())
         .decorations(kind.decorations())
         .resizable(true)
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .transparent(kind.transparent())
         .always_on_top(kind.always_on_top())
         .skip_taskbar(kind.skip_taskbar())
@@ -573,6 +597,7 @@ pub fn open_capture_picker(app: &AppHandle) -> Result<Vec<WindowInfo>, String> {
         .title(WindowKind::CapturePicker.title())
         .decorations(false)
         .resizable(true)
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .transparent(true)
         .always_on_top(true)
         .skip_taskbar(true)
@@ -626,8 +651,13 @@ pub fn bootstrap(app: &AppHandle) -> Result<(), String> {
         None => create_window_with_visibility(app, WindowKind::HudOverlay, None, false)?,
     };
     let _ = hud.hide();
+    let hud_for_hide = hud.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let _ = hud_for_hide.hide();
+    });
 
-    create_window(app, WindowKind::OnboardingIntro, None)?;
+    create_window_with_visibility(app, WindowKind::OnboardingIntro, None, false)?;
 
     let handle = app.clone();
     std::thread::spawn(move || {

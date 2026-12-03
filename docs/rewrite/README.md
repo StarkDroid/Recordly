@@ -48,6 +48,10 @@ live update payloads. Phase 2 (capture and audio) is next.
 - Source selector, countdown, update toast, capture picker, onboarding, logo
   reveal, permission accessory, tray menu and single-instance behavior.
 - Display and window source discovery with live thumbnails for the selector.
+- Reference glass-shader logo reveal with the original spring timing.
+- Microphone and camera labels unlock through a temporary media probe, matching
+  the reference selectors.
+- Countdown cancellation now stops the pending recording start.
 - HUD is hidden while the editor or a full-screen surface is open so the
   Windows layered-window compositor never paints a black overlay.
 - Signing deliberately deferred until the port is complete.

@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import Icon from "../lib/Icon.svelte";
+	import { listInputDevices, type InputDevice } from "../lib/devices";
 	import {
 		getSelectedSource,
 		hideWindow,
 		isTauri,
+		onCountdownCancelled,
 		onSelectedSource,
 		onStopRecording,
 		openWindow,
@@ -15,11 +17,8 @@
 
 	type Popover = "mic" | "cam" | "countdown" | null;
 
-	const DEVICE_FALLBACK = [
-		{ deviceId: "default", label: "Microphone Array (Realtek Audio)" },
-		{ deviceId: "mic-usb", label: "USB Condenser Microphone" },
-	];
-	const CAMERA_FALLBACK = [{ deviceId: "default", label: "HD Pro Webcam C920" }];
+	const DEVICE_FALLBACK: InputDevice[] = [];
+	const CAMERA_FALLBACK: InputDevice[] = [];
 	const COUNTDOWN_OPTIONS = [0, 3, 5, 10];
 
 	let popover = $state<Popover>(null);
@@ -30,8 +29,10 @@
 	let countdownDelay = $state(
 		Number.parseInt(localStorage.getItem("recordly.launch.countdown") ?? "0", 10) || 0,
 	);
-	let micDevices = $state(DEVICE_FALLBACK);
-	let cameraDevices = $state(CAMERA_FALLBACK);
+	let micDevices = $state<InputDevice[]>(DEVICE_FALLBACK);
+	let cameraDevices = $state<InputDevice[]>(CAMERA_FALLBACK);
+	let microphonesLoading = $state(false);
+	let camerasLoading = $state(false);
 	let selectedMic = $state("default");
 	let selectedCamera = $state("default");
 
@@ -53,17 +54,56 @@
 		popover = null;
 	}
 
+	async function loadMicrophones(requestLabels: boolean) {
+		microphonesLoading = true;
+		try {
+			const devices = await listInputDevices("audioinput", requestLabels);
+			if (devices.length > 0) {
+				micDevices = devices;
+				if (!devices.some((device) => device.deviceId === selectedMic)) {
+					selectedMic = devices[0].deviceId;
+				}
+			}
+		} finally {
+			microphonesLoading = false;
+		}
+	}
+
+	async function loadCameras(requestLabels: boolean) {
+		camerasLoading = true;
+		try {
+			const devices = await listInputDevices("videoinput", requestLabels);
+			if (devices.length > 0) {
+				cameraDevices = devices;
+				if (!devices.some((device) => device.deviceId === selectedCamera)) {
+					selectedCamera = devices[0].deviceId;
+				}
+			}
+		} finally {
+			camerasLoading = false;
+		}
+	}
+
+	function togglePopover(next: Exclude<Popover, null>) {
+		popover = popover === next ? null : next;
+		if (popover === "mic") void loadMicrophones(true);
+		if (popover === "cam") void loadCameras(true);
+	}
+
 	function startRecording() {
 		if (starting || recording) return;
+		if (startTimer) clearTimeout(startTimer);
+		startTimer = null;
 		starting = true;
-		if (isTauri()) {
-			void setRecordingState(true, selectedSource ?? "Display").catch(() => undefined);
-		}
 		const begin = () => {
+			startTimer = null;
 			starting = false;
 			recording = true;
 			paused = false;
 			elapsed = 0;
+			if (isTauri()) {
+				void setRecordingState(true, selectedSource ?? "Display").catch(() => undefined);
+			}
 			recordTimer = setInterval(() => {
 				if (!paused) elapsed += 1;
 			}, 1000);
@@ -133,6 +173,7 @@
 	onMount(() => {
 		let unlistenSource: (() => void) | undefined;
 		let unlistenStop: (() => void) | undefined;
+		let unlistenCountdown: (() => void) | undefined;
 		if (isTauri()) {
 			void getSelectedSource()
 				.then((source) => {
@@ -147,33 +188,22 @@
 			void onStopRecording(() => stopRecording()).then((unlisten) => {
 				unlistenStop = unlisten;
 			});
+			void onCountdownCancelled(() => {
+				if (startTimer) clearTimeout(startTimer);
+				startTimer = null;
+				starting = false;
+			}).then((unlisten) => {
+				unlistenCountdown = unlisten;
+			});
 		}
 
-		void navigator.mediaDevices
-			?.enumerateDevices()
-			.then((devices) => {
-				const mics = devices
-					.filter((device) => device.kind === "audioinput")
-					.map((device, index) => ({
-						deviceId: device.deviceId || `mic-${index}`,
-						label: device.label || `Microphone ${index + 1}`,
-					}));
-				const cameras = devices
-					.filter((device) => device.kind === "videoinput")
-					.map((device, index) => ({
-						deviceId: device.deviceId || `camera-${index}`,
-						label: device.label || `Camera ${index + 1}`,
-					}));
-				if (mics.length > 0) {
-					micDevices = mics;
-					selectedMic = mics[0].deviceId;
-				}
-				if (cameras.length > 0) {
-					cameraDevices = cameras;
-					selectedCamera = cameras[0].deviceId;
-				}
-			})
-			.catch(() => undefined);
+		void loadMicrophones(false);
+		void loadCameras(false);
+		const onDeviceChange = () => {
+			void loadMicrophones(false);
+			void loadCameras(false);
+		};
+		navigator.mediaDevices?.addEventListener("devicechange", onDeviceChange);
 
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === "Escape") popover = null;
@@ -188,8 +218,10 @@
 			clearInterval(regionTimer);
 			if (startTimer) clearTimeout(startTimer);
 			if (recordTimer) clearInterval(recordTimer);
+			navigator.mediaDevices?.removeEventListener("devicechange", onDeviceChange);
 			unlistenSource?.();
 			unlistenStop?.();
+			unlistenCountdown?.();
 		};
 	});
 
@@ -247,6 +279,11 @@
 						<span>Turn off microphone</span>
 					</button>
 				{/if}
+				{#if microphonesLoading}
+					<p class="hud-note">Loading microphones…</p>
+				{:else if micDevices.length === 0}
+					<p class="hud-note">No microphones found</p>
+				{/if}
 			</div>
 		{:else if popover === "cam"}
 			<div class="hud-popover hud-popover-start" data-hud-interactive>
@@ -269,6 +306,11 @@
 						<span class="hud-device-label">{device.label}</span>
 					</button>
 				{/each}
+				{#if camerasLoading}
+					<p class="hud-note">Loading cameras…</p>
+				{:else if cameraDevices.length === 0}
+					<p class="hud-note">No cameras found</p>
+				{/if}
 			</div>
 		{:else if popover === "countdown"}
 			<div class="hud-popover hud-popover-center" data-hud-interactive>
@@ -363,7 +405,7 @@
 						aria-label="Audio settings"
 						title="Audio settings"
 						data-active={microphoneEnabled || systemAudioEnabled}
-						onclick={() => (popover = popover === "mic" ? null : "mic")}
+						onclick={() => togglePopover("mic")}
 					>
 						<Icon
 							name={
@@ -384,7 +426,7 @@
 						aria-label="Camera settings"
 						title="Camera settings"
 						data-active={webcamEnabled}
-						onclick={() => (popover = popover === "cam" ? null : "cam")}
+						onclick={() => togglePopover("cam")}
 					>
 						<Icon
 							name={webcamEnabled ? "videocamera" : "videocameraOff"}
@@ -399,7 +441,7 @@
 						aria-label="Countdown delay"
 						title="Countdown delay"
 						data-active={countdownDelay > 0}
-						onclick={() => (popover = popover === "countdown" ? null : "countdown")}
+						onclick={() => togglePopover("countdown")}
 					>
 						<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
 							<circle cx="12" cy="14" r="8.5" stroke="currentColor" stroke-width="1.5" />

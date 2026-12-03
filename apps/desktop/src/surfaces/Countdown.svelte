@@ -1,14 +1,22 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { closeWindow, isTauri } from "../lib/bridge";
+	import { cancelCountdown, closeWindow, isTauri } from "../lib/bridge";
 
 	const params = new URLSearchParams(window.location.search);
 	const initial = Number.parseInt(params.get("seconds") ?? "3", 10);
 	let remaining = $state(Number.isFinite(initial) && initial > 0 ? initial : 3);
 
-	function cancel() {
+	function closeWindowOnly() {
 		if (isTauri()) {
 			void closeWindow("countdown");
+		} else {
+			window.close();
+		}
+	}
+
+	function cancel() {
+		if (isTauri()) {
+			void cancelCountdown();
 		} else {
 			window.close();
 		}
@@ -20,7 +28,7 @@
 				remaining -= 1;
 			} else {
 				clearInterval(timer);
-				cancel();
+				closeWindowOnly();
 			}
 		}, 1000);
 		const onKey = (event: KeyboardEvent) => {
