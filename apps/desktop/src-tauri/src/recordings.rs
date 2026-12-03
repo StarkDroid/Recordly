@@ -11,6 +11,7 @@ pub struct RecordingEntry {
     pub name: String,
     pub thumbnail: Option<String>,
     pub cursor: Option<String>,
+    pub webcam: Option<String>,
     pub created_at_ms: u64,
     pub size_bytes: u64,
 }
@@ -49,6 +50,7 @@ pub fn list() -> Vec<RecordingEntry> {
         }
         let thumbnail = sidecar(&path, "jpg");
         let cursor = sidecar(&path, "cursor.json");
+        let webcam = sidecar(&path, "webcam.webm");
         let name = path
             .file_stem()
             .and_then(|value| value.to_str())
@@ -65,6 +67,7 @@ pub fn list() -> Vec<RecordingEntry> {
             name,
             thumbnail: thumbnail.map(|path| path.to_string_lossy().to_string()),
             cursor: cursor.map(|path| path.to_string_lossy().to_string()),
+            webcam: webcam.map(|path| path.to_string_lossy().to_string()),
             created_at_ms,
             size_bytes: metadata.len(),
         });
@@ -100,6 +103,7 @@ fn entry_for(path: PathBuf) -> Option<RecordingEntry> {
         name,
         thumbnail: sidecar(&path, "jpg").map(|path| path.to_string_lossy().to_string()),
         cursor: sidecar(&path, "cursor.json").map(|path| path.to_string_lossy().to_string()),
+        webcam: sidecar(&path, "webcam.webm").map(|path| path.to_string_lossy().to_string()),
         created_at_ms,
         size_bytes: metadata.len(),
     })
@@ -107,15 +111,13 @@ fn entry_for(path: PathBuf) -> Option<RecordingEntry> {
 
 fn thumbnail(video: &Path) -> Option<PathBuf> {
     let target = video.with_extension("jpg");
-    let status = std::process::Command::new(
-        std::env::var("RECORDLY_FFMPEG_PATH").unwrap_or_else(|_| "ffmpeg".to_string()),
-    )
-    .args(["-y", "-nostdin", "-ss", "0.5", "-i"])
-    .arg(video)
-    .args(["-frames:v", "1", "-vf", "scale=480:-1", "-q:v", "3"])
-    .arg(&target)
-    .status()
-    .ok()?;
+    let status = std::process::Command::new(crate::media_tools::ffmpeg())
+        .args(["-y", "-nostdin", "-ss", "0.5", "-i"])
+        .arg(video)
+        .args(["-frames:v", "1", "-vf", "scale=480:-1", "-q:v", "3"])
+        .arg(&target)
+        .status()
+        .ok()?;
     status.success().then_some(target)
 }
 
@@ -231,6 +233,7 @@ pub fn delete(path: &str) -> Result<(), String> {
     let sidecars = [
         video.with_extension("jpg"),
         video.with_extension("cursor.json"),
+        video.with_extension("webcam.webm"),
         video.with_extension("video-only.mp4"),
         video.with_extension("muxed.mp4"),
         video.with_extension("recordly.json"),
@@ -252,4 +255,15 @@ pub fn reveal(path: &str) -> Result<(), String> {
         .spawn()
         .map_err(|error| error.to_string())?;
     Ok(())
+}
+
+pub fn save_webcam(video_path: &str, data: &str) -> Result<String, String> {
+    use base64::Engine;
+    let video = validate(video_path)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|error| error.to_string())?;
+    let target = video.with_extension("webcam.webm");
+    std::fs::write(&target, bytes).map_err(|error| error.to_string())?;
+    Ok(target.to_string_lossy().to_string())
 }

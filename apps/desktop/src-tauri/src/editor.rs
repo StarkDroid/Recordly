@@ -113,6 +113,19 @@ pub struct ExportOptions {
     pub fade_out: f64,
     #[serde(default)]
     pub crop: CropSettings,
+    #[serde(default)]
+    pub webcam: Option<WebcamExport>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebcamExport {
+    pub path: String,
+    pub size: f64,
+    pub x: f64,
+    pub y: f64,
+    pub mirror: bool,
+    pub radius: f64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -501,12 +514,33 @@ fn zoom_filter(zooms: &[ZoomExport], width: u32, height: u32, fps: u32) -> Optio
     ))
 }
 
+fn webcam_chain(webcam: &WebcamExport, index: usize, width: u32, height: u32) -> (String, String) {
+    let target_width = even(width as f64 * webcam.size.clamp(5.0, 80.0) / 100.0).max(2);
+    let target_height = even(target_width as f64 * 9.0 / 16.0).max(2);
+    let radius = webcam.radius.max(0.0) * target_width as f64 / 500.0;
+    let flip = if webcam.mirror { "hflip," } else { "" };
+    let mut prep = format!(
+        "[{index}:v]scale={target_width}:{target_height}:force_original_aspect_ratio=increase,crop={target_width}:{target_height},{flip}format=rgba"
+    );
+    if radius >= 1.0 {
+        prep.push(',');
+        prep.push_str(&rounded_alpha(radius.min(target_height as f64 / 2.0)));
+    }
+    prep.push_str("[cam]");
+    let x = (webcam.x.clamp(0.0, 1.0) * width as f64 - target_width as f64 / 2.0)
+        .clamp(0.0, (width - target_width) as f64);
+    let y = (webcam.y.clamp(0.0, 1.0) * height as f64 - target_height as f64 / 2.0)
+        .clamp(0.0, (height - target_height) as f64);
+    let overlay = format!("[base][cam]overlay={x:.1}:{y:.1}:shortest=1");
+    (prep, overlay)
+}
+
 fn ffmpeg() -> String {
-    std::env::var("RECORDLY_FFMPEG_PATH").unwrap_or_else(|_| "ffmpeg".to_string())
+    crate::media_tools::ffmpeg()
 }
 
 fn ffprobe() -> String {
-    std::env::var("RECORDLY_FFPROBE_PATH").unwrap_or_else(|_| "ffprobe".to_string())
+    crate::media_tools::ffprobe()
 }
 
 fn probe_dimensions(input: &Path) -> Option<(u32, u32)> {
@@ -690,6 +724,20 @@ pub fn export_with_progress<F: FnMut(f64)>(
             ));
         }
     }
+    let webcam_input = if let Some(webcam) = options
+        .webcam
+        .as_ref()
+        .filter(|webcam| Path::new(&webcam.path).is_file())
+    {
+        let index = if use_scene { 2 } else { 1 };
+        if start > 0.0 {
+            command.args(["-ss", &format!("{start:.3}")]);
+        }
+        command.arg("-i").arg(&webcam.path);
+        Some((index, webcam.clone()))
+    } else {
+        None
+    };
     command.args(["-t", &format!("{duration:.3}")]);
 
     if options.format == "gif" {
@@ -718,21 +766,42 @@ pub fn export_with_progress<F: FnMut(f64)>(
                 foreground.push(',');
                 foreground.push_str(&rounded_alpha(radius.min(foreground_height as f64 / 2.0)));
             }
-            let filter_complex = format!(
-                "[1:v]scale={output_width}:{output_height}:force_original_aspect_ratio=increase,crop={output_width}:{output_height},format=rgba[bg];{foreground}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,fps={fps}{subtitle_filter}{drawtext},format=yuv420p[v]"
+            let background = format!(
+                "[1:v]scale={output_width}:{output_height}:force_original_aspect_ratio=increase,crop={output_width}:{output_height},format=rgba[bg]"
             );
-            command.args(["-filter_complex", &filter_complex]);
-            command.args(["-map", "[v]", "-map", "0:a?"]);
-        } else if let (Some(width), Some(height)) = (options.width, options.height) {
-            let chain = format!(
-                "{video_prefix}scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}{subtitle_filter}{drawtext}"
-            );
-            command.args(["-vf", &chain]);
+            if let Some((index, webcam)) = &webcam_input {
+                let (webcam_prep, webcam_overlay) =
+                    webcam_chain(webcam, *index, output_width, output_height);
+                let filter_complex = format!(
+                    "{background};{foreground}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,fps={fps}{subtitle_filter}{drawtext}[base];{webcam_prep};{webcam_overlay},format=yuv420p[v]"
+                );
+                command.args(["-filter_complex", &filter_complex]);
+                command.args(["-map", "[v]", "-map", "0:a?"]);
+            } else {
+                let filter_complex = format!(
+                    "{background};{foreground}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,fps={fps}{subtitle_filter}{drawtext},format=yuv420p[v]"
+                );
+                command.args(["-filter_complex", &filter_complex]);
+                command.args(["-map", "[v]", "-map", "0:a?"]);
+            }
         } else {
-            command.args([
-                "-vf",
-                &format!("{video_prefix}fps={fps}{subtitle_filter}{drawtext}"),
-            ]);
+            let base = if let (Some(width), Some(height)) = (options.width, options.height) {
+                format!(
+                    "{video_prefix}scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}{subtitle_filter}{drawtext}"
+                )
+            } else {
+                format!("{video_prefix}fps={fps}{subtitle_filter}{drawtext}")
+            };
+            if let Some((index, webcam)) = &webcam_input {
+                let (webcam_prep, webcam_overlay) =
+                    webcam_chain(webcam, *index, output_width, output_height);
+                let filter_complex =
+                    format!("[0:v]{base}[base];{webcam_prep};{webcam_overlay},format=yuv420p[v]");
+                command.args(["-filter_complex", &filter_complex]);
+                command.args(["-map", "[v]", "-map", "0:a?"]);
+            } else {
+                command.args(["-vf", &base]);
+            }
         }
         command.args([
             "-c:v",
@@ -919,6 +988,7 @@ mod tests {
             fade_in: 0.0,
             fade_out: 0.0,
             crop: CropSettings::default(),
+            webcam: None,
         })
         .expect("export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -988,6 +1058,7 @@ mod tests {
             fade_in: 0.0,
             fade_out: 0.0,
             crop: CropSettings::default(),
+            webcam: None,
         })
         .expect("overlay export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1043,6 +1114,7 @@ mod tests {
             fade_in: 0.0,
             fade_out: 0.0,
             crop: CropSettings::default(),
+            webcam: None,
         })
         .expect("scene export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1121,6 +1193,7 @@ mod tests {
             fade_in: 0.0,
             fade_out: 0.0,
             crop: CropSettings::default(),
+            webcam: None,
         })
         .expect("cursor export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1175,6 +1248,7 @@ mod tests {
             fade_in: 0.0,
             fade_out: 0.0,
             crop: CropSettings::default(),
+            webcam: None,
         })
         .expect("zoom export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1246,8 +1320,167 @@ mod tests {
             fade_in: 0.0,
             fade_out: 0.0,
             crop: CropSettings::default(),
+            webcam: None,
         })
         .expect("wallpaper export should succeed");
+        assert!(std::path::Path::new(&exported).exists());
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    #[ignore = "requires ffmpeg"]
+    fn applies_crop_before_padding() {
+        let directory = recordings_dir().join("crop-export-probe");
+        let _ = std::fs::create_dir_all(&directory);
+        let input = directory.join("input.mp4");
+        let output = directory.join("output.mp4");
+        let status = Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-nostdin",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=640x360:rate=30",
+                "-t",
+                "2",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(&input)
+            .status()
+            .expect("ffmpeg should be available");
+        assert!(status.success());
+        let exported = export(ExportOptions {
+            input: input.to_string_lossy().to_string(),
+            output: output.to_string_lossy().to_string(),
+            trim_start: 0.0,
+            trim_end: 1.0,
+            format: "mp4".to_string(),
+            width: Some(640),
+            height: Some(360),
+            fps: Some(30),
+            overlays: Vec::new(),
+            scene: SceneSettings::default(),
+            cursor: None,
+            zooms: Vec::new(),
+            volume: 1.0,
+            muted: false,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            crop: CropSettings {
+                x: 0.1,
+                y: 0.1,
+                w: 0.8,
+                h: 0.8,
+            },
+            webcam: None,
+        })
+        .expect("crop export should succeed");
+        assert!(std::path::Path::new(&exported).exists());
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn writes_srt_and_vtt_sidecars() {
+        let directory = recordings_dir().join("captions-probe");
+        let _ = std::fs::create_dir_all(&directory);
+        let input = directory.join("input.mp4");
+        std::fs::write(&input, b"probe").unwrap();
+        let captions = vec![
+            CaptionEntry {
+                start: 0.5,
+                end: 1.75,
+                text: "First line".to_string(),
+            },
+            CaptionEntry {
+                start: 2.0,
+                end: 3.0,
+                text: "Second line".to_string(),
+            },
+        ];
+        let srt = export_captions(&input.to_string_lossy(), &captions, "srt").unwrap();
+        let srt_text = std::fs::read_to_string(srt).unwrap();
+        assert!(srt_text.contains("00:00:00,500 --> 00:00:01,750"));
+        assert!(srt_text.contains("First line"));
+        let vtt = export_captions(&input.to_string_lossy(), &captions, "vtt").unwrap();
+        let vtt_text = std::fs::read_to_string(vtt).unwrap();
+        assert!(vtt_text.starts_with("WEBVTT"));
+        assert!(vtt_text.contains("00:00:02.000 --> 00:00:03.000"));
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    #[ignore = "requires ffmpeg"]
+    fn composites_a_webcam_overlay() {
+        let directory = recordings_dir().join("webcam-export-probe");
+        let _ = std::fs::create_dir_all(&directory);
+        let input = directory.join("input.mp4");
+        let output = directory.join("output.mp4");
+        let webcam = directory.join("webcam.webm");
+        let video = Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-nostdin",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=640x360:rate=30",
+                "-t",
+                "2",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(&input)
+            .status()
+            .expect("ffmpeg should be available");
+        assert!(video.success());
+        let camera = Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-nostdin",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=320x180:rate=30",
+                "-t",
+                "2",
+                "-c:v",
+                "libvpx-vp9",
+                "-an",
+            ])
+            .arg(&webcam)
+            .status()
+            .expect("ffmpeg should be available");
+        assert!(camera.success());
+        let exported = export(ExportOptions {
+            input: input.to_string_lossy().to_string(),
+            output: output.to_string_lossy().to_string(),
+            trim_start: 0.0,
+            trim_end: 1.5,
+            format: "mp4".to_string(),
+            width: Some(640),
+            height: Some(360),
+            fps: Some(30),
+            overlays: Vec::new(),
+            scene: SceneSettings::default(),
+            cursor: None,
+            zooms: Vec::new(),
+            volume: 1.0,
+            muted: false,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            crop: CropSettings::default(),
+            webcam: Some(WebcamExport {
+                path: webcam.to_string_lossy().to_string(),
+                size: 26.0,
+                x: 0.8,
+                y: 0.8,
+                mirror: true,
+                radius: 18.0,
+            }),
+        })
+        .expect("webcam export should succeed");
         assert!(std::path::Path::new(&exported).exists());
         let _ = std::fs::remove_dir_all(directory);
     }

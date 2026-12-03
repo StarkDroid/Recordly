@@ -77,6 +77,14 @@
 		aspect: "auto" | "16:9" | "9:16" | "1:1" | "4:3" | "21:9";
 		crop: { x: number; y: number; w: number; h: number };
 	}
+	interface WebcamState {
+		enabled: boolean;
+		size: number;
+		x: number;
+		y: number;
+		mirror: boolean;
+		radius: number;
+	}
 	interface ProjectState {
 		version: number;
 		trimStart: number;
@@ -85,6 +93,7 @@
 		scene: SceneState;
 		cursor: CursorState;
 		frame: FrameState;
+		webcam: WebcamState;
 		zooms: ZoomRegion[];
 		annotations: Annotation[];
 		captions: Caption[];
@@ -162,6 +171,7 @@
 	let sort = $state<"edited" | "name" | "size">("edited");
 
 	let video = $state<HTMLVideoElement | null>(null);
+	let webcamEl = $state<HTMLVideoElement | null>(null);
 	let trackViewport = $state<HTMLDivElement | null>(null);
 	let timelineContent = $state<HTMLDivElement | null>(null);
 	let trackViewportWidth = $state(900);
@@ -307,6 +317,14 @@
 			scene: emptyScene(),
 			cursor: emptyCursor(),
 			frame: { aspect: "auto", crop: { x: 0, y: 0, w: 1, h: 1 } },
+			webcam: {
+				enabled: false,
+				size: 24,
+				x: 0.78,
+				y: 0.79,
+				mirror: true,
+				radius: 14,
+			},
 			zooms: [],
 			annotations: [],
 			captions: [],
@@ -332,6 +350,7 @@
 				...(value.frame ?? {}),
 				crop: { ...base.frame.crop, ...(value.frame?.crop ?? {}) },
 			},
+			webcam: { ...base.webcam, ...(value.webcam ?? {}) },
 			zooms: Array.isArray(value.zooms) ? value.zooms : [],
 			annotations: Array.isArray(value.annotations) ? value.annotations : [],
 			captions: Array.isArray(value.captions) ? value.captions : [],
@@ -455,6 +474,9 @@
 		} catch {
 			// Keep the default project when the sidecar is unreadable.
 		}
+		if (entry.webcam) {
+			project = { ...project, webcam: { ...project.webcam, enabled: true } };
+		}
 	}
 
 	async function loadCursor(entry: RecordingEntry) {
@@ -556,22 +578,32 @@
 			}
 			video.playbackRate = project.speed;
 			void video.play();
+			if (webcamEl && project.webcam.enabled) {
+				webcamEl.currentTime = video.currentTime;
+				void webcamEl.play().catch(() => undefined);
+			}
 		} else {
 			video.pause();
+			webcamEl?.pause();
 		}
 	}
 
 	function seekTo(time: number) {
 		const next = Math.max(project.trimStart, Math.min(project.trimEnd, time));
 		if (video) video.currentTime = next;
+		if (webcamEl) webcamEl.currentTime = next;
 		currentTime = next;
 	}
 
 	function onTimeUpdate() {
 		if (!video) return;
 		currentTime = video.currentTime;
+		if (webcamEl && Math.abs(webcamEl.currentTime - currentTime) > 0.35) {
+			webcamEl.currentTime = currentTime;
+		}
 		if (!video.paused && currentTime >= project.trimEnd) {
 			video.pause();
+			webcamEl?.pause();
 			seekTo(project.trimStart);
 		}
 	}
@@ -917,6 +949,12 @@
 		});
 	}
 
+	function setWebcam(patch: Partial<WebcamState>) {
+		commit((next) => {
+			next.webcam = { ...next.webcam, ...patch };
+		});
+	}
+
 	function setSpeed(value: number) {
 		commit((next) => {
 			next.speed = value;
@@ -1100,6 +1138,17 @@
 				fadeIn: project.fadeIn,
 				fadeOut: project.fadeOut,
 				crop: project.frame.crop,
+				webcam:
+					selected.webcam && project.webcam.enabled
+						? {
+								path: selected.webcam,
+								size: project.webcam.size,
+								x: project.webcam.x,
+								y: project.webcam.y,
+								mirror: project.webcam.mirror,
+								radius: project.webcam.radius,
+							}
+						: null,
 				...dimensions,
 			});
 			toast = "Export finished";
@@ -1592,6 +1641,22 @@
 									onpause={() => (playing = false)}
 								></video>
 
+								{#if selected.webcam && project.webcam.enabled}
+									<!-- svelte-ignore a11y_media_has_caption -->
+									<video
+										class="webcam-preview"
+										bind:this={webcamEl}
+										src={assetUrl(selected.webcam)}
+										muted
+										playsinline
+										preload="auto"
+										style={`left:${project.webcam.x * 100}%;top:${project.webcam.y * 100}%;width:${project.webcam.size}%;border-radius:${project.webcam.radius}px;transform:translate(-50%,-50%)${project.webcam.mirror ? " scaleX(-1)" : ""};`}
+										onloadedmetadata={() => {
+											if (webcamEl) webcamEl.currentTime = currentTime;
+										}}
+									></video>
+								{/if}
+
 								{#each visibleAnnotations as annotation (annotation.id)}
 									{#if annotation.kind === "text"}
 										<button
@@ -1851,6 +1916,37 @@
 								<label class="field"><span>Fade out (s)</span><input type="number" min="0" max="5" step="0.1" value={project.fadeOut} onchange={(event) => commit((next) => { next.fadeOut = Math.max(0, Number(event.currentTarget.value)); })} /></label>
 							</div>
 						</div>
+						{#if selected?.webcam}
+							<div class="panel-block">
+								<p class="panel-eyebrow">Webcam</p>
+								<label class="switch-row compact">
+									<span>Show webcam</span>
+									<input type="checkbox" checked={project.webcam.enabled} onchange={(event) => setWebcam({ enabled: event.currentTarget.checked })} />
+									<span class="toggle-track"></span>
+								</label>
+								<label class="slider-row">
+									<span>Size · {Math.round(project.webcam.size)}%</span>
+									<input type="range" min="10" max="55" step="1" value={project.webcam.size} oninput={(event) => setWebcam({ size: Number(event.currentTarget.value) })} />
+								</label>
+								<label class="slider-row">
+									<span>Horizontal</span>
+									<input type="range" min="0.1" max="0.9" step="0.01" value={project.webcam.x} oninput={(event) => setWebcam({ x: Number(event.currentTarget.value) })} />
+								</label>
+								<label class="slider-row">
+									<span>Vertical</span>
+									<input type="range" min="0.1" max="0.9" step="0.01" value={project.webcam.y} oninput={(event) => setWebcam({ y: Number(event.currentTarget.value) })} />
+								</label>
+								<label class="slider-row">
+									<span>Corner radius</span>
+									<input type="range" min="0" max="60" step="1" value={project.webcam.radius} oninput={(event) => setWebcam({ radius: Number(event.currentTarget.value) })} />
+								</label>
+								<label class="switch-row compact">
+									<span>Mirror</span>
+									<input type="checkbox" checked={project.webcam.mirror} onchange={(event) => setWebcam({ mirror: event.currentTarget.checked })} />
+									<span class="toggle-track"></span>
+								</label>
+							</div>
+						{/if}
 						{/if}
 					</div>
 				</aside>
@@ -3029,6 +3125,20 @@
 		height: 100%;
 		object-fit: contain;
 		background: #000;
+	}
+	.video-frame .webcam-preview {
+		height: auto;
+	}
+	.webcam-preview {
+		position: absolute;
+		z-index: 10;
+		height: auto;
+		aspect-ratio: 16 / 9;
+		object-fit: cover;
+		border: 1px solid rgb(255 255 255 / 18%);
+		background: #000;
+		box-shadow: 0 14px 34px rgb(0 0 0 / 40%);
+		pointer-events: none;
 	}
 	.annotation {
 		position: absolute;

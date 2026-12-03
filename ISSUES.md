@@ -12,12 +12,12 @@ shared view of what is open and where the rewrite is going.
 
 <!-- Add new bugs here. One checkbox per item, with the screen or action. -->
 
-- [ ] Packaged builds do not bundle ffmpeg yet; audio muxing expects it on
-      `PATH` or `RECORDLY_FFMPEG_PATH`.
 - [ ] Annotations only burn text into the export; arrows, blur and image
       annotations are preview-only.
 - [ ] Video scene wallpapers are not implemented; image, colour and gradient
       wallpapers export.
+- [ ] Release builds only bundle ffmpeg when `npm run prepare:media` finds it on
+      `PATH`; CI images should provision it.
 
 ## Open — features
 
@@ -25,7 +25,7 @@ shared view of what is open and where the rewrite is going.
 
 - [ ] Interruption recovery for recordings that end unexpectedly.
 - [ ] Microphone audio level meters in the HUD.
-- [ ] Webcam recording and the detached floating preview.
+- [ ] Webcam capture is implemented but still needs validation on real hardware.
 - [ ] Editor timeline: merge, reorder and snapping (zoom, pan, trim and split
       are in).
 - [ ] Animated zoom easing and auto-zoom heuristics beyond click clustering.
@@ -80,6 +80,10 @@ shared view of what is open and where the rewrite is going.
 - [x] ~~Save-to-device dialog with format-aware file names.~~
 - [x] ~~Project autosave with a `.bak` recovery sidecar.~~
 - [x] ~~Synthesised intro soundtrack during the logo reveal.~~
+- [x] ~~Bundle ffmpeg/ffprobe in packaged builds and resolve them next to the
+      executable or in `resources/`.~~
+- [x] ~~Webcam capture from the HUD, floating preview, editor PiP controls and
+      MP4 export overlay.~~
 - [x] ~~Source selector thumbnails and window list.~~
       Landed in `bee6ef18`.
 - [x] ~~Phase 0 foundation and Phase 1 window manager, HUD, tray and launch
@@ -124,7 +128,7 @@ Current phase: **Phase 3 — editor parity**.
 - [x] Thumbnails, finalizing and error UI
 - [x] Microphone device selection
 - [ ] Microphone level meters
-- [ ] Webcam capture and floating preview
+- [x] Webcam capture and floating preview
 - [ ] Interruption recovery
 
 ### Phase 3 - editor parity
@@ -143,7 +147,7 @@ Current phase: **Phase 3 — editor parity**.
 - [ ] Generated captions
 - [x] Audio volume, mute and fades
 - [ ] Multi-track audio
-- [ ] Webcam editing
+- [x] Webcam editing
 - [x] Colour and gradient backgrounds
 - [x] Image wallpapers
 - [ ] Video wallpapers

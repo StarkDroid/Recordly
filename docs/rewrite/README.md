@@ -35,7 +35,8 @@ thumbnails and the finalizing UI; webcam and interruption recovery remain. Phase
 3 has the editor shell, library, scene/frame styling, timeline editing,
 annotations, captions, cursor styling, zoom, crop, autosave and export; generated
 captions, video wallpapers, webcam editing and relinking remain. Phase 4 has
-MP4/GIF export with progress, cancel and diagnostics; ffmpeg is not bundled yet.
+MP4/GIF export with progress, cancel and diagnostics; ffmpeg/ffprobe bundle
+from `resources/` when provisioned before a release build.
 
 ## Progress log
 

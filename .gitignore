@@ -79,3 +79,6 @@ aside-react/extracted/
 # Local screenshot-generation harnesses; keep private paths out of source PRs.
 tests/ui/hero-frame.capture.spec.ts
 tests/ui/hero-capture.config.ts
+
+# Bundled media tools are provisioned at build time and are not committed.
+apps/desktop/src-tauri/resources/*.exe

@@ -4,6 +4,7 @@ mod cursor;
 mod editor;
 mod geometry;
 mod hud_hit_test;
+mod media_tools;
 mod permissions;
 mod recorder;
 mod recordings;
@@ -277,6 +278,11 @@ fn import_wallpaper(source: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn save_webcam(video_path: String, data: String) -> Result<String, String> {
+    recordings::save_webcam(&video_path, &data)
+}
+
+#[tauri::command]
 fn load_project(video_path: String) -> Result<Option<serde_json::Value>, String> {
     editor::load_project(&video_path)
 }
@@ -379,6 +385,7 @@ pub fn run() {
             import_recording,
             ensure_recording_thumbnail,
             import_wallpaper,
+            save_webcam,
             export_captions,
             load_project,
             save_project,

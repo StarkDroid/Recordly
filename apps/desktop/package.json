@@ -14,6 +14,7 @@
 		"tauri:dev": "tauri dev",
 		"tauri:build": "tauri build",
 		"budget": "node scripts/check-budgets.mjs",
+		"prepare:media": "node scripts/prepare-media.mjs",
 		"test:core": "cargo test --manifest-path src-tauri/Cargo.toml -p recordly-core",
 		"test:visual": "playwright test",
 		"verify": "npm run check && npm run build && npm run budget"

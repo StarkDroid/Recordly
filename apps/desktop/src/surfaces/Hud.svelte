@@ -11,6 +11,7 @@
 		onSelectedSource,
 		onStopRecording,
 		openWindow,
+		saveWebcam,
 		setHudInteractiveRegions,
 		setRecordingPaused,
 		startRecording,
@@ -58,6 +59,10 @@
 	let startTimer: ReturnType<typeof setTimeout> | null = null;
 	let recordTimer: ReturnType<typeof setInterval> | null = null;
 	let errorTimer: ReturnType<typeof setTimeout> | null = null;
+	let webcamStream = $state<MediaStream | null>(null);
+	let webcamPreview = $state<HTMLVideoElement | null>(null);
+	let webcamRecorder: MediaRecorder | null = null;
+	let webcamChunks: Blob[] = [];
 
 	const timerText = $derived(
 		`${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`,
@@ -150,6 +155,59 @@
 		if (popover === "cam") void loadCameras(true);
 	}
 
+	async function startWebcamCapture() {
+		if (!webcamEnabled) return;
+		try {
+			const stream = await navigator.mediaDevices.getUserMedia({
+				video:
+					selectedCamera && selectedCamera !== "default"
+						? { deviceId: { exact: selectedCamera } }
+						: true,
+				audio: false,
+			});
+			webcamStream = stream;
+			const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+				? "video/webm;codecs=vp9"
+				: "video/webm";
+			webcamChunks = [];
+			webcamRecorder = new MediaRecorder(stream, { mimeType: mime });
+			webcamRecorder.ondataavailable = (event) => {
+				if (event.data.size > 0) webcamChunks.push(event.data);
+			};
+			webcamRecorder.start(1000);
+		} catch (error) {
+			showRecordingError(
+				`Camera could not start: ${error instanceof Error ? error.message : String(error)}`,
+			);
+		}
+	}
+
+	async function stopWebcamCapture() {
+		if (webcamRecorder && webcamRecorder.state !== "inactive") {
+			const recorder = webcamRecorder;
+			await new Promise<void>((resolve) => {
+				recorder.onstop = () => resolve();
+				recorder.stop();
+			});
+		}
+		webcamRecorder = null;
+		for (const track of webcamStream?.getTracks() ?? []) track.stop();
+		webcamStream = null;
+	}
+
+	async function saveWebcamSidecar(path: string) {
+		if (webcamChunks.length === 0) return;
+		const blob = new Blob(webcamChunks, { type: "video/webm" });
+		const bytes = new Uint8Array(await blob.arrayBuffer());
+		let binary = "";
+		const chunk = 0x8000;
+		for (let index = 0; index < bytes.length; index += chunk) {
+			binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+		}
+		webcamChunks = [];
+		await saveWebcam(path, btoa(binary)).catch(() => undefined);
+	}
+
 	function startRecordingFlow() {
 		if (starting || recording) return;
 		if (!selectedSource) {
@@ -174,6 +232,7 @@
 				return;
 			}
 			try {
+				await startWebcamCapture();
 				await startRecording(selectedSource!.id, selectedSource!.name, {
 					microphone: microphoneEnabled,
 					systemAudio: systemAudioEnabled,
@@ -191,6 +250,7 @@
 			} catch (error) {
 				starting = false;
 				recording = false;
+				void stopWebcamCapture();
 				console.error("Could not start recording", error);
 			}
 		};
@@ -254,6 +314,10 @@
 
 	function togglePause() {
 		paused = !paused;
+		if (webcamRecorder) {
+			if (paused && webcamRecorder.state === "recording") webcamRecorder.pause();
+			else if (!paused && webcamRecorder.state === "paused") webcamRecorder.resume();
+		}
 		if (isTauri()) {
 			void setRecordingPaused(paused).catch(() => undefined);
 		}
@@ -322,9 +386,15 @@
 				unlistenCountdown = unlisten;
 			});
 			void onRecordingFinished((event) => {
+				const path = event.payload.path;
+				const wasDiscarding = discarding;
 				if (event.payload.error) {
 					showRecordingError(event.payload.error);
 				}
+				void (async () => {
+					await stopWebcamCapture();
+					if (!wasDiscarding && path) await saveWebcamSidecar(path);
+				})();
 				resetRecordingUi();
 			}).then((unlisten) => {
 				unlistenFinished = unlisten;
@@ -371,6 +441,14 @@
 		const frame = requestAnimationFrame(reportRegions);
 		return () => cancelAnimationFrame(frame);
 	});
+
+	$effect(() => {
+		const stream = webcamStream;
+		if (webcamPreview && stream) {
+			webcamPreview.srcObject = stream;
+			void webcamPreview.play().catch(() => undefined);
+		}
+	});
 </script>
 
 <div class="hud-root">
@@ -378,8 +456,6 @@
 		class="hud-column"
 		bind:this={barEl}
 		style={`transform:translate(${barOffset.x}px, ${barOffset.y}px);`}
-		onpointerdown={beginBarDrag}
-		role="presentation"
 	>
 		{#if popover === "mic"}
 			<div class="hud-popover hud-popover-start" data-hud-interactive>
@@ -499,6 +575,8 @@
 		<div
 			class="hud-bar launch-theme"
 			data-hud-interactive
+			onpointerdown={beginBarDrag}
+			tabindex="0"
 			data-recording-state={finalizing
 				? "finalizing"
 				: recording
@@ -537,6 +615,9 @@
 				</div>
 			{:else}
 				<div class="hud-controls">
+					<span class="hud-grip" role="presentation" title="Drag recording controls" onpointerdown={beginBarDrag}>
+						<i></i><i></i><i></i><i></i><i></i><i></i>
+					</span>
 					<button
 						class="hud-record"
 						type="button"
@@ -650,6 +731,10 @@
 				</div>
 			{/if}
 		</div>
+		{#if webcamStream && recording}
+			<!-- svelte-ignore a11y_media_has_caption -->
+			<video class="hud-webcam" bind:this={webcamPreview} autoplay muted playsinline></video>
+		{/if}
 	</div>
 </div>
 
@@ -696,6 +781,39 @@
 
 	.hud-bar[data-recording-state="paused"] {
 		border-color: var(--warning);
+	}
+
+	.hud-grip {
+		display: grid;
+		grid-template-columns: repeat(2, 2px);
+		grid-template-rows: repeat(3, 2px);
+		gap: 2px;
+		padding: 4px;
+		opacity: 0.45;
+		cursor: grab;
+	}
+
+	.hud-grip i {
+		display: block;
+		width: 2px;
+		height: 2px;
+		border-radius: 50%;
+		background: currentColor;
+	}
+
+	.hud-webcam {
+		position: fixed;
+		right: 28px;
+		bottom: 96px;
+		width: 224px;
+		aspect-ratio: 16 / 9;
+		object-fit: cover;
+		border: 1px solid rgb(255 255 255 / 18%);
+		border-radius: 12px;
+		background: #000;
+		box-shadow: 0 18px 44px rgb(0 0 0 / 45%);
+		transform: scaleX(-1);
+		pointer-events: none;
 	}
 
 	.hud-controls {

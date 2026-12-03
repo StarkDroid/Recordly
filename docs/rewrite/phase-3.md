@@ -45,7 +45,7 @@ relinking remain.
   - add, edit and time captions
   - burned into MP4 exports
   - SRT and VTT sidecar export
-- **Audio**
+- **Webcam**\n  - camera capture from the HUD with a floating preview\n  - editor PiP with size, position, mirror and radius\n  - MP4 export overlay\n- **Audio**
   - volume, mute, fade-in and fade-out
   - applied to preview and exports
 - **Projects**
@@ -70,10 +70,12 @@ relinking remain.
 - Generated captions and caption presets.
 - Image, arrow and blur annotation export.
 - Multi-track audio and per-clip gain.
-- Webcam editing.
+- Webcam capture needs validation on real hardware.
 - Project relink/save-as and library folders.
 - 14 locales and a full accessibility pass.
-- ffmpeg is still expected on `PATH`/`RECORDLY_FFMPEG_PATH`.
+- Packaged builds bundle ffmpeg/ffprobe from `resources/` when
+  `npm run prepare:media` can find them; otherwise `PATH`/`RECORDLY_FFMPEG_PATH`
+  is used.
 
 ## Next
 

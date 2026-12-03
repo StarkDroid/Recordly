@@ -386,7 +386,7 @@ fn set_hud_capture_exclusion(_app: &AppHandle, _excluded: bool) {}
 fn mux_audio(video: &std::path::Path, files: &[PathBuf]) -> Result<(), String> {
     use std::process::Command;
 
-    let ffmpeg = std::env::var("RECORDLY_FFMPEG_PATH").unwrap_or_else(|_| "ffmpeg".to_string());
+    let ffmpeg = crate::media_tools::ffmpeg();
     let output = video.with_extension("muxed.mp4");
     let mut command = Command::new(ffmpeg);
     command.arg("-y").arg("-nostdin").arg("-i").arg(video);
@@ -430,7 +430,7 @@ fn mux_audio(_video: &std::path::Path, _files: &[PathBuf]) -> Result<(), String>
 fn strip_audio(video: &std::path::Path) -> Result<(), String> {
     use std::process::Command;
 
-    let ffmpeg = std::env::var("RECORDLY_FFMPEG_PATH").unwrap_or_else(|_| "ffmpeg".to_string());
+    let ffmpeg = crate::media_tools::ffmpeg();
     let output = video.with_extension("video-only.mp4");
     let status = Command::new(ffmpeg)
         .arg("-y")
@@ -502,7 +502,7 @@ fn source_bounds(_app: &AppHandle, _source_id: &str) -> Option<SourceBounds> {
 fn thumbnail(video: &std::path::Path) -> Option<PathBuf> {
     use std::process::Command;
 
-    let ffmpeg = std::env::var("RECORDLY_FFMPEG_PATH").unwrap_or_else(|_| "ffmpeg".to_string());
+    let ffmpeg = crate::media_tools::ffmpeg();
     let output = video.with_extension("jpg");
     let status = Command::new(ffmpeg)
         .args(["-y", "-nostdin", "-ss", "0.5", "-i"])

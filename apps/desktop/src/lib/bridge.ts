@@ -84,6 +84,7 @@ export interface RecordingEntry {
 	name: string;
 	thumbnail: string | null;
 	cursor: string | null;
+	webcam: string | null;
 	createdAtMs: number;
 	sizeBytes: number;
 }
@@ -135,6 +136,14 @@ export interface ExportOptions {
 	fadeIn?: number;
 	fadeOut?: number;
 	crop?: { x: number; y: number; w: number; h: number };
+	webcam?: {
+		path: string;
+		size: number;
+		x: number;
+		y: number;
+		mirror: boolean;
+		radius: number;
+	} | null;
 }
 
 export interface HudRegion {
@@ -290,6 +299,10 @@ export function importWallpaper(source: string): Promise<string> {
 
 export function ensureRecordingThumbnail(path: string): Promise<string | null> {
 	return invoke<string | null>("ensure_recording_thumbnail", { path });
+}
+
+export function saveWebcam(videoPath: string, data: string): Promise<string> {
+	return invoke<string>("save_webcam", { videoPath, data });
 }
 
 export function exportCaptions(

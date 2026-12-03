@@ -84,7 +84,7 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
 - [x] **done** Single-recording playback, scrubbing and timeline shell.
 - [x] **done** Microphone device selection by device name.\n- [ ] **next** Microphone audio level meters.
 - [ ] **next** Interruption recovery and recorder edge cases.
-- [ ] **next** Webcam capture and detached preview.
+- [x] **done** Webcam capture, floating preview and editor PiP.
 - [ ] **next** Streaming recording writes and recovery.
 - [ ] **next** Source switching and countdown/cancel semantics beyond the first
       pass.
@@ -101,7 +101,7 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
 - [x] **done** Text, arrow and blur annotations in the preview and timeline.\n- [ ] **next** Image annotations and exporting every annotation kind.
 - [x] **done** Caption editing, styling and SRT/VTT export.\n- [ ] **next** Caption generation.
 - [x] **done** Audio volume, mute and fades.\n- [ ] **next** Multi-track audio.
-- [ ] **next** Webcam editing: size, position, shape, mirror, border and shadow.
+- [x] **done** Webcam size, position, mirror, radius and export overlay.
 - [x] **done** Colour and gradient backgrounds, blur, padding, shadow and radius.\n- [x] **done** Image wallpapers.\n- [ ] **next** Video wallpapers.
 - [x] **done** Aspect ratio presets and crop controls.
 - [x] **done** Cursor styling in the preview and in exported MP4s.
