@@ -2,7 +2,6 @@
 	import { onMount } from "svelte";
 	import { convertFileSrc } from "@tauri-apps/api/core";
 	import { getCurrentWindow } from "@tauri-apps/api/window";
-	import mark from "../assets/brand/recordly-mark.svg";
 	import Icon from "../lib/Icon.svelte";
 	import {
 		deleteRecording,
@@ -12,31 +11,87 @@
 		loadProject,
 		revealRecording,
 		saveProject,
+		showWindow,
 		type RecordingEntry,
 	} from "../lib/bridge";
-	import { getWindowType } from "../lib/windowType";
+	type Tool = "scene" | "zoom" | "annotations" | "captions";
+	type AnnotationKind = "text" | "image" | "arrow" | "blur";
+	type Align = "left" | "center" | "right";
 
-	type OverlayKind = "annotation" | "caption";
-	interface TextOverlay {
+	interface Annotation {
 		id: string;
-		kind: OverlayKind;
+		kind: AnnotationKind;
 		start: number;
 		end: number;
 		text: string;
 		x: number;
 		y: number;
+		w: number;
+		h: number;
 		size: number;
 		color: string;
+		background: string;
+		bold: boolean;
+		italic: boolean;
+		underline: boolean;
+		align: Align;
+	}
+	interface Caption {
+		id: string;
+		start: number;
+		end: number;
+		text: string;
+	}
+	interface ZoomRegion {
+		id: string;
+		start: number;
+		end: number;
+		scale: number;
+		x: number;
+		y: number;
+	}
+	interface SceneState {
+		wallpaper: string | null;
+		padding: number;
+		radius: number;
+		shadow: number;
+		blur: number;
+		removeBackground: boolean;
+	}
+	interface CursorState {
+		show: boolean;
+		style: string;
+		size: number;
+		clickEffect: string;
+		scaleOnClick: boolean;
+		hideWhenIdle: boolean;
 	}
 	interface ProjectState {
 		version: number;
 		trimStart: number;
 		trimEnd: number;
 		splits: number[];
-		overlays: TextOverlay[];
+		scene: SceneState;
+		cursor: CursorState;
+		zooms: ZoomRegion[];
+		annotations: Annotation[];
+		captions: Caption[];
+		volume: number;
+		muted: boolean;
+		speed: number;
+	}
+	interface CursorSample {
+		t: number;
+		x: number;
+		y: number;
+		buttons: number;
+	}
+	interface CursorTrack {
+		width: number;
+		height: number;
+		samples: CursorSample[];
 	}
 
-	const windowType = getWindowType();
 	const tauriWindow = (() => {
 		if (!isTauri()) return null;
 		try {
@@ -46,46 +101,241 @@
 		}
 	})();
 
+	const wallpapers = [
+		"linear-gradient(135deg, #4c1d95 0%, #1e3a8a 100%)",
+		"linear-gradient(135deg, #0f766e 0%, #0b1220 100%)",
+		"linear-gradient(135deg, #b91c1c 0%, #7c2d12 100%)",
+		"linear-gradient(135deg, #4338ca 0%, #0e7490 100%)",
+		"linear-gradient(135deg, #be185d 0%, #4c1d95 100%)",
+		"linear-gradient(135deg, #f59e0b 0%, #b91c1c 100%)",
+		"linear-gradient(135deg, #065f46 0%, #1e40af 100%)",
+		"linear-gradient(135deg, #111827 0%, #334155 100%)",
+		"linear-gradient(135deg, #7c3aed 0%, #db2777 100%)",
+		"linear-gradient(135deg, #0891b2 0%, #4f46e5 100%)",
+		"linear-gradient(135deg, #ca8a04 0%, #166534 100%)",
+		"linear-gradient(135deg, #1e293b 0%, #0f172a 100%)",
+		"radial-gradient(circle at 30% 20%, #2563eb 0%, #0b1220 70%)",
+		"radial-gradient(circle at 70% 70%, #9333ea 0%, #0b1220 70%)",
+		"linear-gradient(160deg, #f8fafc 0%, #cbd5e1 100%)",
+	];
+	const solidColors = [
+		"#0b1220",
+		"#111827",
+		"#1e3a8a",
+		"#0f766e",
+		"#7c2d12",
+		"#4c1d95",
+		"#be123c",
+		"#ca8a04",
+		"#166534",
+		"#0e7490",
+		"#312e81",
+		"#f8fafc",
+	];
+	const cursorStyles = ["default", "pointer", "crosshair", "circle", "outline", "dot", "hand", "text"];
+	const clickEffects = ["none", "ripple", "dot", "ring", "burst"];
+
 	let maximized = $state(false);
 	let view = $state<"home" | "editor">("home");
 	let recordings = $state<RecordingEntry[]>([]);
 	let selected = $state<RecordingEntry | null>(null);
 	let loading = $state(true);
 	let error = $state<string | null>(null);
+	let search = $state("");
+	let filter = $state<"all" | "week" | "month">("all");
+	let selectMode = $state(false);
+	let selectedPaths = $state<string[]>([]);
+	let sort = $state<"edited" | "name" | "size">("edited");
+
 	let video = $state<HTMLVideoElement | null>(null);
-	let trackEl = $state<HTMLDivElement | null>(null);
+	let trackViewport = $state<HTMLDivElement | null>(null);
+	let timelineContent = $state<HTMLDivElement | null>(null);
+	let trackViewportWidth = $state(900);
 	let playing = $state(false);
 	let currentTime = $state(0);
 	let duration = $state(0);
-	let tool = $state<"media" | "scene" | "annotations" | "captions">("media");
+	let videoWidth = $state(1920);
+	let videoHeight = $state(1080);
+	let tool = $state<Tool>("scene");
+	let settingsOpen = $state(false);
+	let settingsSection = $state<"general" | "recording" | "motion" | "shortcuts">("general");
 	let project = $state<ProjectState>(emptyProject());
-	let selectedOverlay = $state<string | null>(null);
+	let activeAnnotation = $state<string | null>(null);
+	let activeCaption = $state<string | null>(null);
+	let activeZoom = $state<string | null>(null);
 	let undoStack = $state<string[]>([]);
 	let redoStack = $state<string[]>([]);
 	let saveTimer: ReturnType<typeof setTimeout> | null = null;
-	let drag: "start" | "end" | null = null;
+	let timelineZoom = $state(1);
+	let cursorTrack = $state<CursorTrack | null>(null);
+	let drag: {
+		kind: "trim-start" | "trim-end" | "annotation" | "resize";
+		id?: string;
+		offsetX: number;
+		offsetY: number;
+	} | null = null;
+	let sceneTab = $state<"image" | "video" | "colors">("image");
+	let advancedScene = $state(false);
+	let annotationKind = $state<AnnotationKind>("text");
 	let exportOpen = $state(false);
 	let exporting = $state(false);
 	let exportFormat = $state<"mp4" | "gif">("mp4");
-	let exportScale = $state("source");
-	let exportFps = $state("60");
+	let exportResolution = $state<"auto" | "hd" | "fhd" | "qhd" | "uhd">("fhd");
+	let exportFps = $state(60);
 	let exportError = $state<string | null>(null);
 	let exportedPath = $state<string | null>(null);
+	let toast = $state<string | null>(null);
+	let keyboardOpen = $state(false);
+	let storeOpen = $state(false);
 
+	const scene = $derived(project.scene);
+	const activeZh = $derived(project.zooms.find((region) => region.id === activeZoom) ?? null);
+	const selectedAnnotation = $derived(
+		project.annotations.find((annotation) => annotation.id === activeAnnotation) ?? null,
+	);
+	const selectedCaption = $derived(
+		project.captions.find((caption) => caption.id === activeCaption) ?? null,
+	);
+
+	const filteredRecordings = $derived.by(() => {
+		const term = search.trim().toLowerCase();
+		const now = Date.now();
+		let list = recordings.filter((entry) => {
+			if (term && !entry.name.toLowerCase().includes(term)) return false;
+			if (filter === "week" && now - entry.createdAtMs > 7 * 86400000) return false;
+			if (filter === "month" && now - entry.createdAtMs > 30 * 86400000) return false;
+			return true;
+		});
+		list = [...list].sort((a, b) => {
+			if (sort === "name") return a.name.localeCompare(b.name);
+			if (sort === "size") return b.sizeBytes - a.sizeBytes;
+			return b.createdAtMs - a.createdAtMs;
+		});
+		return list;
+	});
+
+	const aspectRatio = $derived(videoHeight ? videoWidth / videoHeight : 16 / 9);
 	const trimStartPct = $derived(duration > 0 ? (project.trimStart / duration) * 100 : 0);
 	const trimEndPct = $derived(duration > 0 ? (project.trimEnd / duration) * 100 : 100);
 	const playheadPct = $derived(duration > 0 ? (currentTime / duration) * 100 : 0);
-	const visibleOverlays = $derived(
-		project.overlays.filter(
-			(overlay) => currentTime >= overlay.start && currentTime <= overlay.end,
+	const timelineWidth = $derived(
+		Math.max(trackViewportWidth, duration * 70 * timelineZoom),
+	);
+	const visibleAnnotations = $derived(
+		project.annotations.filter(
+			(annotation) => currentTime >= annotation.start && currentTime <= annotation.end,
 		),
 	);
-	const activeOverlay = $derived(
-		project.overlays.find((overlay) => overlay.id === selectedOverlay) ?? null,
+	const visibleCaption = $derived(
+		project.captions.find(
+			(caption) => currentTime >= caption.start && currentTime <= caption.end,
+		) ?? null,
 	);
+	const zoomRegion = $derived(
+		project.zooms.find((region) => currentTime >= region.start && currentTime <= region.end) ??
+			null,
+	);
+	const cursorPosition = $derived(cursorSampleAt(currentTime));
+	const cursorIdle = $derived(isCursorIdle(currentTime));
+	const cursorVisible = $derived(
+		project.cursor.show && (!project.cursor.hideWhenIdle || !cursorIdle),
+	);
+	const clicks = $derived(
+		cursorTrack?.samples.filter(
+			(sample) =>
+				(sample.buttons & 1) !== 0 &&
+				Math.abs(sample.t / 1000 - currentTime) < 0.22,
+		) ?? [],
+	);
+	const ticks = $derived(buildTicks());
 
+	function emptyScene(): SceneState {
+		return {
+			wallpaper: wallpapers[0],
+			padding: 6,
+			radius: 22,
+			shadow: 40,
+			blur: 0,
+			removeBackground: false,
+		};
+	}
+	function emptyCursor(): CursorState {
+		return {
+			show: true,
+			style: "default",
+			size: 5,
+			clickEffect: "ripple",
+			scaleOnClick: true,
+			hideWhenIdle: false,
+		};
+	}
 	function emptyProject(end = 0): ProjectState {
-		return { version: 1, trimStart: 0, trimEnd: end, splits: [], overlays: [] };
+		return {
+			version: 3,
+			trimStart: 0,
+			trimEnd: end,
+			splits: [],
+			scene: emptyScene(),
+			cursor: emptyCursor(),
+			zooms: [],
+			annotations: [],
+			captions: [],
+			volume: 100,
+			muted: false,
+			speed: 1,
+		};
+	}
+
+	function normalizeProject(raw: unknown, end: number): ProjectState {
+		const base = emptyProject(end);
+		if (!raw || typeof raw !== "object") return base;
+		const value = raw as Partial<ProjectState> & { overlays?: unknown };
+		const next: ProjectState = {
+			...base,
+			...value,
+			scene: { ...base.scene, ...(value.scene ?? {}) },
+			cursor: { ...base.cursor, ...(value.cursor ?? {}) },
+			zooms: Array.isArray(value.zooms) ? value.zooms : [],
+			annotations: Array.isArray(value.annotations) ? value.annotations : [],
+			captions: Array.isArray(value.captions) ? value.captions : [],
+			splits: Array.isArray(value.splits) ? value.splits : [],
+		};
+		// Migrate the first editor shell, which stored both kinds as overlays.
+		if (Array.isArray(value.overlays)) {
+			for (const overlay of value.overlays as Array<Record<string, unknown>>) {
+				const cropped = {
+					id: String(overlay.id ?? crypto.randomUUID()),
+					start: Number(overlay.start ?? 0),
+					end: Number(overlay.end ?? end),
+					text: String(overlay.text ?? ""),
+					x: Number(overlay.x ?? 0.5),
+					y: Number(overlay.y ?? 0.5),
+					size: Number(overlay.size ?? 32),
+					color: String(overlay.color ?? "#ffffff"),
+				};
+				if (overlay.kind === "caption") {
+					next.captions.push({
+						id: cropped.id,
+						start: cropped.start,
+						end: cropped.end,
+						text: cropped.text,
+					});
+				} else {
+					next.annotations.push({
+						...cropped,
+						kind: "text",
+						w: 0.4,
+						h: 0.16,
+						background: "#00000000",
+						bold: false,
+						italic: false,
+						underline: false,
+						align: "center",
+					});
+				}
+			}
+		}
+		return next;
 	}
 
 	onMount(() => {
@@ -100,11 +350,19 @@
 		void refresh();
 		const move = (event: PointerEvent) => updateDrag(event);
 		const up = () => finishDrag();
+		const key = (event: KeyboardEvent) => handleShortcut(event);
 		window.addEventListener("pointermove", move);
 		window.addEventListener("pointerup", up);
+		window.addEventListener("keydown", key);
+		const observer = new ResizeObserver(() => {
+			trackViewportWidth = trackViewport?.clientWidth ?? 900;
+		});
+		if (trackViewport) observer.observe(trackViewport);
 		return () => {
 			window.removeEventListener("pointermove", move);
 			window.removeEventListener("pointerup", up);
+			window.removeEventListener("keydown", key);
+			observer.disconnect();
 			if (saveTimer) clearTimeout(saveTimer);
 		};
 	});
@@ -130,22 +388,109 @@
 		view = "editor";
 		currentTime = 0;
 		duration = 0;
+		videoWidth = 1920;
+		videoHeight = 1080;
 		playing = false;
 		project = emptyProject();
 		undoStack = [];
 		redoStack = [];
-		selectedOverlay = null;
+		activeAnnotation = null;
+		activeCaption = null;
+		activeZoom = null;
 		exportOpen = false;
 		exportError = null;
 		exportedPath = null;
-		tool = "media";
+		tool = "scene";
+		settingsOpen = false;
+		cursorTrack = null;
+		if (entry.cursor) void loadCursor(entry);
 		try {
 			const saved = isTauri() ? await loadProject(entry.path) : null;
-			if (saved && typeof saved === "object") {
-				project = { ...emptyProject(), ...(saved as ProjectState) };
-			}
+			if (saved) project = normalizeProject(saved, duration);
 		} catch {
-			// Keep an empty project if the sidecar is unreadable.
+			// Keep the default project when the sidecar is unreadable.
+		}
+	}
+
+	async function loadCursor(entry: RecordingEntry) {
+		if (!entry.cursor) return;
+		try {
+			const response = await fetch(assetUrl(entry.cursor));
+			if (!response.ok) return;
+			const data = (await response.json()) as CursorTrack;
+			if (Array.isArray(data.samples)) cursorTrack = data;
+		} catch {
+			cursorTrack = null;
+		}
+	}
+
+	function cursorSampleAt(time: number): CursorSample | null {
+		const samples = cursorTrack?.samples;
+		if (!samples?.length) return null;
+		const target = Math.max(0, time * 1000);
+		let low = 0;
+		let high = samples.length - 1;
+		while (low < high) {
+			const mid = (low + high) >> 1;
+			if (samples[mid].t < target) low = mid + 1;
+			else high = mid;
+		}
+		return samples[low];
+	}
+
+	function isCursorIdle(time: number): boolean {
+		const samples = cursorTrack?.samples;
+		if (!samples?.length) return true;
+		const index = samples.findIndex((sample) => sample.t >= time * 1000);
+		if (index < 0) return true;
+		const current = samples[index];
+		for (let offset = 1; offset <= 90; offset += 1) {
+			const previous = samples[index - offset];
+			if (!previous) return true;
+			if (current.t - previous.t > 1600) return true;
+			if (Math.abs(previous.x - current.x) + Math.abs(previous.y - current.y) > 0.004) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	function handleShortcut(event: KeyboardEvent) {
+		const target = event.target as HTMLElement | null;
+		if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+		if (event.key === "Escape") {
+			exportOpen = false;
+			settingsOpen = false;
+			keyboardOpen = false;
+			return;
+		}
+		if (view !== "editor") return;
+		if (event.code === "Space") {
+			event.preventDefault();
+			togglePlayback();
+		} else if (event.key === "Delete" || event.key === "Backspace") {
+			removeSelection();
+		} else if (event.key === "+" || event.key === "=") {
+			timelineZoom = Math.min(8, timelineZoom * 1.25);
+		} else if (event.key === "-") {
+			timelineZoom = Math.max(1, timelineZoom / 1.25);
+		} else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+			event.preventDefault();
+			if (event.shiftKey) redo();
+			else undo();
+		} else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
+			event.preventDefault();
+			redo();
+		} else if (event.key.toLowerCase() === "s" && !event.ctrlKey && !event.metaKey) {
+			splitAtPlayhead();
+		} else if (event.key === "ArrowLeft") {
+			seekTo(currentTime - (event.shiftKey ? 5 : 1 / 60));
+		} else if (event.key === "ArrowRight") {
+			seekTo(currentTime + (event.shiftKey ? 5 : 1 / 60));
+		} else if (event.key === "Home") {
+			seekTo(project.trimStart);
+		} else if (event.key === "End") {
+			seekTo(project.trimEnd);
 		}
 	}
 
@@ -153,6 +498,9 @@
 		if (video) video.pause();
 		playing = false;
 		view = "home";
+		settingsOpen = false;
+		exportOpen = false;
+		void refresh();
 	}
 
 	function togglePlayback() {
@@ -161,17 +509,17 @@
 			if (video.currentTime < project.trimStart || video.currentTime >= project.trimEnd) {
 				video.currentTime = project.trimStart;
 			}
+			video.playbackRate = project.speed;
 			void video.play();
 		} else {
 			video.pause();
 		}
 	}
 
-	function seek(event: Event) {
-		if (!video) return;
-		const value = Number((event.currentTarget as HTMLInputElement).value);
-		video.currentTime = value;
-		currentTime = value;
+	function seekTo(time: number) {
+		const next = Math.max(project.trimStart, Math.min(project.trimEnd, time));
+		if (video) video.currentTime = next;
+		currentTime = next;
 	}
 
 	function onTimeUpdate() {
@@ -179,8 +527,7 @@
 		currentTime = video.currentTime;
 		if (!video.paused && currentTime >= project.trimEnd) {
 			video.pause();
-			video.currentTime = project.trimStart;
-			currentTime = project.trimStart;
+			seekTo(project.trimStart);
 		}
 	}
 
@@ -189,14 +536,14 @@
 		if (saveTimer) clearTimeout(saveTimer);
 		saveTimer = setTimeout(() => {
 			void saveProject(selected!.path, project).catch(() => undefined);
-		}, 400);
+		}, 450);
 	}
 
 	function commit(mutate: (next: ProjectState) => void) {
 		const before = JSON.stringify(project);
 		const next = JSON.parse(before) as ProjectState;
 		mutate(next);
-		undoStack = [...undoStack.slice(-50), before];
+		undoStack = [...undoStack.slice(-60), before];
 		redoStack = [];
 		project = next;
 		scheduleSave();
@@ -220,33 +567,93 @@
 		scheduleSave();
 	}
 
-	function setTrim(kind: "start" | "end", value: number) {
-		commit((next) => {
-			if (kind === "start") next.trimStart = Math.max(0, Math.min(value, next.trimEnd - 0.1));
-			else next.trimEnd = Math.min(duration, Math.max(value, next.trimStart + 0.1));
-		});
+	function beginTrim(kind: "start" | "end", event: PointerEvent) {
+		event.stopPropagation();
+		undoStack = [...undoStack.slice(-60), JSON.stringify(project)];
+		redoStack = [];
+		drag = { kind: kind === "start" ? "trim-start" : "trim-end", offsetX: 0, offsetY: 0 };
 	}
 
-	function beginDrag(kind: "start" | "end", event: PointerEvent) {
+	function beginAnnotationDrag(annotation: Annotation, event: PointerEvent) {
+		if (event.button !== 0) return;
 		event.stopPropagation();
-		undoStack = [...undoStack.slice(-50), JSON.stringify(project)];
+		activeAnnotation = annotation.id;
+		activeCaption = null;
+		activeZoom = null;
+		drag = {
+			kind: "annotation",
+			id: annotation.id,
+			offsetX: event.clientX,
+			offsetY: event.clientY,
+		};
+		startSnapshot();
+	}
+
+	function beginResize(annotation: Annotation, event: PointerEvent) {
+		event.stopPropagation();
+		drag = {
+			kind: "resize",
+			id: annotation.id,
+			offsetX: event.clientX,
+			offsetY: event.clientY,
+		};
+		startSnapshot();
+	}
+
+	function startSnapshot() {
+		undoStack = [...undoStack.slice(-60), JSON.stringify(project)];
 		redoStack = [];
-		drag = kind;
-		(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
 	}
 
 	function updateDrag(event: PointerEvent) {
-		if (!drag || !trackEl || duration <= 0) return;
-		const rect = trackEl.getBoundingClientRect();
-		const time = Math.max(
-			0,
-			Math.min(duration, ((event.clientX - rect.left) / Math.max(1, rect.width)) * duration),
-		);
-		project = {
-			...project,
-			trimStart: drag === "start" ? Math.min(time, project.trimEnd - 0.1) : project.trimStart,
-			trimEnd: drag === "end" ? Math.max(time, project.trimStart + 0.1) : project.trimEnd,
-		};
+		if (!drag) return;
+		if (drag.kind === "trim-start" || drag.kind === "trim-end") {
+			if (!timelineContent || duration <= 0) return;
+			const rect = timelineContent.getBoundingClientRect();
+			const time = Math.max(
+				0,
+				Math.min(duration, ((event.clientX - rect.left) / Math.max(1, rect.width)) * duration),
+			);
+			project = {
+				...project,
+				trimStart:
+					drag.kind === "trim-start"
+						? Math.min(time, project.trimEnd - 0.1)
+						: project.trimStart,
+				trimEnd:
+					drag.kind === "trim-end"
+						? Math.max(time, project.trimStart + 0.1)
+						: project.trimEnd,
+			};
+			return;
+		}
+		const annotation = project.annotations.find((item) => item.id === drag?.id);
+		if (!annotation) return;
+		const canvas = document.querySelector(".preview-canvas");
+		const rect = canvas?.getBoundingClientRect();
+		if (!rect) return;
+		const innerLeft = rect.left + rect.width * (scene.removeBackground ? 0 : scene.padding / 100);
+		const innerTop = rect.top + rect.height * (scene.removeBackground ? 0 : scene.padding / 100);
+		const innerWidth = rect.width * (scene.removeBackground ? 1 : 1 - (scene.padding * 2) / 100);
+		const innerHeight =
+			rect.height * (scene.removeBackground ? 1 : 1 - (scene.padding * 2) / 100);
+		if (drag.kind === "annotation") {
+			drag.offsetX = event.clientX;
+			drag.offsetY = event.clientY;
+			const x = (event.clientX - innerLeft) / Math.max(1, innerWidth);
+			const y = (event.clientY - innerTop) / Math.max(1, innerHeight);
+			annotation.x = Math.max(0, Math.min(1, x));
+			annotation.y = Math.max(0, Math.min(1, y));
+			project = { ...project, annotations: [...project.annotations] };
+		} else if (drag.kind === "resize") {
+			const dx = (event.clientX - drag.offsetX) / Math.max(1, innerWidth);
+			const dy = (event.clientY - drag.offsetY) / Math.max(1, innerHeight);
+			drag.offsetX = event.clientX;
+			drag.offsetY = event.clientY;
+			annotation.w = Math.max(0.1, Math.min(0.95, annotation.w + dx));
+			annotation.h = Math.max(0.06, Math.min(0.8, annotation.h + dy));
+			project = { ...project, annotations: [...project.annotations] };
+		}
 	}
 
 	function finishDrag() {
@@ -256,102 +663,195 @@
 	}
 
 	function seekFromTrack(event: MouseEvent) {
-		if (!trackEl || duration <= 0 || !video) return;
-		const rect = trackEl.getBoundingClientRect();
+		if (!timelineContent || duration <= 0) return;
+		const rect = timelineContent.getBoundingClientRect();
 		const time = Math.max(
 			0,
 			Math.min(duration, ((event.clientX - rect.left) / Math.max(1, rect.width)) * duration),
 		);
-		video.currentTime = time;
-		currentTime = time;
+		seekTo(time);
 	}
 
 	function splitAtPlayhead() {
-		const time = currentTime;
-		if (time <= project.trimStart + 0.05 || time >= project.trimEnd - 0.05) return;
+		if (currentTime <= project.trimStart + 0.05 || currentTime >= project.trimEnd - 0.05) return;
 		commit((next) => {
-			if (!next.splits.some((split) => Math.abs(split - time) < 0.05)) {
-				next.splits = [...next.splits, time].sort((a, b) => a - b);
+			if (!next.splits.some((split) => Math.abs(split - currentTime) < 0.05)) {
+				next.splits = [...next.splits, currentTime].sort((a, b) => a - b);
 			}
 		});
 	}
 
-	function addOverlay(kind: OverlayKind) {
-		const start = Math.max(project.trimStart, Math.min(currentTime, project.trimEnd - 0.5));
-		const overlay: TextOverlay = {
-			id: `${kind}-${Date.now()}`,
+	function removeSelection() {
+		if (selectedAnnotation) {
+			const id = selectedAnnotation.id;
+			commit((next) => {
+				next.annotations = next.annotations.filter((annotation) => annotation.id !== id);
+			});
+			activeAnnotation = null;
+		} else if (selectedCaption) {
+			const id = selectedCaption.id;
+			commit((next) => {
+				next.captions = next.captions.filter((caption) => caption.id !== id);
+			});
+			activeCaption = null;
+		} else if (activeZh) {
+			const id = activeZh.id;
+			commit((next) => {
+				next.zooms = next.zooms.filter((region) => region.id !== id);
+			});
+			activeZoom = null;
+		} else if (project.splits.length > 0) {
+			commit((next) => {
+				next.splits = next.splits.filter(
+					(split) => Math.abs(split - currentTime) >= 0.1,
+				);
+			});
+		}
+	}
+
+	function addAnnotation(kind: AnnotationKind = annotationKind) {
+		const start = Math.max(project.trimStart, Math.min(currentTime, project.trimEnd - 0.4));
+		const annotation: Annotation = {
+			id: crypto.randomUUID(),
 			kind,
 			start,
 			end: Math.min(project.trimEnd, start + 3),
-			text: kind === "caption" ? "Caption" : "Text",
-			x: kind === "caption" ? 0.5 : 0.5,
-			y: kind === "caption" ? 0.86 : 0.42,
-			size: kind === "caption" ? 30 : 44,
+			text: kind === "text" ? "Enter text…" : kind === "image" ? "Image" : "",
+			x: 0.5,
+			y: kind === "arrow" ? 0.5 : 0.4,
+			w: kind === "arrow" ? 0.3 : 0.4,
+			h: kind === "arrow" ? 0.1 : 0.16,
+			size: 32,
 			color: "#ffffff",
+			background: "#00000000",
+			bold: false,
+			italic: false,
+			underline: false,
+			align: "center",
 		};
 		commit((next) => {
-			next.overlays = [...next.overlays, overlay];
+			next.annotations = [...next.annotations, annotation];
 		});
-		selectedOverlay = overlay.id;
+		activeAnnotation = annotation.id;
+		activeCaption = null;
+		activeZoom = null;
+		tool = "annotations";
 	}
 
-	function updateOverlay(id: string, patch: Partial<TextOverlay>) {
+	function updateAnnotation(id: string, patch: Partial<Annotation>) {
 		commit((next) => {
-			next.overlays = next.overlays.map((overlay) =>
-				overlay.id === id ? { ...overlay, ...patch } : overlay,
+			next.annotations = next.annotations.map((annotation) =>
+				annotation.id === id ? { ...annotation, ...patch } : annotation,
 			);
 		});
 	}
 
-	function removeOverlay(id: string) {
+	function addCaption() {
+		const start = Math.max(project.trimStart, Math.min(currentTime, project.trimEnd - 0.4));
+		const caption: Caption = {
+			id: crypto.randomUUID(),
+			start,
+			end: Math.min(project.trimEnd, start + 2.5),
+			text: "New caption",
+		};
 		commit((next) => {
-			next.overlays = next.overlays.filter((overlay) => overlay.id !== id);
+			next.captions = [...next.captions, caption];
 		});
-		if (selectedOverlay === id) selectedOverlay = null;
+		activeCaption = caption.id;
+		activeAnnotation = null;
+		activeZoom = null;
+		tool = "captions";
 	}
 
-	async function startExport() {
-		if (!selected || exporting) return;
-		exporting = true;
-		exportError = null;
-		exportedPath = null;
-		const extension = exportFormat;
-		const output = selected.path.replace(/\.mp4$/i, `-edited.${extension}`);
-		const dims =
-			exportScale === "1080"
-				? { width: 1920, height: 1080 }
-				: exportScale === "720"
-					? { width: 1280, height: 720 }
-					: {};
-		try {
-			exportedPath = await exportRecording({
-				input: selected.path,
-				output,
-				trimStart: project.trimStart,
-				trimEnd: project.trimEnd,
-				format: exportFormat,
-				fps: Number(exportFps),
-				overlays: project.overlays,
-				...dims,
-			});
-		} catch (cause) {
-			exportError = cause instanceof Error ? cause.message : String(cause);
-		} finally {
-			exporting = false;
+	function updateCaption(id: string, patch: Partial<Caption>) {
+		commit((next) => {
+			next.captions = next.captions.map((caption) =>
+				caption.id === id ? { ...caption, ...patch } : caption,
+			);
+		});
+	}
+
+	function addZoom() {
+		const start = Math.max(project.trimStart, Math.min(currentTime, project.trimEnd - 0.5));
+		const region: ZoomRegion = {
+			id: crypto.randomUUID(),
+			start,
+			end: Math.min(project.trimEnd, start + 2.5),
+			scale: 1.4,
+			x: 0.5,
+			y: 0.5,
+		};
+		commit((next) => {
+			next.zooms = [...next.zooms, region];
+		});
+		activeZoom = region.id;
+		activeAnnotation = null;
+		activeCaption = null;
+		tool = "zoom";
+	}
+
+	function updateZoom(id: string, patch: Partial<ZoomRegion>) {
+		commit((next) => {
+			next.zooms = next.zooms.map((region) =>
+				region.id === id ? { ...region, ...patch } : region,
+			);
+		});
+	}
+
+	function setScene(patch: Partial<SceneState>) {
+		commit((next) => {
+			next.scene = { ...next.scene, ...patch };
+		});
+	}
+
+	function setCursor(patch: Partial<CursorState>) {
+		commit((next) => {
+			next.cursor = { ...next.cursor, ...patch };
+		});
+	}
+
+	function setSpeed(value: number) {
+		commit((next) => {
+			next.speed = value;
+		});
+		if (video) video.playbackRate = value;
+	}
+
+	function toggleMute() {
+		commit((next) => {
+			next.muted = !next.muted;
+		});
+		if (video) video.muted = project.muted;
+	}
+
+	function buildTicks() {
+		if (duration <= 0) return [];
+		const target = Math.max(5, Math.min(24, Math.floor(timelineWidth / 110)));
+		const raw = duration / target;
+		const steps = [0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+		const step = steps.find((candidate) => candidate >= raw) ?? 600;
+		const values: number[] = [];
+		for (let time = 0; time <= duration + step / 2; time += step) {
+			values.push(Number(time.toFixed(3)));
 		}
+		return values;
 	}
 
-	function formatTime(seconds: number) {
+	function formatTime(seconds: number, tenths = false) {
 		if (!Number.isFinite(seconds)) return "0:00";
-		const whole = Math.max(0, Math.floor(seconds));
-		return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+		const whole = Math.max(0, tenths ? seconds : Math.floor(seconds));
+		const minutes = Math.floor(whole / 60);
+		const secs = Math.floor(whole % 60);
+		const fraction = tenths ? `.${Math.floor((whole % 1) * 10)}` : "";
+		return `${minutes}:${String(secs).padStart(2, "0")}${fraction}`;
 	}
 
 	function formatDate(ms: number) {
 		if (!ms) return "";
-		return new Date(ms).toLocaleString(undefined, {
-			dateStyle: "medium",
-			timeStyle: "short",
+		return new Date(ms).toLocaleDateString(undefined, {
+			month: "short",
+			day: "numeric",
+			year: "numeric",
 		});
 	}
 
@@ -364,22 +864,141 @@
 		try {
 			await deleteRecording(entry.path);
 			recordings = recordings.filter((item) => item.path !== entry.path);
+			toast = "Recording deleted";
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : String(cause);
+		}
+	}
+
+	async function removeSelected() {
+		if (selectedPaths.length === 0) return;
+		if (!confirm(`Delete ${selectedPaths.length} recording(s)?`)) return;
+		for (const path of selectedPaths) {
+			await deleteRecording(path).catch(() => undefined);
+		}
+		selectedPaths = [];
+		selectMode = false;
+		await refresh();
+	}
+
+	function toggleSelected(path: string) {
+		selectedPaths = selectedPaths.includes(path)
+			? selectedPaths.filter((item) => item !== path)
+			: [...selectedPaths, path];
+	}
+
+	async function startExport() {
+		if (!selected || exporting) return;
+		exporting = true;
+		exportError = null;
+		exportedPath = null;
+		const extension = exportFormat;
+		const output = selected.path.replace(/\.mp4$/i, `-edited.${extension}`);
+		const dimensions =
+			exportResolution === "hd"
+				? { width: 1280, height: 720 }
+				: exportResolution === "fhd"
+					? { width: 1920, height: 1080 }
+					: exportResolution === "qhd"
+						? { width: 2560, height: 1440 }
+						: exportResolution === "uhd"
+							? { width: 3840, height: 2160 }
+							: {};
+		const overlays = [
+			...project.annotations
+				.filter((annotation) => annotation.kind === "text" || annotation.kind === "image")
+				.map((annotation) => ({
+					kind: "annotation",
+					start: annotation.start,
+					end: annotation.end,
+					text: annotation.text,
+					x: annotation.x,
+					y: annotation.y,
+					size: annotation.size,
+					color: annotation.color,
+				})),
+			...project.captions.map((caption) => ({
+				kind: "caption",
+				start: caption.start,
+				end: caption.end,
+				text: caption.text,
+				x: 0.5,
+				y: 0.92,
+				size: 24,
+				color: "#ffffff",
+			})),
+		];
+		try {
+			exportedPath = await exportRecording({
+				input: selected.path,
+				output,
+				trimStart: project.trimStart,
+				trimEnd: project.trimEnd,
+				format: exportFormat,
+				fps: exportFps,
+				overlays,
+				scene: project.scene,
+				...dimensions,
+			});
+			toast = "Export finished";
+		} catch (cause) {
+			exportError = cause instanceof Error ? cause.message : String(cause);
+		} finally {
+			exporting = false;
 		}
 	}
 
 	async function minimize() {
 		await tauriWindow?.minimize();
 	}
-
 	async function toggleMaximize() {
-		await tauriWindow?.toggleMaximize();
-		maximized = (await tauriWindow?.isMaximized()) ?? false;
+		if (!tauriWindow) return;
+		if (maximized) await tauriWindow.unmaximize();
+		else await tauriWindow.maximize();
+		maximized = (await tauriWindow.isMaximized()) ?? false;
 	}
-
 	async function close() {
 		await tauriWindow?.close();
+	}
+
+	function recordNew() {
+		void showWindow("hud-overlay");
+	}
+
+	function previewStyle() {
+		if (scene.removeBackground || !scene.wallpaper) return "";
+		return `background:${scene.wallpaper};`;
+	}
+
+	function cursorSvgPath(style: string) {
+		if (style === "pointer" || style === "hand") {
+			return "M8 3.5a1.5 1.5 0 0 1 1.5 1.5v5.2l1.2-.4a2 2 0 0 1 2.6 1.9v1.1a5 5 0 0 1-5 5h-.9a4 4 0 0 1-3.3-1.7L2.2 13a1.5 1.5 0 0 1 2.4-1.8l1.4 1.5V5A1.5 1.5 0 0 1 8 3.5Z";
+		}
+		if (style === "crosshair") {
+			return "M8 1v4M8 11v4M1 8h4M11 8h4";
+		}
+		if (style === "circle" || style === "dot") {
+			return "M8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3Z";
+		}
+		if (style === "text") {
+			return "M4 3h8M8 3v10M5 13h6";
+		}
+		return "M3 1.5 12.5 8 8.6 9.1 11 14l-2 .9-2.4-4.9L3 13.4V1.5Z";
+	}
+
+	function annotationStyle(annotation: Annotation) {
+		const background =
+			annotation.background && annotation.background !== "#00000000"
+				? annotation.background
+				: annotation.kind === "text"
+					? "transparent"
+					: "color-mix(in oklab, var(--accent) 12%, transparent)";
+		return `left:${annotation.x * 100}%;top:${annotation.y * 100}%;width:${annotation.w * 100}%;height:${annotation.h * 100}%;color:${annotation.color};background:${background};font-size:${annotation.size}px;text-align:${annotation.align};`;
+	}
+
+	function activeCursorStyle() {
+		if (!project.cursor.scaleOnClick || clicks.length === 0) return "";
+		return "transform:translate(-50%, -50%) scale(0.82);";
 	}
 </script>
 
@@ -387,962 +1006,2530 @@
 	<title>Recordly</title>
 </svelte:head>
 
-<div class="editor-shell">
-	<header class="titlebar" data-tauri-drag-region>
-		<div class="flex items-center gap-2.5" data-tauri-drag-region>
-			<img src={mark} alt="" class="size-[18px]" draggable="false" />
-			<span class="text-[13px] font-medium tracking-[-0.01em] text-foreground/90">Recordly</span>
-			<span class="rounded-full border border-border/70 px-2 py-0.5 text-[10px] font-medium tracking-[0.08em] text-muted uppercase">
-				{windowType}
-			</span>
-		</div>
-		<div class="flex items-center gap-0.5">
-			<button class="window-control" type="button" aria-label="Minimize" onclick={minimize}>
-				<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-					<path d="M2 5h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-				</svg>
-			</button>
-			<button class="window-control" type="button" aria-label={maximized ? "Restore" : "Maximize"} onclick={toggleMaximize}>
-				{#if maximized}
-					<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-						<rect x="2.2" y="3.2" width="4.6" height="4.6" rx="1" fill="none" stroke="currentColor" stroke-width="1.1" />
-						<path d="M3.6 3.2V2.4c0-.5.4-.9.9-.9h3.1c.5 0 .9.4.9.9v3.1c0 .5-.4.9-.9.9h-.8" fill="none" stroke="currentColor" stroke-width="1.1" />
-					</svg>
-				{:else}
-					<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-						<rect x="2.2" y="2.2" width="5.6" height="5.6" rx="1" fill="none" stroke="currentColor" stroke-width="1.2" />
-					</svg>
-				{/if}
-			</button>
-			<button class="window-control" type="button" aria-label="Close" data-close="true" onclick={close}>
-				<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-					<path d="m2.6 2.6 4.8 4.8M7.4 2.6 2.6 7.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-				</svg>
-			</button>
-		</div>
-	</header>
-
-	{#if view === "home"}
-		<main class="editor-home">
-			<div class="home-header">
-				<div>
-					<p class="eyebrow">Library</p>
-					<h1>Projects</h1>
-					<p class="home-copy">Recordings from the HUD appear here. Open one to review and edit.</p>
-				</div>
-				<button class="launch-button" type="button" onclick={refresh}>Refresh</button>
-			</div>
-
-			{#if error}
-				<p class="home-error" role="alert">{error}</p>
-			{/if}
-
-			{#if loading}
-				<p class="home-status">Loading recordings…</p>
-			{:else if recordings.length === 0}
-				<div class="home-empty">
-					<div class="empty-mark"><img src={mark} alt="" /></div>
-					<h2>No recordings yet</h2>
-					<p>Use the Recordly HUD to capture a screen or window. The MP4 and thumbnail will appear here.</p>
-				</div>
-			{:else}
-				<div class="recording-grid">
-					{#each recordings as entry (entry.path)}
-						<div class="recording-card">
-							<button class="recording-open" type="button" onclick={() => void openRecording(entry)}>
-								<span class="recording-thumb">
-									{#if entry.thumbnail}
-										<img src={assetUrl(entry.thumbnail)} alt="" />
-									{:else}
-										<span class="thumb-fallback"><Icon name="monitor" size={26} /></span>
-									{/if}
-								</span>
-								<span class="recording-meta">
-									<span class="recording-name">{entry.name}</span>
-									<span class="recording-sub">{formatDate(entry.createdAtMs)} · {formatSize(entry.sizeBytes)}</span>
-								</span>
-							</button>
-							<div class="recording-actions">
-								<button class="launch-button" type="button" onclick={() => revealRecording(entry.path)}>Reveal</button>
-								<button class="launch-button" type="button" onclick={() => void remove(entry)}>Delete</button>
-							</div>
-						</div>
-					{/each}
-				</div>
-			{/if}
-		</main>
-	{:else if selected}
-		<main class="editor-main">
-			<div class="editor-topbar">
-				<button class="launch-button editor-home-button" type="button" onclick={backHome}>
-					<Icon name="home" size={16} weight="fill" />
-					Home
+{#if view === "home"}
+	<div class="library-shell">
+		<header class="library-titlebar" data-tauri-drag-region>
+			<span class="library-title" data-tauri-drag-region>Library</span>
+			<div class="window-controls">
+				<button class="window-control" type="button" aria-label="Minimize" onclick={minimize}>
+					<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
 				</button>
-				<div class="editor-title">
-					<span>{selected.name}</span>
-					<span>{formatSize(selected.sizeBytes)} · {formatTime(duration)}</span>
-				</div>
-				<div class="editor-actions">
-					<button class="launch-button" type="button" disabled={undoStack.length === 0} onclick={undo} title="Undo">Undo</button>
-					<button class="launch-button" type="button" disabled={redoStack.length === 0} onclick={redo} title="Redo">Redo</button>
-					<div class="export-anchor">
-						<button class="launch-button export-button" type="button" onclick={() => (exportOpen = !exportOpen)}>Export</button>
-						{#if exportOpen}
-							<div class="export-popover">
-								<div class="export-heading">
-									<div>
-										<p class="eyebrow">Export</p>
-										<h3>Save to device</h3>
-									</div>
-									<button class="launch-icon-button" type="button" aria-label="Close export" onclick={() => (exportOpen = false)}>
-										<Icon name="close" size={16} />
-									</button>
-								</div>
-								<label class="export-row">
-									<span>Format</span>
-									<select bind:value={exportFormat}>
-										<option value="mp4">MP4</option>
-										<option value="gif">GIF</option>
-									</select>
-								</label>
-								{#if exportFormat === "mp4"}
-									<label class="export-row">
-										<span>Resolution</span>
-										<select bind:value={exportScale}>
-											<option value="source">Source</option>
-											<option value="1080">1080p</option>
-											<option value="720">720p</option>
-										</select>
-									</label>
-									<label class="export-row">
-										<span>Frame rate</span>
-										<select bind:value={exportFps}>
-											<option value="60">60 fps</option>
-											<option value="30">30 fps</option>
-										</select>
-									</label>
-								{/if}
-								{#if exportError}<p class="export-error" role="alert">{exportError}</p>{/if}
-								{#if exportedPath}
-									<p class="export-done">Saved to {exportedPath}</p>
-									<button class="launch-button" type="button" onclick={() => revealRecording(exportedPath!)}>Reveal</button>
-								{/if}
-								<button class="launch-button export-start" type="button" disabled={exporting} onclick={() => void startExport()}>
-									{exporting ? "Exporting…" : "Export"}
-								</button>
-							</div>
-						{/if}
+				<button class="window-control" type="button" aria-label="Maximize" onclick={toggleMaximize}>
+					<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx="1" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>
+				</button>
+				<button class="window-control" type="button" aria-label="Close" data-close="true" onclick={close}>
+					<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="m2.6 2.6 4.8 4.8M7.4 2.6 2.6 7.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
+				</button>
+			</div>
+		</header>
+
+		<div class="library-body">
+			<aside class="library-sidebar">
+				<button class="record-new" type="button" onclick={recordNew}>
+					<span class="record-dot"></span>
+					Record new
+				</button>
+				<nav class="library-nav" aria-label="Library">
+					<button class="nav-item active" type="button">
+						<Icon name="home" size={17} weight="fill" />
+						Home
+					</button>
+					<div class="folders">
+						<div class="folders-head">
+							<span>Folders</span>
+							<button class="folder-add" type="button" title="New folder">+</button>
+						</div>
+						<p class="folders-empty">No folders yet</p>
+					</div>
+				</nav>
+				<button class="nav-item settings-link" type="button" onclick={() => (settingsOpen = true)}>
+					<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l1.8-1.3-1.6-2.8-2.2.8a7.5 7.5 0 0 0-2.6-1.5L14.4 3h-3.2l-.4 2.7A7.5 7.5 0 0 0 8.2 7l-2.2-.8-1.6 2.8 1.8 1.3a7.7 7.7 0 0 0 0 3l-1.8 1.3 1.6 2.8 2.2-.8a7.5 7.5 0 0 0 2.6 1.5l.4 2.7h3.2l.4-2.7a7.5 7.5 0 0 0 2.6-1.5l2.2.8 1.6-2.8-1.8-1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+					Settings
+				</button>
+			</aside>
+
+			<main class="library-main">
+				<div class="project-head">
+					<div>
+						<h1>Your projects <span>{recordings.length} projects</span></h1>
 					</div>
 				</div>
-			</div>
-
-			<div class="editor-body">
-				<nav class="tool-rail" aria-label="Editor tools">
-					{#each [
-						{ id: "media", label: "Media" },
-						{ id: "scene", label: "Scene" },
-						{ id: "annotations", label: "Annotations" },
-						{ id: "captions", label: "Captions" },
-					] as item (item.id)}
-						<button class="tool-button" class:active={tool === item.id} type="button" onclick={() => (tool = item.id as typeof tool)} title={item.label}>
-							<span>{item.label.slice(0, 1)}</span>
+				<div class="project-toolbar">
+					<div class="search-field">
+						<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+						<input bind:value={search} placeholder="Search projects…" aria-label="Search projects" />
+					</div>
+					<button class="toolbar-import" type="button" onclick={() => (storeOpen = true)}>
+						<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+						Import
+					</button>
+				</div>
+				<div class="project-filters">
+					<div class="filter-chips">
+						<button class:active={filter === "all"} type="button" onclick={() => (filter = "all")}>All</button>
+						<button class:active={filter === "week"} type="button" onclick={() => (filter = "week")}>Last 7 days</button>
+						<button class:active={filter === "month"} type="button" onclick={() => (filter = "month")}>Last 30 days</button>
+						<button class:active={selectMode} type="button" onclick={() => (selectMode = !selectMode)}>
+							<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+							Select
 						</button>
-					{/each}
-				</nav>
+						{#if selectMode && selectedPaths.length > 0}
+							<button class="danger-chip" type="button" onclick={removeSelected}>Delete {selectedPaths.length}</button>
+						{/if}
+					</div>
+					<div class="sort-row">
+						<select bind:value={sort} aria-label="Sort projects">
+							<option value="edited">Last edited</option>
+							<option value="name">Name</option>
+							<option value="size">Size</option>
+						</select>
+					</div>
+				</div>
 
-				<section class="preview-panel">
-					<div class="preview-stage">
-						<!-- svelte-ignore a11y_media_has_caption -->
-						<video
-							bind:this={video}
-							src={assetUrl(selected.path)}
-							playsinline
-							preload="metadata"
-							onloadedmetadata={() => {
-								duration = video?.duration ?? 0;
-								if (project.trimEnd <= 0) project = { ...project, trimEnd: duration };
-							}}
-							ontimeupdate={onTimeUpdate}
-							onplay={() => (playing = true)}
-							onpause={() => (playing = false)}
-						></video>
-						{#each visibleOverlays as overlay (overlay.id)}
-							<div
-								class="preview-overlay"
-								class:caption={overlay.kind === "caption"}
-								style={`left:${overlay.x * 100}%; top:${overlay.y * 100}%; color:${overlay.color}; font-size:${overlay.size}px;`}
-							>
-								{overlay.text}
+				{#if error}<p class="library-error" role="alert">{error}</p>{/if}
+				{#if loading}
+					<p class="library-status">Loading projects…</p>
+				{:else if filteredRecordings.length === 0}
+					<div class="library-empty">
+						<div class="empty-icon">
+							<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="m9 9 6 3-6 3V9Z" fill="currentColor" /></svg>
+						</div>
+						<h2>{search ? "No matching projects" : "No projects yet"}</h2>
+						<p>{search ? "Try a different search or filter." : "Record your first video or import an existing video to start a project."}</p>
+						<div class="empty-actions">
+							<button class="record-cta" type="button" onclick={recordNew}><span class="record-dot"></span>Record your first video</button>
+							<button class="ghost-cta" type="button" onclick={() => (storeOpen = true)}>Import video</button>
+						</div>
+					</div>
+				{:else}
+					<p class="project-section-title">All</p>
+					<div class="project-grid">
+						{#each filteredRecordings as entry (entry.path)}
+							<div class:selected={selectedPaths.includes(entry.path)} class="project-card">
+								<button class="project-open" type="button" onclick={() => (selectMode ? toggleSelected(entry.path) : void openRecording(entry))}>
+									<span class="project-thumb">
+										{#if entry.thumbnail}
+											<img src={assetUrl(entry.thumbnail)} alt="" />
+										{:else}
+											<span class="project-thumb-fallback"><Icon name="monitor" size={28} /></span>
+										{/if}
+										{#if selectMode}
+											<span class="select-check" class:checked={selectedPaths.includes(entry.path)}>
+												{#if selectedPaths.includes(entry.path)}
+													<Icon name="checkCircle" size={18} weight="fill" />
+												{/if}
+											</span>
+										{/if}
+									</span>
+									<span class="project-card-meta">
+										<span class="project-name">{entry.name}</span>
+										<span class="project-sub">{formatDate(entry.createdAtMs)} · {formatSize(entry.sizeBytes)}</span>
+									</span>
+								</button>
+								<div class="project-card-actions">
+									<button type="button" title="Reveal in Explorer" onclick={() => revealRecording(entry.path)}>Reveal</button>
+									<button type="button" title="Delete recording" onclick={() => void remove(entry)}>Delete</button>
+								</div>
 							</div>
 						{/each}
 					</div>
-				</section>
+				{/if}
+			</main>
+		</div>
 
-				<aside class="inspector">
-					{#if tool === "annotations" || tool === "captions"}
-						<p class="eyebrow">{tool === "captions" ? "Captions" : "Annotations"}</p>
-						<h2>{tool === "captions" ? "Caption track" : "Text overlays"}</h2>
-						<button class="launch-button inspector-add" type="button" onclick={() => addOverlay(tool === "captions" ? "caption" : "annotation")}>
-							Add {tool === "captions" ? "caption" : "annotation"}
+		{#if toast}
+			<button class="toast" type="button" onclick={() => (toast = null)}>{toast}</button>
+		{/if}
+	</div>
+{:else if selected}
+	<div class="editor-shell">
+		<header class="titlebar" data-tauri-drag-region>
+			<div class="titlebar-left" data-tauri-drag-region>
+				<button class="home-button" type="button" onclick={backHome}>
+					<Icon name="home" size={16} weight="fill" />
+					Home
+				</button>
+				<span class="crumb-separator" data-tauri-drag-region>/</span>
+				<span class="project-title" data-tauri-drag-region>{selected.name}</span>
+			</div>
+			<div class="titlebar-actions">
+				<button class="icon-action" type="button" title="Undo (Ctrl+Z)" disabled={undoStack.length === 0} onclick={undo}>
+					<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10h-1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+				</button>
+				<button class="icon-action" type="button" title="Redo (Ctrl+Shift+Z)" disabled={redoStack.length === 0} onclick={redo}>
+					<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 7 5 5-5 5M20 12H10a5 5 0 0 0 0 10h1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+				</button>
+				<span class="titlebar-divider"></span>
+				<div class="export-anchor">
+					<button class="save-to-device" type="button" onclick={() => (exportOpen = !exportOpen)}>
+						<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /><path d="M5 18h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+						Save to device
+					</button>
+					{#if exportOpen}
+						<div class="export-popover">
+							<p class="panel-eyebrow">Format</p>
+							<div class="segmented">
+								<button class:active={exportFormat === "mp4"} type="button" onclick={() => (exportFormat = "mp4")}>MP4</button>
+								<button class:active={exportFormat === "gif"} type="button" onclick={() => (exportFormat = "gif")}>GIF</button>
+							</div>
+							{#if exportFormat === "mp4"}
+								<p class="panel-eyebrow">Resolution</p>
+								<div class="resolution-grid">
+									{#each [{ id: "hd", label: "HD", detail: "1280 × 720" }, { id: "fhd", label: "FHD", detail: "1920 × 1080" }, { id: "qhd", label: "QHD", detail: "2560 × 1440" }, { id: "uhd", label: "4K", detail: "3840 × 2160" }] as option (option.id)}
+										<button class:active={exportResolution === option.id} type="button" onclick={() => (exportResolution = option.id as typeof exportResolution)}>
+											<strong>{option.label}</strong>
+											<span>{option.detail}</span>
+										</button>
+									{/each}
+								</div>
+								<p class="panel-eyebrow">FPS</p>
+								<div class="fps-row">
+									{#each [24, 30, 60] as fps (fps)}
+										<button class:active={exportFps === fps} type="button" onclick={() => (exportFps = fps)}>{fps}</button>
+									{/each}
+								</div>
+							{/if}
+							{#if exportError}<p class="export-error" role="alert">{exportError}</p>{/if}
+							{#if exportedPath}
+								<div class="export-done">
+									<span>Saved</span>
+									<button type="button" onclick={() => revealRecording(exportedPath!)}>Reveal</button>
+								</div>
+							{/if}
+							<button class="export-start" type="button" disabled={exporting} onclick={() => void startExport()}>
+								<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+								{exporting ? "Exporting…" : "Export Video"}
+							</button>
+						</div>
+					{/if}
+				</div>
+				<div class="window-controls editor-window-controls">
+					<button class="window-control" type="button" aria-label="Minimize" onclick={minimize}>
+						<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
+					</button>
+					<button class="window-control" type="button" aria-label="Maximize" onclick={toggleMaximize}>
+						<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="2.2" y="2.2" width="5.6" height="5.6" rx="1" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>
+					</button>
+					<button class="window-control" type="button" aria-label="Close" data-close="true" onclick={close}>
+						<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="m2.6 2.6 4.8 4.8M7.4 2.6 2.6 7.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" /></svg>
+					</button>
+				</div>
+			</div>
+		</header>
+
+		<div class="editor-body">
+			<nav class="tool-rail" aria-label="Editor tools">
+				{#each [{ id: "scene", label: "Scene", icon: "scene" }, { id: "zoom", label: "Zoom", icon: "zoom" }, { id: "annotations", label: "Annotations", icon: "annotation" }, { id: "captions", label: "Captions", icon: "captions" }] as item (item.id)}
+					<button class:active={tool === item.id} class="rail-button" type="button" title={item.label} aria-label={item.label} onclick={() => (tool = item.id as Tool)}>
+						{#if item.icon === "scene"}
+							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.6" /><circle cx="9" cy="9.5" r="1.7" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="m4 18 5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+						{:else if item.icon === "zoom"}
+							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="m15.5 15.5 4.5 4.5M8 10.5h5M10.5 8v5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+						{:else if item.icon === "annotation"}
+							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 9 4l11 7-6 2-2 6-8 1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+						{:else}
+							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M8 10h8M8 14h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+						{/if}
+					</button>
+				{/each}
+				<span class="rail-spacer"></span>
+				<button class="rail-button" type="button" title="Shortcuts" aria-label="Shortcuts" onclick={() => (keyboardOpen = true)}>
+					<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+				</button>
+				<button class="rail-button" type="button" title="Settings" aria-label="Settings" onclick={() => (settingsOpen = true)}>
+					<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l1.8-1.3-1.6-2.8-2.2.8a7.5 7.5 0 0 0-2.6-1.5L14.4 3h-3.2l-.4 2.7A7.5 7.5 0 0 0 8.2 7l-2.2-.8-1.6 2.8 1.8 1.3a7.7 7.7 0 0 0 0 3l-1.8 1.3 1.6 2.8 2.2-.8a7.5 7.5 0 0 0 2.6 1.5l.4 2.7h3.2l.4-2.7a7.5 7.5 0 0 0 2.6-1.5l2.2.8 1.6-2.8-1.8-1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+				</button>
+			</nav>
+
+			<section class="preview-area">
+				<div class="preview-toolbar">
+					<button class="ratio-button" type="button">Ratio: Auto <span>⌄</span></button>
+					<span class="toolbar-divider"></span>
+					<button class="crop-button" type="button">
+						<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v14h14M3 7h14v14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+						Crop
+					</button>
+				</div>
+
+				<div class="preview-center">
+					<div
+						class="preview-canvas"
+						class:no-background={scene.removeBackground}
+						style={`--ar:${aspectRatio};${previewStyle()}`}
+					>
+						{#if !scene.removeBackground && scene.blur > 0}
+							<div class="scene-wallpaper" style={`filter:blur(${scene.blur}px);background:${scene.wallpaper ?? "transparent"};`}></div>
+						{/if}
+						<div
+							class="scene-content"
+							style={`--pad:${scene.removeBackground ? 0 : scene.padding}%;--radius:${scene.radius}px;--shadow:${scene.shadow};${zoomRegion ? `transform:scale(${zoomRegion.scale});transform-origin:${zoomRegion.x * 100}% ${zoomRegion.y * 100}%;` : ""}`}
+						>
+							<div class="video-frame">
+								<!-- svelte-ignore a11y_media_has_caption -->
+								<video
+									bind:this={video}
+									src={assetUrl(selected.path)}
+									playsinline
+									preload="metadata"
+									style={`border-radius:${scene.removeBackground ? 0 : scene.radius}px;box-shadow:0 ${scene.shadow / 4}px ${scene.shadow}px rgb(0 0 0 / ${0.12 + scene.shadow / 120});`}
+									onloadedmetadata={() => {
+										duration = video?.duration ?? 0;
+										videoWidth = video?.videoWidth || 1920;
+										videoHeight = video?.videoHeight || 1080;
+										if (project.trimEnd <= 0) project = { ...project, trimEnd: duration };
+										if (video) {
+											video.volume = project.volume / 100;
+											video.muted = project.muted;
+										}
+									}}
+									ontimeupdate={onTimeUpdate}
+									onplay={() => (playing = true)}
+									onpause={() => (playing = false)}
+								></video>
+
+								{#each visibleAnnotations as annotation (annotation.id)}
+									{#if annotation.kind === "text"}
+										<button
+											type="button"
+											class="annotation text-annotation"
+											class:active={activeAnnotation === annotation.id}
+											style={annotationStyle(annotation)}
+											onpointerdown={(event) => beginAnnotationDrag(annotation, event)}
+											onclick={(event) => event.stopPropagation()}
+										>
+											<span
+												style={`font-weight:${annotation.bold ? 700 : 500};font-style:${annotation.italic ? "italic" : "normal"};text-decoration:${annotation.underline ? "underline" : "none"};`}
+											>{annotation.text}</span>
+											{#if activeAnnotation === annotation.id}
+												<span class="resize-handle" role="presentation" onpointerdown={(event) => beginResize(annotation, event)}></span>
+											{/if}
+										</button>
+									{:else if annotation.kind === "arrow"}
+										<button
+											type="button"
+											class="annotation arrow-annotation"
+											class:active={activeAnnotation === annotation.id}
+											style={annotationStyle(annotation)}
+											onpointerdown={(event) => beginAnnotationDrag(annotation, event)}
+										>
+											<svg width="100%" height="100%" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+												<defs><marker id={`head-${annotation.id}`} markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0 8 4 0 8Z" fill={annotation.color} /></marker></defs>
+												<path d="M4 34 94 6" fill="none" stroke={annotation.color} stroke-width="4" stroke-linecap="round" marker-end={`url(#head-${annotation.id})`} />
+											</svg>
+											{#if activeAnnotation === annotation.id}
+												<span class="resize-handle" role="presentation" onpointerdown={(event) => beginResize(annotation, event)}></span>
+											{/if}
+										</button>
+									{:else if annotation.kind === "blur"}
+										<button
+											type="button"
+											class="annotation blur-annotation"
+											class:active={activeAnnotation === annotation.id}
+											style={annotationStyle(annotation)}
+											onpointerdown={(event) => beginAnnotationDrag(annotation, event)}
+										>
+											<span class="blur-label">Blur</span>
+											{#if activeAnnotation === annotation.id}
+												<span class="resize-handle" role="presentation" onpointerdown={(event) => beginResize(annotation, event)}></span>
+											{/if}
+										</button>
+									{:else}
+										<button
+											type="button"
+											class="annotation image-annotation"
+											class:active={activeAnnotation === annotation.id}
+											style={annotationStyle(annotation)}
+											onpointerdown={(event) => beginAnnotationDrag(annotation, event)}
+										>
+											<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" /><circle cx="9" cy="9.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="m5 18 5-5 3 3 2-2 4 4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+											<span>{annotation.text}</span>
+											{#if activeAnnotation === annotation.id}
+												<span class="resize-handle" role="presentation" onpointerdown={(event) => beginResize(annotation, event)}></span>
+											{/if}
+										</button>
+									{/if}
+								{/each}
+
+								{#if cursorVisible && cursorPosition}
+									<div
+										class="cursor-overlay"
+										style={`left:${cursorPosition.x * 100}%;top:${cursorPosition.y * 100}%;${activeCursorStyle()}`}
+									>
+										{#if project.cursor.style === "circle" || project.cursor.style === "dot"}
+											<span class="cursor-circle" style={`width:${project.cursor.size * 4}px;height:${project.cursor.size * 4}px;`}></span>
+										{:else}
+											<svg width={project.cursor.size * 4} height={project.cursor.size * 4} viewBox="0 0 16 16" aria-hidden="true">
+												<path d={cursorSvgPath(project.cursor.style)} fill={project.cursor.style === "outline" ? "none" : "#fff"} stroke="#000" stroke-width="1.1" stroke-linejoin="round" />
+											</svg>
+										{/if}
+										{#if project.cursor.clickEffect !== "none" && clicks.length > 0}
+											<span class:burst={project.cursor.clickEffect === "burst"} class="click-effect"></span>
+										{/if}
+									</div>
+								{/if}
+
+								{#if visibleCaption}
+									<div class="preview-caption">{visibleCaption.text}</div>
+								{/if}
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="transport">
+					<div class="transport-group">
+						<button class="transport-button add-button" type="button" onclick={() => addAnnotation()}>
+							<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+							Add
 						</button>
-						<div class="overlay-list">
-							{#each project.overlays.filter((overlay) => overlay.kind === (tool === "captions" ? "caption" : "annotation")) as overlay (overlay.id)}
-								<button class="overlay-item" class:active={selectedOverlay === overlay.id} type="button" onclick={() => (selectedOverlay = overlay.id)}>
-									<span>{overlay.text || "Empty text"}</span>
-									<span>{formatTime(overlay.start)} – {formatTime(overlay.end)}</span>
-								</button>
+						<button class="transport-button" type="button" title="Zoom out timeline" onclick={() => (timelineZoom = Math.max(1, timelineZoom / 1.3))}>
+							<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="m15.5 15.5 4 4M8.5 11h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+						</button>
+						<button class="transport-button" type="button" title="Zoom in timeline" onclick={() => (timelineZoom = Math.min(8, timelineZoom * 1.3))}>
+							<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="m15.5 15.5 4 4M8.5 11h5M11 8.5v5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+						</button>
+						<button class="transport-button" type="button" title="Split at playhead (S)" onclick={splitAtPlayhead}>
+							<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6" /><circle cx="6" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="m8 8.5 11 7M8 15.5l11-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+						</button>
+						<button class="transport-button" class:active={project.muted} type="button" title={project.muted ? "Unmute" : "Mute"} onclick={toggleMute}>
+							{#if project.muted}
+								<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor" /><path d="m16 9 4 6M20 9l-4 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+							{:else}
+								<Icon name="volumeLoud" size={17} weight="fill" />
+							{/if}
+						</button>
+					</div>
+					<div class="transport-center">
+						<span class="transport-time">{formatTime(currentTime, true)}</span>
+						<button class="skip-button" type="button" title="Previous frame" onclick={() => seekTo(currentTime - 1 / 60)}>
+							<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5 8 12l9 7V5Z" fill="currentColor" /></svg>
+						</button>
+						<button class="play-button" type="button" aria-label={playing ? "Pause" : "Play"} onclick={togglePlayback}>
+							{#if playing}
+								<Icon name="pause" size={20} weight="fill" />
+							{:else}
+								<Icon name="play" size={20} weight="fill" />
+							{/if}
+						</button>
+						<button class="skip-button" type="button" title="Next frame" onclick={() => seekTo(currentTime + 1 / 60)}>
+							<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l9 7-9 7V5Z" fill="currentColor" /></svg>
+						</button>
+						<span class="transport-time">{formatTime(duration, true)}</span>
+					</div>
+					<div class="transport-group transport-right">
+						<div class="speed-control">
+							<input type="range" min="0.25" max="2" step="0.05" value={project.speed} aria-label="Playback speed" oninput={(event) => setSpeed(Number(event.currentTarget.value))} />
+							<span>{Math.round(project.speed * 100)}%</span>
+						</div>
+						<button class="transport-button" type="button" title="Delete selection" onclick={removeSelection}>
+							<Icon name="trash" size={17} />
+						</button>
+					</div>
+				</div>
+			</section>
+
+			{#if tool === "scene"}
+				<aside class="settings-panel">
+					<header class="panel-header">
+						<h2>Scene</h2>
+						<label class="advanced-toggle"><span>Advanced</span><input type="checkbox" bind:checked={advancedScene} /><span class="toggle-track"></span></label>
+					</header>
+					<div class="panel-scroll">
+						<div class="segmented">
+							<button class:active={sceneTab === "image"} type="button" onclick={() => (sceneTab = "image")}>Image</button>
+							<button class:active={sceneTab === "video"} type="button" onclick={() => (sceneTab = "video")}>Video</button>
+							<button class:active={sceneTab === "colors"} type="button" onclick={() => (sceneTab = "colors")}>Colors</button>
+						</div>
+						{#if sceneTab === "colors"}
+							<div class="swatch-grid">
+								{#each solidColors as color (color)}
+									<button class:active={scene.wallpaper === color} class="swatch" style={`background:${color}`} type="button" aria-label={`Background ${color}`} onclick={() => setScene({ wallpaper: color })}></button>
+								{/each}
+							</div>
+						{:else if sceneTab === "video"}
+							<div class="panel-empty">
+								<p>Video wallpapers land with the media importer. Gradient and colour backgrounds export today.</p>
+							</div>
+						{:else}
+							<div class="wallpaper-grid">
+								{#each wallpapers as wallpaper, index (wallpaper)}
+									<button class:active={scene.wallpaper === wallpaper} class="wallpaper" style={`background:${wallpaper}`} type="button" aria-label={`Wallpaper ${index + 1}`} onclick={() => setScene({ wallpaper })}></button>
+								{/each}
+							</div>
+						{/if}
+						<label class="slider-row">
+							<span>Padding</span>
+							<input type="range" min="0" max="22" step="1" value={scene.padding} oninput={(event) => setScene({ padding: Number(event.currentTarget.value) })} />
+						</label>
+						<label class="slider-row">
+							<span>Blur</span>
+							<input type="range" min="0" max="24" step="1" value={scene.blur} oninput={(event) => setScene({ blur: Number(event.currentTarget.value) })} />
+						</label>
+						<label class="slider-row">
+							<span>Shadow</span>
+							<input type="range" min="0" max="90" step="1" value={scene.shadow} oninput={(event) => setScene({ shadow: Number(event.currentTarget.value) })} />
+						</label>
+						<label class="slider-row radius-row">
+							<span>Radius</span>
+							<input type="range" min="0" max="60" step="1" value={scene.radius} oninput={(event) => setScene({ radius: Number(event.currentTarget.value) })} />
+						</label>
+						<label class="switch-row">
+							<span>Remove background</span>
+							<input type="checkbox" checked={scene.removeBackground} onchange={(event) => setScene({ removeBackground: event.currentTarget.checked })} />
+							<span class="toggle-track"></span>
+						</label>
+						{#if advancedScene}
+						<div class="panel-block">
+							<p class="panel-eyebrow">Cursor</p>
+							<label class="switch-row compact">
+								<span>Show cursor</span>
+								<input type="checkbox" checked={project.cursor.show} onchange={(event) => setCursor({ show: event.currentTarget.checked })} />
+								<span class="toggle-track"></span>
+							</label>
+							<div class="cursor-style-grid">
+								{#each cursorStyles as style (style)}
+									<button class:active={project.cursor.style === style} type="button" aria-label={`Cursor ${style}`} onclick={() => setCursor({ style })}>
+										{#if style === "circle" || style === "dot"}
+											<span class="cursor-dot"></span>
+										{:else}
+											<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d={cursorSvgPath(style)} fill={style === "outline" ? "none" : "currentColor"} stroke="currentColor" stroke-width="0.9" stroke-linejoin="round" /></svg>
+										{/if}
+									</button>
+								{/each}
+							</div>
+							<label class="slider-row">
+								<span>Cursor size</span>
+								<input type="range" min="2" max="12" step="0.5" value={project.cursor.size} oninput={(event) => setCursor({ size: Number(event.currentTarget.value) })} />
+							</label>
+							<label class="switch-row compact">
+								<span>Scale on click</span>
+								<input type="checkbox" checked={project.cursor.scaleOnClick} onchange={(event) => setCursor({ scaleOnClick: event.currentTarget.checked })} />
+								<span class="toggle-track"></span>
+							</label>
+							<label class="switch-row compact">
+								<span>Hide when idle</span>
+								<input type="checkbox" checked={project.cursor.hideWhenIdle} onchange={(event) => setCursor({ hideWhenIdle: event.currentTarget.checked })} />
+								<span class="toggle-track"></span>
+							</label>
+							{#if sceneTab === "colors"}
+								<div class="click-effects">
+									{#each clickEffects as effect (effect)}
+										<button class:active={project.cursor.clickEffect === effect} type="button" onclick={() => setCursor({ clickEffect: effect })}>{effect}</button>
+									{/each}
+								</div>
+							{/if}
+						</div>
+						{/if}
+					</div>
+				</aside>
+			{:else if tool === "zoom"}
+				<aside class="settings-panel">
+					<header class="panel-header"><h2>Zoom</h2><span class="panel-hint">Auto + manual</span></header>
+					<div class="panel-scroll">
+						<button class="primary-wide" type="button" onclick={addZoom}>Add zoom at playhead</button>
+						<div class="panel-block">
+							<p class="panel-eyebrow">Regions</p>
+							{#if project.zooms.length === 0}
+								<p class="panel-empty-copy">No zoom regions. Add one and the preview will animate into it.</p>
+							{/if}
+							<div class="stack-list">
+								{#each project.zooms as region (region.id)}
+									<button class:active={activeZoom === region.id} type="button" onclick={() => (activeZoom = region.id)}>
+										<span>Zoom · {region.scale.toFixed(1)}×</span>
+										<span>{formatTime(region.start)} – {formatTime(region.end)}</span>
+									</button>
+								{/each}
+							</div>
+						</div>
+						{#if activeZh}
+							<label class="slider-row"><span>Scale</span><input type="range" min="1.05" max="2.5" step="0.05" value={activeZh.scale} oninput={(event) => updateZoom(activeZh!.id, { scale: Number(event.currentTarget.value) })} /></label>
+							<label class="slider-row"><span>Focus X</span><input type="range" min="0" max="1" step="0.01" value={activeZh.x} oninput={(event) => updateZoom(activeZh!.id, { x: Number(event.currentTarget.value) })} /></label>
+							<label class="slider-row"><span>Focus Y</span><input type="range" min="0" max="1" step="0.01" value={activeZh.y} oninput={(event) => updateZoom(activeZh!.id, { y: Number(event.currentTarget.value) })} /></label>
+							<button class="delete-wide" type="button" onclick={removeSelection}>Delete zoom</button>
+						{/if}
+					</div>
+				</aside>
+			{:else if tool === "annotations"}
+				<aside class="settings-panel">
+					<header class="panel-header"><h2>Annotation</h2><span class="panel-hint">Text · Image · Arrow · Blur</span></header>
+					<div class="panel-scroll">
+						<div class="annotation-tabs">
+							{#each [{ id: "text", label: "Text" }, { id: "image", label: "Image" }, { id: "arrow", label: "Arrow" }, { id: "blur", label: "Blur" }] as item (item.id)}
+								<button class:active={annotationKind === item.id} type="button" onclick={() => (annotationKind = item.id as AnnotationKind)}>{item.label}</button>
 							{/each}
 						</div>
-						{#if activeOverlay}
-							<label class="field">
-								<span>Text</span>
-								<textarea value={activeOverlay.text} onchange={(event) => updateOverlay(activeOverlay!.id, { text: event.currentTarget.value })}></textarea>
-							</label>
-							<div class="field-row">
-								<label class="field">
-									<span>Start</span>
-									<input type="number" min="0" step="0.1" value={activeOverlay.start} onchange={(event) => updateOverlay(activeOverlay!.id, { start: Number(event.currentTarget.value) })} />
-								</label>
-								<label class="field">
-									<span>End</span>
-									<input type="number" min="0" step="0.1" value={activeOverlay.end} onchange={(event) => updateOverlay(activeOverlay!.id, { end: Number(event.currentTarget.value) })} />
-								</label>
+						<button class="primary-wide" type="button" onclick={() => addAnnotation()}>Add {annotationKind} annotation</button>
+						{#if selectedAnnotation}
+							<div class="panel-block">
+								<p class="panel-eyebrow">{selectedAnnotation.kind === "text" ? "Text Content" : "Annotation"}</p>
+								{#if selectedAnnotation.kind === "text" || selectedAnnotation.kind === "image"}
+									<textarea bind:value={selectedAnnotation.text} oninput={() => updateAnnotation(selectedAnnotation!.id, { text: selectedAnnotation!.text })}></textarea>
+								{/if}
+								<div class="field-row">
+									<label class="field"><span>Font size</span><input type="number" min="10" max="120" value={selectedAnnotation.size} onchange={(event) => updateAnnotation(selectedAnnotation!.id, { size: Number(event.currentTarget.value) })} /></label>
+									<label class="field"><span>Text colour</span><input type="color" value={selectedAnnotation.color} oninput={(event) => updateAnnotation(selectedAnnotation!.id, { color: event.currentTarget.value })} /></label>
+								</div>
+								<div class="field-row">
+									<label class="field"><span>Background</span><input type="color" value={selectedAnnotation.background} oninput={(event) => updateAnnotation(selectedAnnotation!.id, { background: event.currentTarget.value })} /></label>
+									<label class="field"><span>Align</span>
+										<select value={selectedAnnotation.align} onchange={(event) => updateAnnotation(selectedAnnotation!.id, { align: event.currentTarget.value as Align })}>
+											<option value="left">Left</option>
+											<option value="center">Center</option>
+											<option value="right">Right</option>
+										</select>
+									</label>
+								</div>
+								<div class="format-row">
+									<button class:active={selectedAnnotation.bold} type="button" title="Bold" onclick={() => updateAnnotation(selectedAnnotation!.id, { bold: !selectedAnnotation!.bold })}>B</button>
+									<button class:active={selectedAnnotation.italic} type="button" title="Italic" onclick={() => updateAnnotation(selectedAnnotation!.id, { italic: !selectedAnnotation!.italic })}>I</button>
+									<button class:active={selectedAnnotation.underline} type="button" title="Underline" onclick={() => updateAnnotation(selectedAnnotation!.id, { underline: !selectedAnnotation!.underline })}>U</button>
+								</div>
+								<p class="panel-eyebrow">Timing</p>
+								<div class="field-row">
+									<label class="field"><span>Start</span><input type="number" min="0" step="0.1" value={selectedAnnotation.start} onchange={(event) => updateAnnotation(selectedAnnotation!.id, { start: Number(event.currentTarget.value) })} /></label>
+									<label class="field"><span>End</span><input type="number" min="0" step="0.1" value={selectedAnnotation.end} onchange={(event) => updateAnnotation(selectedAnnotation!.id, { end: Number(event.currentTarget.value) })} /></label>
+								</div>
+								<button class="delete-wide" type="button" onclick={removeSelection}>Delete annotation</button>
 							</div>
-							<div class="field-row">
-								<label class="field">
-									<span>Size</span>
-									<input type="number" min="10" max="120" value={activeOverlay.size} onchange={(event) => updateOverlay(activeOverlay!.id, { size: Number(event.currentTarget.value) })} />
-								</label>
-								<label class="field">
-									<span>Colour</span>
-									<input type="color" value={activeOverlay.color} onchange={(event) => updateOverlay(activeOverlay!.id, { color: event.currentTarget.value })} />
-								</label>
-							</div>
-							<button class="launch-button inspector-delete" type="button" onclick={() => removeOverlay(activeOverlay!.id)}>Delete overlay</button>
+						{:else}
+							<p class="panel-empty-copy">Pick an annotation on the timeline or the preview to style it.</p>
 						{/if}
-					{:else}
-						<p class="eyebrow">Recording</p>
-						<h2>{selected.name}</h2>
-						<dl>
-							<div><dt>File</dt><dd>{selected.path}</dd></div>
-							<div><dt>Created</dt><dd>{formatDate(selected.createdAtMs)}</dd></div>
-							<div><dt>Cursor track</dt><dd>{selected.cursor ? "Available" : "Not captured"}</dd></div>
-						</dl>
-						<div class="trim-controls">
-							<p class="eyebrow">Trim</p>
-							<label class="field">
-								<span>Start · {formatTime(project.trimStart)}</span>
-								<input type="range" min="0" max={duration || 0} step="0.01" value={project.trimStart} onchange={(event) => setTrim("start", Number(event.currentTarget.value))} />
-							</label>
-							<label class="field">
-								<span>End · {formatTime(project.trimEnd)}</span>
-								<input type="range" min="0" max={duration || 0} step="0.01" value={project.trimEnd} onchange={(event) => setTrim("end", Number(event.currentTarget.value))} />
-							</label>
-						</div>
-						<p class="inspector-note">Annotations and captions are added from the left tools. Scene, backgrounds and cursor styling come next.</p>
-					{/if}
+					</div>
 				</aside>
-			</div>
+			{:else if tool === "captions"}
+				<aside class="settings-panel">
+					<header class="panel-header"><h2>Captions</h2><span class="panel-hint">SRT ready</span></header>
+					<div class="panel-scroll">
+						<button class="primary-wide" type="button" onclick={addCaption}>Add caption at playhead</button>
+						<div class="panel-block">
+							<div class="stack-list">
+								{#each project.captions as caption (caption.id)}
+									<button class:active={activeCaption === caption.id} type="button" onclick={() => (activeCaption = caption.id)}>
+										<span>{caption.text || "Empty caption"}</span>
+										<span>{formatTime(caption.start)} – {formatTime(caption.end)}</span>
+									</button>
+								{/each}
+								{#if project.captions.length === 0}
+									<p class="panel-empty-copy">No captions yet. Add one at the playhead, or generate them from the captions phase.</p>
+								{/if}
+							</div>
+						</div>
+						{#if selectedCaption}
+							<div class="panel-block">
+								<label class="field"><span>Text</span><textarea bind:value={selectedCaption.text} oninput={() => updateCaption(selectedCaption!.id, { text: selectedCaption!.text })}></textarea></label>
+								<div class="field-row">
+									<label class="field"><span>Start</span><input type="number" min="0" step="0.1" value={selectedCaption.start} onchange={(event) => updateCaption(selectedCaption!.id, { start: Number(event.currentTarget.value) })} /></label>
+									<label class="field"><span>End</span><input type="number" min="0" step="0.1" value={selectedCaption.end} onchange={(event) => updateCaption(selectedCaption!.id, { end: Number(event.currentTarget.value) })} /></label>
+								</div>
+								<button class="delete-wide" type="button" onclick={removeSelection}>Delete caption</button>
+							</div>
+						{/if}
+					</div>
+				</aside>
+			{/if}
+		</div>
 
-			<section class="timeline">
-				<div class="timeline-controls">
-					<button class="launch-icon-button" type="button" aria-label={playing ? "Pause" : "Play"} onclick={togglePlayback}>
-						<Icon name={playing ? "pause" : "play"} size={18} weight="fill" />
-					</button>
-					<span class="timeline-time">{formatTime(currentTime)} / {formatTime(duration)}</span>
-					<button class="launch-button" type="button" onclick={splitAtPlayhead}>Split</button>
-					<span class="timeline-spacer"></span>
-					<span class="timeline-hint">Trim: {formatTime(project.trimStart)} – {formatTime(project.trimEnd)}</span>
-				</div>
-				<div class="timeline-track" bind:this={trackEl} role="presentation" onclick={seekFromTrack}>
-					<div class="timeline-trim" style={`left:${trimStartPct}%; width:${Math.max(0, trimEndPct - trimStartPct)}%`}></div>
-					{#each project.splits as split (split)}
-						{#if split >= project.trimStart && split <= project.trimEnd}
-							<span class="timeline-split" style={`left:${(split / duration) * 100}%`}></span>
+		<section class="timeline">
+			<div class="timeline-ruler" bind:this={trackViewport}>
+				<div class="timeline-scroll">
+					<div class="timeline-content" bind:this={timelineContent} style={`width:${timelineWidth}px;`} role="presentation" onclick={seekFromTrack}>
+						<div class="timeline-ticks">
+							{#each ticks as tick (tick)}
+								<span style={`left:${(tick / duration) * 100}%`}>{formatTime(tick)}</span>
+							{/each}
+						</div>
+						<div class="timeline-clip">
+							<div class="trim-shade start" style={`width:${trimStartPct}%`}></div>
+							<div class="trim-shade end" style={`left:${trimEndPct}%;`}></div>
+							{#each project.splits as split (split)}
+								{#if split >= project.trimStart && split <= project.trimEnd}
+									<span class="split-line" style={`left:${(split / duration) * 100}%`}></span>
+								{/if}
+							{/each}
+							<button class="trim-handle" style={`left:${trimStartPct}%`} type="button" aria-label="Trim start" onpointerdown={(event) => beginTrim("start", event)}></button>
+							<button class="trim-handle" style={`left:${trimEndPct}%`} type="button" aria-label="Trim end" onpointerdown={(event) => beginTrim("end", event)}></button>
+						</div>
+						{#if project.annotations.length > 0}
+							<div class="timeline-lane annotation-lane">
+								{#each project.annotations as annotation (annotation.id)}
+									<button
+										class:active={activeAnnotation === annotation.id}
+										class="lane-chip annotation-chip"
+										style={`left:${(annotation.start / duration) * 100}%;width:${Math.max(1.5, ((annotation.end - annotation.start) / duration) * 100)}%;`}
+										type="button"
+										title={annotation.text}
+										onclick={(event) => { event.stopPropagation(); activeAnnotation = annotation.id; activeCaption = null; activeZoom = null; tool = "annotations"; }}
+									>{annotation.kind === "text" ? annotation.text : annotation.kind}</button>
+								{/each}
+							</div>
 						{/if}
-					{/each}
-					{#each project.overlays as overlay (overlay.id)}
-						{#if overlay.start >= project.trimStart && overlay.start <= project.trimEnd}
-							<span class="timeline-marker" class:caption={overlay.kind === "caption"} style={`left:${(overlay.start / duration) * 100}%`} title={overlay.text}></span>
+						{#if project.captions.length > 0}
+							<div class="timeline-lane caption-lane">
+								{#each project.captions as caption (caption.id)}
+									<button
+										class:active={activeCaption === caption.id}
+										class="lane-chip caption-chip"
+										style={`left:${(caption.start / duration) * 100}%;width:${Math.max(1.5, ((caption.end - caption.start) / duration) * 100)}%;`}
+										type="button"
+										title={caption.text}
+										onclick={(event) => { event.stopPropagation(); activeCaption = caption.id; activeAnnotation = null; activeZoom = null; tool = "captions"; }}
+									>{caption.text}</button>
+								{/each}
+							</div>
 						{/if}
-					{/each}
-					<span class="timeline-playhead" style={`left:${playheadPct}%`}></span>
-					<button class="trim-handle" style={`left:${trimStartPct}%`} type="button" aria-label="Trim start" onpointerdown={(event) => beginDrag("start", event)}></button>
-					<button class="trim-handle" style={`left:${trimEndPct}%`} type="button" aria-label="Trim end" onpointerdown={(event) => beginDrag("end", event)}></button>
+						{#if project.zooms.length > 0}
+							<div class="timeline-lane zoom-lane">
+								{#each project.zooms as region (region.id)}
+									<button
+										class:active={activeZoom === region.id}
+										class="lane-chip zoom-chip"
+										style={`left:${(region.start / duration) * 100}%;width:${Math.max(1.5, ((region.end - region.start) / duration) * 100)}%;`}
+										type="button"
+										title={`Zoom ${region.scale.toFixed(1)}×`}
+										onclick={(event) => { event.stopPropagation(); activeZoom = region.id; activeAnnotation = null; activeCaption = null; tool = "zoom"; }}
+									>Zoom {region.scale.toFixed(1)}×</button>
+								{/each}
+							</div>
+						{/if}
+						<span class="playhead-line" style={`left:${playheadPct}%`}></span>
+						<span class="playhead-cap" style={`left:${playheadPct}%`}></span>
+					</div>
 				</div>
-				<input class="timeline-scrub" type="range" min="0" max={duration || 0} step="0.01" value={currentTime} aria-label="Seek recording" oninput={seek} />
-			</section>
-		</main>
-	{/if}
-</div>
+			</div>
+		</section>
+
+		{#if toast}
+			<button class="toast" type="button" onclick={() => (toast = null)}>{toast}</button>
+		{/if}
+	</div>
+{/if}
+
+{#if settingsOpen}
+	<div class="modal-backdrop" role="presentation" tabindex="-1" onclick={() => (settingsOpen = false)} onkeydown={(event) => { if (event.key === "Escape") settingsOpen = false; }}>
+		<div class="settings-modal" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1" onclick={(event) => event.stopPropagation()} onkeydown={(event) => event.stopPropagation()}>
+			<aside class="settings-nav">
+				<button class="modal-close" type="button" aria-label="Close settings" onclick={() => (settingsOpen = false)}>×</button>
+				{#each [{ id: "general", label: "General" }, { id: "recording", label: "Recording" }, { id: "motion", label: "Motion" }, { id: "shortcuts", label: "Shortcuts" }] as item (item.id)}
+					<button class:active={settingsSection === item.id} type="button" onclick={() => (settingsSection = item.id as typeof settingsSection)}>{item.label}</button>
+				{/each}
+			</aside>
+			<div class="settings-content">
+				{#if settingsSection === "general"}
+					<h2>General</h2>
+					<div class="settings-card">
+						<div class="settings-card-head"><span>Appearance</span></div>
+						<div class="appearance-options">
+							<button class="appearance-tile" type="button"><span class="appearance-preview light"></span>Light</button>
+							<button class="appearance-tile active" type="button"><span class="appearance-preview dark"></span>Dark</button>
+							<button class="appearance-tile" type="button"><span class="appearance-preview system"></span>System</button>
+						</div>
+					</div>
+					<div class="settings-card row-card">
+						<div><strong>Language</strong><span>Choose the language used throughout Recordly.</span></div>
+						<select aria-label="Language"><option>English</option></select>
+					</div>
+					<h3>App behavior</h3>
+					<div class="settings-card list-card">
+						<label class="settings-row"><span><strong>Show Recordly in the Dock</strong><em>Keep Recordly available while the app is open.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Hide from Dock while recording</strong><em>Recording controls stay available in the HUD.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Launch at login</strong><em>Open Recordly automatically when you sign in.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
+					</div>
+					<h3>Storage</h3>
+					<div class="settings-card row-card">
+						<div><strong>Recordings folder</strong><span>%USERPROFILE%\Videos\Recordly</span></div>
+						<button type="button" onclick={() => selected && revealRecording(selected.path)}>Open folder</button>
+					</div>
+				{:else if settingsSection === "recording"}
+					<h2>Recording</h2>
+					<div class="settings-card list-card">
+						<label class="settings-row"><span><strong>Countdown</strong><em>Wait three seconds before recording starts.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>System audio</strong><em>Include desktop audio in new recordings.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Microphone</strong><em>Include the default microphone in new recordings.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
+					</div>
+					<h3>Quality</h3>
+					<div class="settings-card row-card"><div><strong>Frame rate</strong><span>Recordings capture at 60 fps.</span></div><select aria-label="Recording frame rate"><option>60 fps</option><option>30 fps</option></select></div>
+					<div class="settings-card row-card"><div><strong>Bitrate</strong><span>H.264 at 20 Mbps, source resolution.</span></div><select aria-label="Recording bitrate"><option>20 Mbps</option></select></div>
+				{:else if settingsSection === "motion"}
+					<h2>Motion</h2>
+					<div class="settings-card list-card">
+						<label class="settings-row"><span><strong>Reduce motion</strong><em>Minimise interface animation.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Animated zoom</strong><em>Ease zoom regions in and out.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Cursor smoothing</strong><em>Smooth cursor movement in the preview.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+					</div>
+				{:else}
+					<h2>Shortcuts</h2>
+					<div class="settings-card list-card">
+						{#each [["Play / pause", "Space"], ["Split at playhead", "S"], ["Undo", "Ctrl Z"], ["Redo", "Ctrl Shift Z"], ["Previous / next frame", "← / →"], ["Jump 5 seconds", "Shift ← / →"], ["Zoom timeline", "+ / −"], ["Delete selection", "Delete"]] as pair (pair[0])}
+							<div class="shortcut-row"><span>{pair[0]}</span><kbd>{pair[1]}</kbd></div>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		</div>
+	</div>
+{/if}
+
+{#if keyboardOpen}
+	<div class="modal-backdrop" role="presentation" tabindex="-1" onclick={() => (keyboardOpen = false)} onkeydown={(event) => { if (event.key === "Escape") keyboardOpen = false; }}>
+		<div class="shortcuts-popover" role="dialog" aria-label="Shortcuts" tabindex="-1" onclick={(event) => event.stopPropagation()} onkeydown={(event) => event.stopPropagation()}>
+			<h3>Shortcuts & Tips</h3>
+			{#each [["Play / pause", "Space"], ["Split at playhead", "S"], ["Undo / redo", "Ctrl Z / Ctrl Shift Z"], ["Frames", "← / →"], ["Zoom timeline", "+ / −"], ["Delete selection", "Delete"]] as pair (pair[0])}
+				<div class="shortcut-row"><span>{pair[0]}</span><kbd>{pair[1]}</kbd></div>
+			{/each}
+			<button class="ghost-cta" type="button" onclick={() => (keyboardOpen = false)}>Close</button>
+		</div>
+	</div>
+{/if}
+
+{#if storeOpen}
+	<div class="modal-backdrop" role="presentation" tabindex="-1" onclick={() => (storeOpen = false)} onkeydown={(event) => { if (event.key === "Escape") storeOpen = false; }}>
+		<div class="shortcuts-popover import-panel" role="dialog" aria-label="Import video" tabindex="-1" onclick={(event) => event.stopPropagation()} onkeydown={(event) => event.stopPropagation()}>
+			<h3>Import video</h3>
+			<p>Copy an MP4 into your Recordly library, then edit, trim and export it like a recording.</p>
+			<p class="panel-empty-copy">The native file importer is queued for the projects phase. For now, drop a video into <code>Videos\Recordly</code> and press Refresh.</p>
+			<div class="import-actions">
+				<button class="record-cta" type="button" onclick={() => { storeOpen = false; void refresh(); }}>Refresh library</button>
+				<button class="ghost-cta" type="button" onclick={() => (storeOpen = false)}>Cancel</button>
+			</div>
+		</div>
+	</div>
+{/if}
 
 <style>
+	.library-shell,
 	.editor-shell {
+		position: relative;
 		display: flex;
-		flex-direction: column;
 		width: 100%;
 		height: 100%;
+		flex-direction: column;
 		overflow: hidden;
-		background: #000;
+		background: var(--background);
 		color: var(--foreground);
 	}
 
-	.titlebar {
+	.library-titlebar {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		height: 42px;
-		padding-inline: 14px 6px;
-		border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-		background: color-mix(in oklab, var(--background) 82%, transparent);
+		padding-inline: 18px 6px;
+		border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+		background: #050505;
+	}
+	.library-title {
+		font-size: 12px;
+		font-weight: 600;
+		letter-spacing: 0.01em;
+	}
+	.window-controls {
+		display: flex;
+		gap: 2px;
+	}
+	.window-control {
+		display: grid;
+		place-items: center;
+		width: 38px;
+		height: 28px;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--muted);
+		cursor: default;
+	}
+	.window-control:hover {
+		background: color-mix(in oklab, var(--surface) 80%, transparent);
+		color: var(--foreground);
+	}
+	.window-control[data-close="true"]:hover {
+		background: var(--danger);
+		color: #fff;
 	}
 
-	.editor-home {
+	.library-body {
+		display: flex;
 		min-height: 0;
 		flex: 1;
-		overflow-y: auto;
-		padding: 28px 32px 40px;
 	}
-
-	.home-header {
+	.library-sidebar {
 		display: flex;
-		align-items: flex-end;
-		justify-content: space-between;
-		gap: 24px;
-		margin-bottom: 24px;
+		width: 232px;
+		flex-shrink: 0;
+		flex-direction: column;
+		gap: 10px;
+		padding: 18px 14px;
+		background: #050505;
 	}
-
-	.eyebrow {
-		margin: 0 0 6px;
-		color: var(--muted);
-		font-size: 10px;
-		font-weight: 600;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-	}
-
-	.home-header h1 {
-		margin: 0;
-		font-size: 28px;
-		font-weight: 500;
-		letter-spacing: -0.04em;
-	}
-
-	.home-copy {
-		margin: 6px 0 0;
-		color: var(--muted);
+	.record-new,
+	.record-cta {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 9px;
+		height: 42px;
+		border: 0;
+		border-radius: 10px;
+		background: #0a84ff;
+		color: #fff;
+		font: inherit;
 		font-size: 13px;
+		font-weight: 500;
+		cursor: pointer;
 	}
-
-	.home-error {
-		margin: 0 0 16px;
-		padding: 10px 12px;
-		border: 1px solid color-mix(in oklab, var(--danger) 35%, transparent);
+	.record-cta {
+		height: 38px;
+		padding-inline: 18px;
+		background: var(--accent);
+	}
+	.record-dot {
+		width: 13px;
+		height: 13px;
+		border: 2px solid currentColor;
+		border-radius: 50%;
+		box-shadow: 0 0 0 2px color-mix(in oklab, currentColor 30%, transparent);
+	}
+	.library-nav {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.nav-item {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 40px;
+		padding-inline: 12px;
+		border: 0;
+		border-radius: 9px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 13px;
+		text-align: left;
+		cursor: pointer;
+	}
+	.nav-item:hover,
+	.nav-item.active {
+		background: var(--surface);
+		color: var(--foreground);
+	}
+	.folders {
+		margin-top: 12px;
+		padding: 0 8px;
+	}
+	.folders-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		color: var(--muted);
+		font-size: 11px;
+		font-weight: 600;
+	}
+	.folder-add {
+		width: 22px;
+		height: 22px;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--muted);
+		font-size: 16px;
+		cursor: pointer;
+	}
+	.folder-add:hover {
+		background: var(--surface);
+		color: var(--foreground);
+	}
+	.folders-empty {
+		margin: 8px 0 0;
+		color: color-mix(in oklab, var(--muted) 70%, transparent);
+		font-size: 11px;
+	}
+	.settings-link {
+		margin-top: auto;
+	}
+	.library-main {
+		display: flex;
+		min-width: 0;
+		flex: 1;
+		flex-direction: column;
+		margin: 10px 10px 10px 0;
+		padding: 26px 30px 30px;
+		overflow-y: auto;
+		border-radius: 18px;
+		background: var(--surface);
+	}
+	.project-head h1 {
+		margin: 0;
+		font-size: 22px;
+		font-weight: 600;
+		letter-spacing: -0.02em;
+	}
+	.project-head h1 span {
+		margin-left: 10px;
+		color: var(--muted);
+		font-size: 12px;
+		font-weight: 400;
+		letter-spacing: 0;
+	}
+	.project-toolbar {
+		display: flex;
+		gap: 12px;
+		margin-top: 20px;
+	}
+	.search-field {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: 9px;
+		height: 40px;
+		padding-inline: 13px;
+		border-radius: 10px;
+		background: var(--background);
+		color: var(--muted);
+	}
+	.search-field input {
+		flex: 1;
+		min-width: 0;
+		border: 0;
+		background: transparent;
+		color: var(--foreground);
+		font: inherit;
+		font-size: 13px;
+		outline: none;
+	}
+	.search-field input::placeholder {
+		color: color-mix(in oklab, var(--muted) 65%, transparent);
+	}
+	.toolbar-import {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 40px;
+		padding-inline: 16px;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--background);
+		color: var(--foreground);
+		font: inherit;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.toolbar-import:hover {
+		background: var(--default-hover);
+	}
+	.project-filters {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-top: 16px;
+	}
+	.filter-chips {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.filter-chips button {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 32px;
+		padding-inline: 12px;
+		border: 1px solid transparent;
 		border-radius: 8px;
-		background: color-mix(in oklab, var(--danger) 12%, transparent);
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
+	}
+	.filter-chips button:hover {
+		color: var(--foreground);
+	}
+	.filter-chips button.active {
+		border-color: var(--border);
+		background: var(--background);
+		color: var(--foreground);
+	}
+	.filter-chips .danger-chip {
+		color: var(--danger);
+	}
+	.sort-row select,
+	.settings-content select {
+		height: 32px;
+		padding-inline: 10px;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
 		font-size: 12px;
 	}
-
-	.home-status {
-		color: var(--muted);
+	.project-section-title {
+		margin: 26px 0 12px;
 		font-size: 13px;
+		font-weight: 600;
 	}
-
-	.home-empty {
+	.project-grid {
 		display: grid;
-		place-items: center;
-		min-height: 320px;
-		border: 1px dashed color-mix(in oklab, var(--border) 80%, transparent);
-		border-radius: 18px;
-		background: color-mix(in oklab, var(--surface) 35%, transparent);
-		padding: 32px;
-		text-align: center;
-	}
-
-	.home-empty h2 {
-		margin: 14px 0 6px;
-		font-size: 18px;
-		font-weight: 500;
-	}
-
-	.home-empty p {
-		max-width: 420px;
-		margin: 0;
-		color: var(--muted);
-		font-size: 13px;
-		line-height: 1.6;
-	}
-
-	.empty-mark {
-		display: grid;
-		place-items: center;
-		width: 56px;
-		height: 56px;
-		border: 1px solid var(--border);
-		border-radius: 16px;
-		background: var(--surface);
-	}
-
-	.empty-mark img {
-		width: 28px;
-		height: 28px;
-	}
-
-	.recording-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
 		gap: 16px;
 	}
-
-	.recording-card {
+	.project-card {
 		overflow: hidden;
 		border: 1px solid var(--border);
-		border-radius: 14px;
-		background: var(--surface);
+		border-radius: 12px;
+		background: var(--background);
+		transition: border-color 120ms ease;
 	}
-
-	.recording-open {
+	.project-card:hover {
+		border-color: var(--separator);
+	}
+	.project-card.selected {
+		border-color: var(--accent);
+	}
+	.project-open {
 		display: flex;
 		width: 100%;
 		flex-direction: column;
 		border: 0;
 		background: transparent;
 		color: inherit;
-		font-family: inherit;
+		font: inherit;
 		text-align: left;
 		cursor: pointer;
 	}
-
-	.recording-thumb {
+	.project-thumb {
+		position: relative;
 		display: block;
 		aspect-ratio: 16 / 9;
 		overflow: hidden;
-		background: var(--background);
+		background: #0b1220;
 	}
-
-	.recording-thumb img {
+	.project-thumb img {
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
 	}
-
-	.thumb-fallback {
+	.project-thumb-fallback {
 		display: grid;
 		place-items: center;
 		width: 100%;
 		height: 100%;
 		color: var(--muted);
-		background: var(--surface-secondary);
 	}
-
-	.recording-meta {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		padding: 12px 14px;
-	}
-
-	.recording-name {
-		overflow: hidden;
-		font-size: 13px;
-		font-weight: 500;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.recording-sub {
-		color: var(--muted);
-		font-size: 11px;
-	}
-
-	.recording-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 4px;
-		padding: 0 8px 8px;
-	}
-
-	.recording-actions .launch-button {
-		height: 28px;
-		font-size: 11px;
-	}
-
-	.editor-main {
-		display: flex;
-		min-height: 0;
-		flex: 1;
-		flex-direction: column;
-	}
-
-	.editor-topbar {
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		height: 54px;
-		padding-inline: 14px;
-		border-bottom: 1px solid var(--border);
-		background: var(--surface);
-	}
-
-	.editor-home-button {
-		gap: 6px;
-	}
-
-	.editor-title {
-		display: flex;
-		min-width: 0;
-		flex: 1;
-		flex-direction: column;
-		gap: 2px;
-	}
-
-	.editor-title span:first-child {
-		overflow: hidden;
-		font-size: 13px;
-		font-weight: 500;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.editor-title span:last-child {
-		color: var(--muted);
-		font-size: 11px;
-	}
-
-	.editor-actions {
-		display: flex;
-		gap: 4px;
-	}
-
-	.editor-actions .launch-button {
-		height: 30px;
-		font-size: 12px;
-	}
-
-	.export-anchor {
-		position: relative;
-	}
-
-	.export-button {
-		background: var(--accent);
-		color: var(--accent-foreground);
-	}
-
-	.export-popover {
+	.select-check {
 		position: absolute;
-		top: calc(100% + 8px);
-		right: 0;
-		z-index: 20;
-		width: 300px;
-		padding: 14px;
-		border: 1px solid var(--separator);
-		border-radius: 14px;
-		background: var(--overlay);
-		box-shadow: 0 18px 48px rgb(0 0 0 / 45%);
-	}
-
-	.export-heading {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 12px;
-	}
-
-	.export-heading h3 {
-		margin: 0;
-		font-size: 15px;
-		font-weight: 500;
-	}
-
-	.export-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 10px;
-		color: var(--muted);
-		font-size: 12px;
-	}
-
-	.export-row select {
-		min-width: 120px;
-		height: 30px;
-		padding-inline: 8px;
-		border: 1px solid var(--border);
-		border-radius: 8px;
-		background: var(--surface);
-		color: var(--foreground);
-		font-family: inherit;
-		font-size: 12px;
-	}
-
-	.export-start {
-		width: 100%;
-		margin-top: 6px;
-		background: var(--accent);
-		color: var(--accent-foreground);
-	}
-
-	.export-error {
-		margin: 8px 0;
-		color: var(--danger);
-		font-size: 11px;
-	}
-
-	.export-done {
-		margin: 8px 0;
-		color: var(--muted);
-		font-size: 11px;
-		overflow-wrap: anywhere;
-	}
-
-	.editor-body {
-		display: flex;
-		min-height: 0;
-		flex: 1;
-	}
-
-	.tool-rail {
-		display: flex;
-		width: 56px;
-		flex-shrink: 0;
-		flex-direction: column;
-		align-items: center;
-		gap: 6px;
-		padding-top: 12px;
-		border-right: 1px solid var(--border);
-		background: var(--background);
-	}
-
-	.tool-button {
+		top: 8px;
+		right: 8px;
 		display: grid;
 		place-items: center;
-		width: 38px;
-		height: 38px;
-		border: 0;
-		border-radius: 10px;
-		background: transparent;
-		color: var(--muted);
-		font-family: inherit;
-		font-size: 13px;
-		font-weight: 600;
-		cursor: pointer;
-	}
-
-	.tool-button.active {
-		background: var(--surface);
-		color: var(--foreground);
-	}
-
-	.preview-panel {
-		position: relative;
-		display: flex;
-		min-width: 0;
-		flex: 1;
-		align-items: center;
-		justify-content: center;
-		padding: 24px;
-		background:
-			radial-gradient(circle at 50% 20%, oklch(30% 0.02 260 / 18%), transparent 55%),
-			var(--background);
-	}
-
-	.preview-stage {
-		position: relative;
-		display: flex;
-		width: 100%;
-		max-height: 100%;
-		align-items: center;
-		justify-content: center;
-	}
-
-	.preview-stage video {
-		max-width: 100%;
-		max-height: calc(100vh - 280px);
-		border-radius: 10px;
-		background: #000;
-		box-shadow: 0 24px 60px rgb(0 0 0 / 35%);
-	}
-
-	.preview-overlay {
-		position: absolute;
-		max-width: 80%;
-		transform: translate(-50%, -50%);
-		font-weight: 600;
-		line-height: 1.2;
-		text-align: center;
-		text-shadow: 0 2px 10px rgb(0 0 0 / 55%);
-		pointer-events: none;
-	}
-
-	.preview-overlay.caption {
-		padding: 3px 10px;
+		width: 22px;
+		height: 22px;
+		border: 1px solid rgb(255 255 255 / 55%);
 		border-radius: 6px;
-		background: rgb(0 0 0 / 55%);
+		background: rgb(0 0 0 / 35%);
+		color: #fff;
 	}
-
-	.inspector {
-		display: flex;
-		width: 300px;
-		flex-shrink: 0;
-		flex-direction: column;
-		overflow-y: auto;
-		padding: 18px;
-		border-left: 1px solid var(--border);
-		background: var(--surface);
+	.select-check.checked {
+		border-color: var(--accent);
+		background: var(--accent);
 	}
-
-	.inspector h2 {
-		margin: 0 0 14px;
-		overflow-wrap: anywhere;
-		font-size: 15px;
-		font-weight: 500;
-	}
-
-	.inspector dl {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		margin: 0;
-	}
-
-	.inspector dl div {
+	.project-card-meta {
 		display: flex;
 		flex-direction: column;
 		gap: 3px;
+		padding: 11px 13px 7px;
+	}
+	.project-name {
+		overflow: hidden;
+		font-size: 12.5px;
+		font-weight: 500;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.project-sub {
+		color: var(--muted);
+		font-size: 10.5px;
+	}
+	.project-card-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 2px;
+		padding: 0 8px 8px;
+		opacity: 0;
+		transition: opacity 120ms ease;
+	}
+	.project-card:hover .project-card-actions,
+	.project-card:focus-within .project-card-actions {
+		opacity: 1;
+	}
+	.project-card-actions button {
+		height: 26px;
+		padding-inline: 8px;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 10.5px;
+		cursor: pointer;
+	}
+	.project-card-actions button:hover {
+		background: var(--surface);
+		color: var(--foreground);
+	}
+	.library-empty {
+		display: grid;
+		flex: 1;
+		place-items: center;
+		align-content: center;
+		padding: 70px 20px;
+		text-align: center;
+	}
+	.empty-icon {
+		display: grid;
+		place-items: center;
+		width: 58px;
+		height: 58px;
+		border-radius: 16px;
+		background: var(--background);
+		color: var(--muted);
+	}
+	.library-empty h2 {
+		margin: 16px 0 6px;
+		font-size: 17px;
+		font-weight: 500;
+	}
+	.library-empty p {
+		max-width: 380px;
+		margin: 0;
+		color: var(--muted);
+		font-size: 12.5px;
+		line-height: 1.55;
+	}
+	.empty-actions {
+		display: flex;
+		gap: 8px;
+		margin-top: 18px;
+	}
+	.ghost-cta {
+		height: 38px;
+		padding-inline: 18px;
+		border: 0;
+		border-radius: 10px;
+		background: var(--default);
+		color: var(--foreground);
+		font: inherit;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.ghost-cta:hover {
+		background: var(--default-hover);
+	}
+	.library-status,
+	.library-error {
+		margin-top: 24px;
+		color: var(--muted);
+		font-size: 13px;
+	}
+	.library-error {
+		color: var(--danger);
+	}
+	.toast {
+		position: absolute;
+		bottom: 22px;
+		left: 50%;
+		z-index: 80;
+		padding: 10px 16px;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--overlay);
+		color: var(--foreground);
+		font: inherit;
+		font-size: 12px;
+		box-shadow: 0 12px 40px rgb(0 0 0 / 45%);
+		transform: translateX(-50%);
+		cursor: pointer;
 	}
 
-	.inspector dt {
+	/* Editor */
+	.titlebar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		height: 52px;
+		padding-inline: 16px 8px;
+		border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+		background: #050505;
+	}
+	.titlebar-left {
+		display: flex;
+		min-width: 0;
+		align-items: center;
+		gap: 10px;
+	}
+	.home-button {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		height: 32px;
+		padding-inline: 8px;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--foreground);
+		font: inherit;
+		font-size: 12.5px;
+		font-weight: 500;
+		cursor: pointer;
+	}
+	.home-button:hover {
+		background: var(--surface);
+	}
+	.crumb-separator {
+		color: color-mix(in oklab, var(--muted) 40%, transparent);
+		font-size: 14px;
+	}
+	.project-title {
+		overflow: hidden;
+		color: var(--muted);
+		font-size: 12.5px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.titlebar-actions {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.icon-action {
+		display: grid;
+		place-items: center;
+		width: 34px;
+		height: 34px;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.icon-action:hover:not(:disabled) {
+		background: var(--surface);
+		color: var(--foreground);
+	}
+	.icon-action:disabled {
+		opacity: 0.35;
+		cursor: not-allowed;
+	}
+	.titlebar-divider {
+		width: 1px;
+		height: 20px;
+		margin-inline: 8px;
+		background: var(--border);
+	}
+	.save-to-device {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 36px;
+		padding-inline: 18px;
+		border: 0;
+		border-radius: 9px;
+		background: #0a84ff;
+		color: #fff;
+		font: inherit;
+		font-size: 12.5px;
+		font-weight: 500;
+		cursor: pointer;
+	}
+	.save-to-device:hover {
+		background: #1b8dff;
+	}
+	.export-anchor {
+		position: relative;
+	}
+	.export-popover {
+		position: absolute;
+		top: calc(100% + 10px);
+		right: 0;
+		z-index: 60;
+		width: 356px;
+		padding: 18px;
+		border: 1px solid var(--separator);
+		border-radius: 14px;
+		background: #0c0c0c;
+		box-shadow: 0 24px 70px rgb(0 0 0 / 60%);
+	}
+	.panel-eyebrow {
+		margin: 14px 0 8px;
 		color: var(--muted);
 		font-size: 10px;
 		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 	}
-
-	.inspector dd {
-		margin: 0;
-		overflow-wrap: anywhere;
+	.export-popover .panel-eyebrow:first-child {
+		margin-top: 0;
+	}
+	.segmented {
+		display: flex;
+		gap: 4px;
+		padding: 3px;
+		border-radius: 8px;
+		background: var(--surface);
+	}
+	.segmented button {
+		flex: 1;
+		height: 32px;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
 		font-size: 12px;
+		cursor: pointer;
+	}
+	.segmented button.active {
+		background: color-mix(in oklab, var(--accent) 26%, var(--surface));
+		color: var(--foreground);
+	}
+	.resolution-grid {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 6px;
+	}
+	.resolution-grid button {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		align-items: center;
+		justify-content: center;
+		height: 56px;
+		border: 1px solid transparent;
+		border-radius: 9px;
+		background: var(--surface);
+		color: var(--muted);
+		font: inherit;
+		cursor: pointer;
+	}
+	.resolution-grid button strong {
+		color: var(--foreground);
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.resolution-grid button span {
+		font-size: 10px;
+	}
+	.resolution-grid button.active {
+		border-color: color-mix(in oklab, var(--accent) 65%, transparent);
+		background: color-mix(in oklab, var(--accent) 20%, var(--surface));
+	}
+	.fps-row {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 6px;
+	}
+	.fps-row button {
+		height: 36px;
+		border: 1px solid transparent;
+		border-radius: 8px;
+		background: var(--surface);
+		color: var(--muted);
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
+	}
+	.fps-row button.active {
+		border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+		color: var(--foreground);
+	}
+	.export-start {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		width: 100%;
+		height: 42px;
+		margin-top: 16px;
+		border: 0;
+		border-radius: 9px;
+		background: #0a84ff;
+		color: #fff;
+		font: inherit;
+		font-size: 13px;
+		font-weight: 500;
+		cursor: pointer;
+	}
+	.export-start:disabled {
+		opacity: 0.6;
+		cursor: progress;
+	}
+	.export-error {
+		margin: 12px 0 0;
+		color: var(--danger);
+		font-size: 11px;
 		line-height: 1.5;
 	}
-
-	.inspector-note {
-		margin: 20px 0 0;
-		padding-top: 14px;
-		border-top: 1px solid var(--separator);
+	.export-done {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: 12px;
+		padding: 9px 11px;
+		border-radius: 8px;
+		background: color-mix(in oklab, var(--success) 14%, transparent);
+		font-size: 11px;
+	}
+	.export-done button {
+		border: 0;
+		background: transparent;
+		color: var(--accent);
+		font: inherit;
+		font-size: 11px;
+		cursor: pointer;
+	}
+	.editor-window-controls {
+		margin-left: 6px;
+	}
+	.editor-body {
+		position: relative;
+		display: flex;
+		min-height: 0;
+		flex: 1;
+	}
+	.tool-rail {
+		display: flex;
+		width: 56px;
+		flex-shrink: 0;
+		flex-direction: column;
+		align-items: center;
+		gap: 7px;
+		padding-block: 14px 12px;
+		border-right: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
+		background: #050505;
+	}
+	.rail-button {
+		display: grid;
+		place-items: center;
+		width: 38px;
+		height: 38px;
+		border: 0;
+		border-radius: 9px;
+		background: transparent;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.rail-button:hover {
+		color: var(--foreground);
+	}
+	.rail-button.active {
+		background: color-mix(in oklab, var(--accent) 22%, var(--surface));
+		color: #7db7ff;
+	}
+	.rail-spacer {
+		flex: 1;
+	}
+	.preview-area {
+		position: relative;
+		display: flex;
+		min-width: 0;
+		flex: 1;
+		flex-direction: column;
+		background: #000;
+	}
+	.preview-toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 12px;
+		height: 48px;
+		padding-inline: 22px;
+	}
+	.ratio-button,
+	.crop-button {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		height: 28px;
+		padding-inline: 6px;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
+	}
+	.ratio-button:hover,
+	.crop-button:hover {
+		color: var(--foreground);
+	}
+	.ratio-button span {
+		font-size: 10px;
+	}
+	.toolbar-divider {
+		width: 1px;
+		height: 16px;
+		background: var(--border);
+	}
+	.preview-center {
+		display: flex;
+		min-height: 0;
+		flex: 1;
+		align-items: center;
+		justify-content: center;
+		padding: 8px 32px 12px;
+	}
+	.preview-canvas {
+		position: relative;
+		width: min(100%, calc((100vh - 360px) * var(--ar)));
+		max-height: calc(100vh - 360px);
+		aspect-ratio: var(--ar);
+		overflow: hidden;
+		border-radius: 2px;
+		background: #1b2a45;
+	}
+	.preview-canvas.no-background {
+		background: #000;
+	}
+	.scene-wallpaper {
+		position: absolute;
+		inset: -30px;
+	}
+	.scene-content {
+		position: absolute;
+		inset: 0;
+		padding: var(--pad);
+		transition: transform 180ms ease;
+	}
+	.video-frame {
+		position: relative;
+		width: 100%;
+		height: 100%;
+		overflow: hidden;
+	}
+	.video-frame video {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		background: #000;
+	}
+	.annotation {
+		position: absolute;
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: 1px solid transparent;
+		background: transparent;
+		font-family: inherit;
+		line-height: 1.2;
+		cursor: move;
+	}
+	.annotation.active {
+		border: 1.5px dashed #5b9dff;
+	}
+	.text-annotation span {
+		max-width: 100%;
+		overflow-wrap: anywhere;
+		text-shadow: 0 2px 10px rgb(0 0 0 / 55%);
+	}
+	.arrow-annotation {
+		background: transparent !important;
+	}
+	.blur-annotation {
+		-webkit-backdrop-filter: blur(8px);
+		backdrop-filter: blur(8px);
+	}
+	.blur-label {
+		color: rgb(255 255 255 / 80%);
+		font-size: 10px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.image-annotation {
+		gap: 4px;
+		color: rgb(255 255 255 / 75%);
+		font-size: 11px;
+	}
+	.resize-handle {
+		position: absolute;
+		right: -4px;
+		bottom: -4px;
+		width: 8px;
+		height: 8px;
+		border: 1px solid #fff;
+		border-radius: 50%;
+		background: #5b9dff;
+		cursor: nwse-resize;
+	}
+	.cursor-overlay {
+		position: absolute;
+		z-index: 12;
+		transform: translate(-50%, -50%);
+		pointer-events: none;
+		transition: transform 80ms ease;
+	}
+	.cursor-overlay svg {
+		display: block;
+		filter: drop-shadow(0 2px 4px rgb(0 0 0 / 45%));
+	}
+	.cursor-circle {
+		display: block;
+		border: 2px solid #fff;
+		border-radius: 50%;
+		background: rgb(10 132 255 / 40%);
+		box-shadow: 0 0 0 1px rgb(0 0 0 / 40%);
+	}
+	.click-effect {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: 26px;
+		height: 26px;
+		border: 2px solid #fff;
+		border-radius: 50%;
+		opacity: 0.7;
+		transform: translate(-50%, -50%);
+	}
+	.click-effect.burst {
+		border-style: dashed;
+	}
+	.preview-caption {
+		position: absolute;
+		bottom: 6%;
+		left: 50%;
+		max-width: 82%;
+		padding: 5px 12px;
+		border-radius: 5px;
+		background: rgb(0 0 0 / 62%);
+		color: #fff;
+		font-size: clamp(12px, 1.7vw, 26px);
+		font-weight: 500;
+		line-height: 1.3;
+		text-align: center;
+		transform: translateX(-50%);
+	}
+	.transport {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		height: 58px;
+		padding-inline: 24px;
+		flex-shrink: 0;
+	}
+	.transport-group {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.transport-right {
+		justify-content: flex-end;
+		gap: 10px;
+	}
+	.transport-center {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.transport-button,
+	.skip-button {
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		border: 0;
+		border-radius: 7px;
+		background: transparent;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.transport-button:hover,
+	.skip-button:hover {
+		background: var(--surface);
+		color: var(--foreground);
+	}
+	.transport-button.active {
+		color: var(--accent);
+	}
+	.add-button {
+		display: flex;
+		width: auto;
+		gap: 6px;
+		padding-inline: 8px;
+		color: var(--foreground);
+		font: inherit;
+		font-size: 12px;
+	}
+	.transport-time {
+		min-width: 42px;
 		color: var(--muted);
 		font-size: 11px;
-		line-height: 1.6;
+		font-variant-numeric: tabular-nums;
+		text-align: center;
 	}
-
-	.inspector-add {
+	.play-button {
+		display: grid;
+		place-items: center;
+		width: 42px;
+		height: 42px;
+		margin-inline: 4px;
+		border: 0;
+		border-radius: 50%;
+		background: #fff;
+		color: #000;
+		cursor: pointer;
+	}
+	.speed-control {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--muted);
+		font-size: 11px;
+	}
+	.speed-control input {
+		width: 92px;
+		accent-color: var(--foreground);
+	}
+	.speed-control span {
+		min-width: 30px;
+		font-variant-numeric: tabular-nums;
+	}
+	.settings-panel {
+		position: absolute;
+		top: 14px;
+		left: 70px;
+		z-index: 20;
+		display: flex;
+		width: 328px;
+		max-height: calc(100% - 28px);
+		flex-direction: column;
+		border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+		border-radius: 16px;
+		background: rgb(12 12 12 / 97%);
+		box-shadow: 0 30px 80px rgb(0 0 0 / 55%);
+		backdrop-filter: blur(24px);
+	}
+	.panel-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 18px 18px 12px;
+	}
+	.panel-header h2 {
+		margin: 0;
+		font-size: 14px;
+		font-weight: 500;
+	}
+	.panel-hint {
+		color: var(--muted);
+		font-size: 10px;
+	}
+	.advanced-toggle,
+	.switch-row {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--muted);
+		font-size: 11px;
+		cursor: pointer;
+	}
+	.advanced-toggle input,
+	.switch-row input,
+	.settings-row input {
+		position: absolute;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.toggle-track {
+		position: relative;
+		display: inline-block;
+		width: 28px;
+		height: 16px;
+		border-radius: 999px;
+		background: var(--default);
+		transition: background-color 120ms ease;
+	}
+	.toggle-track::after {
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		background: #fff;
+		content: "";
+		transition: transform 120ms ease;
+	}
+	input:checked + .toggle-track {
+		background: #0a84ff;
+	}
+	input:checked + .toggle-track::after {
+		transform: translateX(12px);
+	}
+	.panel-scroll {
+		min-height: 0;
+		overflow-y: auto;
+		padding: 0 18px 18px;
+	}
+	.wallpaper-grid {
+		display: grid;
+		grid-template-columns: repeat(5, 1fr);
+		gap: 6px;
+		margin-top: 12px;
+	}
+	.wallpaper {
+		aspect-ratio: 4 / 3;
+		border: 2px solid transparent;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+	.wallpaper.active {
+		border-color: #5b9dff;
+	}
+	.swatch-grid {
+		display: grid;
+		grid-template-columns: repeat(6, 1fr);
+		gap: 7px;
+		margin-top: 12px;
+	}
+	.swatch {
+		aspect-ratio: 1;
+		border: 2px solid transparent;
+		border-radius: 50%;
+		cursor: pointer;
+	}
+	.swatch.active {
+		border-color: #5b9dff;
+	}
+	.slider-row {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		margin-top: 16px;
+		color: var(--foreground);
+		font-size: 11px;
+	}
+	.slider-row input {
 		width: 100%;
-		margin-bottom: 10px;
+		accent-color: #0a84ff;
+	}
+	.radius-row {
+		padding-bottom: 6px;
+	}
+	.switch-row {
+		justify-content: space-between;
+		width: 100%;
+		margin-top: 16px;
+		padding-top: 12px;
+		border-top: 1px solid var(--separator);
+		color: var(--foreground);
+		font-size: 11.5px;
+	}
+	.switch-row.compact {
+		margin-top: 10px;
+		padding-top: 0;
+		border-top: 0;
+	}
+	.panel-block {
+		margin-top: 18px;
+		padding-top: 14px;
+		border-top: 1px solid var(--separator);
+	}
+	.panel-block .panel-eyebrow {
+		margin-top: 0;
+	}
+	.cursor-style-grid {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 6px;
+		margin-top: 10px;
+	}
+	.cursor-style-grid button {
+		display: grid;
+		place-items: center;
+		aspect-ratio: 1.3;
+		border: 1px solid transparent;
+		border-radius: 8px;
+		background: var(--surface);
+		color: var(--foreground);
+		cursor: pointer;
+	}
+	.cursor-style-grid button.active {
+		border-color: #5b9dff;
+		background: color-mix(in oklab, var(--accent) 22%, var(--surface));
+	}
+	.cursor-dot {
+		width: 13px;
+		height: 13px;
+		border-radius: 50%;
+		background: currentColor;
+	}
+	.click-effects {
+		display: grid;
+		grid-template-columns: repeat(5, 1fr);
+		gap: 5px;
+		margin-top: 10px;
+	}
+	.click-effects button {
+		height: 26px;
+		border: 1px solid transparent;
+		border-radius: 6px;
+		background: var(--surface);
+		color: var(--muted);
+		font: inherit;
+		font-size: 9px;
+		text-transform: capitalize;
+		cursor: pointer;
+	}
+	.click-effects button.active {
+		border-color: #5b9dff;
+		color: var(--foreground);
+	}
+	.panel-empty {
+		margin-top: 12px;
+		padding: 18px;
+		border: 1px dashed var(--border);
+		border-radius: 10px;
+	}
+	.panel-empty p,
+	.panel-empty-copy {
+		margin: 0;
+		color: var(--muted);
+		font-size: 11px;
+		line-height: 1.55;
+	}
+	.panel-empty-copy {
+		margin-top: 12px;
+	}
+	.primary-wide {
+		width: 100%;
+		height: 34px;
+		margin-top: 12px;
+		border: 0;
+		border-radius: 8px;
 		background: var(--accent);
-		color: var(--accent-foreground);
+		color: #fff;
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
 	}
-
-	.inspector-delete {
-		width: 100%;
-		margin-top: 8px;
-		color: var(--danger);
-	}
-
-	.overlay-list {
+	.stack-list {
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-		margin-bottom: 12px;
+		margin-top: 8px;
 	}
-
-	.overlay-item {
+	.stack-list button {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		padding: 7px 9px;
+		padding: 8px 10px;
 		border: 1px solid transparent;
 		border-radius: 8px;
-		background: var(--surface-secondary);
+		background: var(--surface);
 		color: var(--foreground);
-		font-family: inherit;
+		font: inherit;
 		font-size: 11px;
 		text-align: left;
 		cursor: pointer;
 	}
-
-	.overlay-item.active {
-		border-color: var(--accent);
+	.stack-list button.active {
+		border-color: #5b9dff;
 	}
-
-	.overlay-item span:first-child {
+	.stack-list button span:first-child {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-
-	.overlay-item span:last-child {
+	.stack-list button span:last-child {
 		flex-shrink: 0;
 		color: var(--muted);
+		font-size: 10px;
 	}
-
+	.delete-wide {
+		width: 100%;
+		height: 34px;
+		margin-top: 12px;
+		border: 0;
+		border-radius: 8px;
+		background: color-mix(in oklab, var(--danger) 18%, var(--surface));
+		color: #ff9b9b;
+		font: inherit;
+		font-size: 11.5px;
+		cursor: pointer;
+	}
+	.annotation-tabs {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 4px;
+		margin-top: 4px;
+		padding: 3px;
+		border-radius: 8px;
+		background: var(--surface);
+	}
+	.annotation-tabs button {
+		height: 30px;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 10.5px;
+		cursor: pointer;
+	}
+	.annotation-tabs button.active {
+		background: color-mix(in oklab, var(--accent) 26%, var(--surface));
+		color: var(--foreground);
+	}
 	.field {
 		display: flex;
+		flex: 1;
+		min-width: 0;
 		flex-direction: column;
 		gap: 5px;
-		margin-bottom: 8px;
 		color: var(--muted);
-		font-size: 11px;
+		font-size: 10.5px;
 	}
-
 	.field-row {
 		display: flex;
 		gap: 8px;
+		margin-top: 10px;
 	}
-
-	.field-row .field {
-		flex: 1;
-	}
-
 	.field input,
-	.field textarea {
+	.field select,
+	.field textarea,
+	.panel-block textarea {
 		width: 100%;
 		box-sizing: border-box;
 		border: 1px solid var(--border);
-		border-radius: 8px;
-		background: var(--background);
+		border-radius: 7px;
+		background: var(--surface);
 		color: var(--foreground);
-		font-family: inherit;
-		font-size: 12px;
+		font: inherit;
+		font-size: 11.5px;
 	}
-
-	.field input {
+	.field input,
+	.field select {
 		height: 30px;
 		padding-inline: 8px;
 	}
-
-	.field textarea {
+	.field textarea,
+	.panel-block textarea {
 		min-height: 64px;
-		padding: 7px 8px;
+		padding: 7px 9px;
 		resize: vertical;
 	}
-
 	.field input[type="color"] {
-		padding: 3px;
+		padding: 2px;
 	}
-
-	.field input[type="range"] {
-		height: 20px;
-		padding: 0;
-	}
-
-	.trim-controls {
-		margin-top: 20px;
-		padding-top: 16px;
-		border-top: 1px solid var(--separator);
-	}
-
-	.timeline {
-		flex-shrink: 0;
-		padding: 10px 16px 14px;
-		border-top: 1px solid var(--border);
-		background: var(--surface);
-	}
-
-	.timeline-controls {
+	.format-row {
 		display: flex;
-		align-items: center;
-		gap: 10px;
-		margin-bottom: 8px;
+		gap: 4px;
+		margin-top: 10px;
 	}
-
-	.timeline-controls .launch-button {
+	.format-row button {
+		width: 30px;
 		height: 28px;
+		border: 1px solid transparent;
+		border-radius: 6px;
+		background: var(--surface);
+		color: var(--foreground);
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
 	}
-
-	.timeline-time {
-		color: var(--muted);
-		font-size: 11px;
-		font-variant-numeric: tabular-nums;
+	.format-row button:nth-child(2) {
+		font-style: italic;
 	}
-
-	.timeline-spacer {
-		flex: 1;
+	.format-row button:nth-child(3) {
+		text-decoration: underline;
 	}
-
-	.timeline-hint {
-		color: var(--muted);
-		font-size: 11px;
+	.format-row button.active {
+		border-color: #5b9dff;
+		background: color-mix(in oklab, var(--accent) 24%, var(--surface));
 	}
-
-	.timeline-track {
+	.timeline {
+		height: 172px;
+		flex-shrink: 0;
+		border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+		background: #050505;
+	}
+	.timeline-ruler {
 		position: relative;
-		height: 46px;
-		margin-bottom: 8px;
-		overflow: hidden;
-		border: 1px solid var(--separator);
-		border-radius: 8px;
-		background: color-mix(in oklab, var(--accent) 12%, var(--surface-secondary));
-		cursor: crosshair;
+		height: 100%;
+		overflow-x: auto;
+		overflow-y: hidden;
 	}
-
-	.timeline-trim {
+	.timeline-scroll {
+		height: 100%;
+	}
+	.timeline-content {
+		position: relative;
+		height: 100%;
+		padding-top: 26px;
+	}
+	.timeline-ticks {
+		position: absolute;
+		top: 6px;
+		left: 0;
+		right: 0;
+		height: 18px;
+	}
+	.timeline-ticks span {
+		position: absolute;
+		color: var(--muted);
+		font-size: 9px;
+		font-variant-numeric: tabular-nums;
+		transform: translateX(-50%);
+	}
+	.timeline-clip {
+		position: relative;
+		height: 58px;
+		margin-inline: 0;
+		border: 1px solid #2a3b5c;
+		border-radius: 6px;
+		background: #263c5e;
+	}
+	.trim-shade {
 		position: absolute;
 		top: 0;
 		bottom: 0;
-		border: 1px solid var(--accent);
-		border-radius: 6px;
-		background: color-mix(in oklab, var(--accent) 26%, transparent);
+		background: rgb(0 0 0 / 56%);
+		pointer-events: none;
 	}
-
-	.timeline-split {
+	.trim-shade.start {
+		left: 0;
+		border-radius: 5px 0 0 5px;
+	}
+	.trim-shade.end {
+		right: 0;
+		border-radius: 0 5px 5px 0;
+	}
+	.split-line {
 		position: absolute;
 		top: 0;
 		bottom: 0;
 		width: 1px;
-		background: #fff;
-		opacity: 0.62;
+		background: rgb(255 255 255 / 55%);
 	}
-
-	.timeline-marker {
-		position: absolute;
-		bottom: 4px;
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: var(--warning);
-	}
-
-	.timeline-marker.caption {
-		background: var(--success);
-	}
-
-	.timeline-playhead {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		width: 2px;
-		background: #fff;
-		pointer-events: none;
-	}
-
 	.trim-handle {
 		position: absolute;
 		top: -1px;
 		bottom: -1px;
 		width: 8px;
 		padding: 0;
-		border: 1px solid var(--accent);
+		border: 1px solid #cbd5e1;
 		border-radius: 3px;
-		background: var(--accent);
+		background: #f8fafc;
 		transform: translateX(-50%);
 		cursor: ew-resize;
 	}
+	.timeline-lane {
+		position: relative;
+		height: 22px;
+		margin-top: 5px;
+	}
+	.lane-chip {
+		position: absolute;
+		top: 3px;
+		height: 17px;
+		padding: 0 7px;
+		overflow: hidden;
+		border: 0;
+		border-radius: 4px;
+		font: inherit;
+		font-size: 9px;
+		line-height: 17px;
+		text-align: left;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.annotation-chip {
+		background: #c8b273;
+		color: #1b1608;
+	}
+	.caption-chip {
+		background: #2f6b57;
+		color: #eafff7;
+	}
+	.zoom-chip {
+		background: #334f8d;
+		color: #e8f0ff;
+	}
+	.lane-chip.active {
+		outline: 1.5px solid #fff;
+	}
+	.playhead-line {
+		position: absolute;
+		top: 24px;
+		bottom: 0;
+		width: 1.5px;
+		background: #ff3b30;
+		pointer-events: none;
+	}
+	.playhead-cap {
+		position: absolute;
+		top: 20px;
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		background: #ff3b30;
+		transform: translateX(-50%);
+		pointer-events: none;
+	}
 
-	.timeline-scrub {
-		width: 100%;
-		accent-color: var(--accent);
+	/* Modals */
+	.modal-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 100;
+		display: grid;
+		place-items: center;
+		background: rgb(0 0 0 / 62%);
+		backdrop-filter: blur(6px);
+	}
+	.settings-modal {
+		display: flex;
+		width: min(900px, calc(100vw - 80px));
+		height: min(720px, calc(100vh - 100px));
+		overflow: hidden;
+		border: 1px solid var(--separator);
+		border-radius: 16px;
+		background: #0b0b0c;
+		box-shadow: 0 40px 100px rgb(0 0 0 / 65%);
+	}
+	.settings-nav {
+		position: relative;
+		display: flex;
+		width: 214px;
+		flex-shrink: 0;
+		flex-direction: column;
+		gap: 3px;
+		padding: 58px 14px 16px;
+		border-right: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+	}
+	.modal-close {
+		position: absolute;
+		top: 14px;
+		left: 16px;
+		width: 28px;
+		height: 28px;
+		border: 1px solid var(--border);
+		border-radius: 50%;
+		background: var(--surface);
+		color: var(--foreground);
+		font: inherit;
+		font-size: 16px;
+		line-height: 1;
+		cursor: pointer;
+	}
+	.settings-nav button:not(.modal-close) {
+		height: 36px;
+		padding-inline: 12px;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 12.5px;
+		text-align: left;
+		cursor: pointer;
+	}
+	.settings-nav button.active:not(.modal-close),
+	.settings-nav button:hover:not(.modal-close) {
+		background: var(--surface);
+		color: var(--foreground);
+	}
+	.settings-content {
+		min-width: 0;
+		flex: 1;
+		overflow-y: auto;
+		padding: 30px 34px 40px;
+	}
+	.settings-content h2 {
+		margin: 0 0 20px;
+		font-size: 22px;
+		font-weight: 600;
+		letter-spacing: -0.02em;
+	}
+	.settings-content h3 {
+		margin: 22px 0 10px;
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.settings-card {
+		margin-bottom: 10px;
+		padding: 14px 16px;
+		border-radius: 12px;
+		background: #141416;
+	}
+	.settings-card-head {
+		margin-bottom: 10px;
+		font-size: 11.5px;
+		font-weight: 600;
+	}
+	.appearance-options {
+		display: flex;
+		justify-content: flex-end;
+		gap: 12px;
+	}
+	.appearance-tile {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 7px;
+		border: 0;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 11px;
+		cursor: pointer;
+	}
+	.appearance-tile.active {
+		color: var(--foreground);
+	}
+	.appearance-preview {
+		width: 70px;
+		height: 44px;
+		border: 2px solid transparent;
+		border-radius: 7px;
+	}
+	.appearance-tile.active .appearance-preview {
+		border-color: #0a84ff;
+	}
+	.appearance-preview.light {
+		background: linear-gradient(135deg, #f8fafc, #cbd5e1);
+	}
+	.appearance-preview.dark {
+		background: linear-gradient(135deg, #0a0a0a, #1e3a8a);
+	}
+	.appearance-preview.system {
+		background: linear-gradient(110deg, #f8fafc 50%, #0a0a0a 50%);
+	}
+	.row-card {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+	}
+	.row-card div {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+	.row-card strong {
+		font-size: 12px;
+		font-weight: 500;
+	}
+	.row-card span {
+		color: var(--muted);
+		font-size: 10.5px;
+	}
+	.row-card button {
+		height: 30px;
+		padding-inline: 12px;
+		border: 0;
+		border-radius: 7px;
+		background: var(--surface);
+		color: var(--foreground);
+		font: inherit;
+		font-size: 11px;
+		cursor: pointer;
+	}
+	.row-card select {
+		min-width: 110px;
+		border: 0;
+		border-radius: 7px;
+		background: var(--surface);
+		color: var(--foreground);
+		font: inherit;
+		font-size: 11px;
+	}
+	.list-card {
+		padding: 0;
+		overflow: hidden;
+	}
+	.settings-row {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 14px;
+		padding: 13px 16px;
+		border-bottom: 1px solid var(--separator);
+		cursor: pointer;
+	}
+	.settings-row:last-child {
+		border-bottom: 0;
+	}
+	.settings-row span:first-child {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.settings-row strong {
+		font-size: 12px;
+		font-weight: 500;
+	}
+	.settings-row em {
+		color: var(--muted);
+		font-size: 10.5px;
+		font-style: normal;
+	}
+	.shortcut-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 10px 16px;
+		border-bottom: 1px solid var(--separator);
+		font-size: 11.5px;
+	}
+	.shortcut-row:last-child {
+		border-bottom: 0;
+	}
+	.shortcut-row kbd {
+		padding: 3px 7px;
+		border: 1px solid var(--border);
+		border-radius: 5px;
+		background: var(--surface);
+		color: var(--muted);
+		font-family: inherit;
+		font-size: 10px;
+	}
+	.shortcuts-popover {
+		width: min(420px, calc(100vw - 60px));
+		padding: 22px;
+		border: 1px solid var(--separator);
+		border-radius: 14px;
+		background: #0b0b0c;
+		box-shadow: 0 30px 90px rgb(0 0 0 / 60%);
+	}
+	.shortcuts-popover h3 {
+		margin: 0 0 12px;
+		font-size: 15px;
+		font-weight: 500;
+	}
+	.import-panel p {
+		margin: 0;
+		color: var(--muted);
+		font-size: 12px;
+		line-height: 1.6;
+	}
+	.import-panel code {
+		color: var(--foreground);
+		font-size: 11px;
+	}
+	.import-actions {
+		display: flex;
+		gap: 8px;
+		margin-top: 18px;
 	}
 </style>

@@ -106,6 +106,14 @@ export interface ExportOptions {
 		size: number;
 		color: string;
 	}>;
+	scene?: {
+		wallpaper: string | null;
+		padding: number;
+		radius: number;
+		shadow: number;
+		blur: number;
+		removeBackground: boolean;
+	};
 }
 
 export interface HudRegion {

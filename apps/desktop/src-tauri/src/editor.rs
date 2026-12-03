@@ -68,6 +68,19 @@ pub struct ExportOptions {
     pub fps: Option<u32>,
     #[serde(default)]
     pub overlays: Vec<TextOverlay>,
+    #[serde(default)]
+    pub scene: SceneSettings,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SceneSettings {
+    pub wallpaper: Option<String>,
+    pub padding: f64,
+    pub radius: f64,
+    pub shadow: f64,
+    pub blur: f64,
+    pub remove_background: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -139,6 +152,85 @@ fn ffmpeg() -> String {
     std::env::var("RECORDLY_FFMPEG_PATH").unwrap_or_else(|_| "ffmpeg".to_string())
 }
 
+fn ffprobe() -> String {
+    std::env::var("RECORDLY_FFPROBE_PATH").unwrap_or_else(|_| "ffprobe".to_string())
+}
+
+fn probe_dimensions(input: &Path) -> Option<(u32, u32)> {
+    let output = Command::new(ffprobe())
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(input)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut parts = text.trim().split(',');
+    let width = parts.next()?.trim().parse().ok()?;
+    let height = parts.next()?.trim().parse().ok()?;
+    Some((width, height))
+}
+
+/// Pull the first two hex colours out of a CSS gradient string.
+fn gradient_colors(css: &str) -> Option<(String, String)> {
+    let mut colors = Vec::new();
+    let bytes = css.as_bytes();
+    let mut index = 0;
+    while index + 7 <= bytes.len() {
+        if bytes[index] == b'#' {
+            let hex = &css[index + 1..index + 7];
+            if hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                colors.push(hex.to_ascii_lowercase());
+                index += 7;
+                continue;
+            }
+        }
+        index += 1;
+    }
+    match colors.as_slice() {
+        [first, second, ..] => Some((first.clone(), second.clone())),
+        [single] => Some((single.clone(), single.clone())),
+        _ => None,
+    }
+}
+
+fn even(value: f64) -> u32 {
+    ((value.round() as u32) / 2) * 2
+}
+
+fn background_source(scene: &SceneSettings, width: u32, height: u32, fps: u32) -> String {
+    if let Some(wallpaper) = scene.wallpaper.as_deref() {
+        if wallpaper.starts_with("linear-gradient") || wallpaper.starts_with("radial-gradient") {
+            if let Some((first, second)) = gradient_colors(wallpaper) {
+                return format!(
+                    "gradients=s={width}x{height}:c0=0x{first}:c1=0x{second}:x0=0:y0=0:x1={width}:y1={height}:r={fps}"
+                );
+            }
+        }
+        if let Some(hex) = gradient_colors(wallpaper) {
+            return format!("color=c=0x{}:s={width}x{height}:r={fps}", hex.0);
+        }
+    }
+    format!("color=c=0x0b1220:s={width}x{height}:r={fps}")
+}
+
+fn rounded_alpha(radius: f64) -> String {
+    let r = radius.max(0.0).round() as u32;
+    format!(
+        "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte(hypot(X-clip(X,{r},W-{r}),Y-clip(Y,{r},H-{r})),{r}),255,0)'"
+    )
+}
+
 pub fn export(options: ExportOptions) -> Result<String, String> {
     let input = validate_media(&options.input)?;
     let output = PathBuf::from(&options.output);
@@ -151,11 +243,37 @@ pub fn export(options: ExportOptions) -> Result<String, String> {
 
     let start = options.trim_start.max(0.0);
     let duration = (options.trim_end - start).max(0.05);
+    let fps = options.fps.unwrap_or(60);
     let (overlay_filters, overlay_files) = drawtext_filters(&options, start);
+    let source_dimensions = probe_dimensions(&input);
+    let output_width = options
+        .width
+        .or(source_dimensions.map(|value| value.0))
+        .unwrap_or(1920)
+        & !1;
+    let output_height = options
+        .height
+        .or(source_dimensions.map(|value| value.1))
+        .unwrap_or(1080)
+        & !1;
+
+    let use_scene = options.format != "gif"
+        && !options.scene.remove_background
+        && options.scene.wallpaper.is_some();
+
     let mut command = Command::new(ffmpeg());
     command.arg("-y").arg("-nostdin");
     command.args(["-ss", &format!("{start:.3}")]);
     command.arg("-i").arg(&input);
+    if use_scene {
+        command.args(["-f", "lavfi", "-i"]);
+        command.arg(background_source(
+            &options.scene,
+            output_width,
+            output_height,
+            fps,
+        ));
+    }
     command.args(["-t", &format!("{duration:.3}")]);
 
     if options.format == "gif" {
@@ -167,16 +285,36 @@ pub fn export(options: ExportOptions) -> Result<String, String> {
             "0",
         ]);
     } else {
-        let fps = options.fps.unwrap_or(60);
-        let mut chain = Vec::new();
-        if let (Some(width), Some(height)) = (options.width, options.height) {
-            chain.push(format!(
-                "scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
-            ));
+        let drawtext = if overlay_filters.is_empty() {
+            String::new()
+        } else {
+            format!(",{}", overlay_filters.join(","))
+        };
+        if use_scene {
+            let padding = options.scene.padding.clamp(0.0, 30.0) / 100.0;
+            let foreground_width = even(output_width as f64 * (1.0 - padding * 2.0)).max(2);
+            let foreground_height = even(output_height as f64 * (1.0 - padding * 2.0)).max(2);
+            let radius = options.scene.radius.max(0.0) * output_width as f64 / 1000.0;
+            let mut foreground = format!(
+                "[0:v]scale={foreground_width}:{foreground_height}:force_original_aspect_ratio=decrease,format=rgba"
+            );
+            if radius >= 1.0 {
+                foreground.push(',');
+                foreground.push_str(&rounded_alpha(radius.min(foreground_height as f64 / 2.0)));
+            }
+            let filter_complex = format!(
+                "[1:v]scale={output_width}:{output_height},format=rgba[bg];{foreground}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,fps={fps}{drawtext},format=yuv420p[v]"
+            );
+            command.args(["-filter_complex", &filter_complex]);
+            command.args(["-map", "[v]", "-map", "0:a?"]);
+        } else if let (Some(width), Some(height)) = (options.width, options.height) {
+            let chain = format!(
+                "scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}{drawtext}"
+            );
+            command.args(["-vf", &chain]);
+        } else {
+            command.args(["-vf", &format!("fps={fps}{drawtext}")]);
         }
-        chain.push(format!("fps={fps}"));
-        chain.extend(overlay_filters);
-        command.args(["-vf", &chain.join(",")]);
         command.args([
             "-c:v",
             "libx264",
@@ -213,7 +351,8 @@ mod tests {
 
     #[test]
     #[ignore = "requires ffmpeg"]
-    fn exports_a_trimmed_clip() {        let directory = recordings_dir().join("test-probe");
+    fn exports_a_trimmed_clip() {
+        let directory = recordings_dir().join("test-probe");
         let _ = std::fs::create_dir_all(&directory);
         let input = directory.join("input.mp4");
         let output = directory.join("output.mp4");
@@ -244,6 +383,7 @@ mod tests {
             height: Some(180),
             fps: Some(30),
             overlays: Vec::new(),
+            scene: SceneSettings::default(),
         })
         .expect("export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -305,8 +445,59 @@ mod tests {
                     color: "#ffcc00".to_string(),
                 },
             ],
+            scene: SceneSettings::default(),
         })
         .expect("overlay export should succeed");
+        assert!(std::path::Path::new(&exported).exists());
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    #[ignore = "requires ffmpeg"]
+    fn composites_a_gradient_scene_with_padding() {
+        let directory = recordings_dir().join("scene-probe");
+        let _ = std::fs::create_dir_all(&directory);
+        let input = directory.join("input.mp4");
+        let output = directory.join("output.mp4");
+        let status = Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-nostdin",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=1280x720:rate=30",
+                "-t",
+                "2",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(&input)
+            .status()
+            .expect("ffmpeg should be available");
+        assert!(status.success());
+        let exported = export(ExportOptions {
+            input: input.to_string_lossy().to_string(),
+            output: output.to_string_lossy().to_string(),
+            trim_start: 0.0,
+            trim_end: 1.5,
+            format: "mp4".to_string(),
+            width: Some(1280),
+            height: Some(720),
+            fps: Some(30),
+            overlays: Vec::new(),
+            scene: SceneSettings {
+                wallpaper: Some(
+                    "linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%)".to_string(),
+                ),
+                padding: 8.0,
+                radius: 36.0,
+                shadow: 20.0,
+                blur: 0.0,
+                remove_background: false,
+            },
+        })
+        .expect("scene export should succeed");
         assert!(std::path::Path::new(&exported).exists());
         let _ = std::fs::remove_dir_all(directory);
     }
