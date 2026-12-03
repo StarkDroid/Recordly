@@ -30,10 +30,11 @@ shared view of what is open and where the rewrite is going.
       are in).
 - [ ] Animated zoom easing and auto-zoom heuristics beyond click clustering.
 - [ ] Live update payloads for the update-toast window.
-- [ ] Editor parity: image/video wallpapers, frames, generated captions,
-      multi-track audio and project recovery.
-- [ ] Export parity: diagnostics and a bundled ffmpeg; MP4/GIF, burned
-      captions, progress and cancel are in.
+- [ ] Editor parity: video wallpapers, frame borders, generated captions,
+      multi-track audio and project relinking.
+- [ ] Export parity: image/arrow/blur annotation compositing and a CI-provisioned
+      ffmpeg bundle; MP4/GIF, burned captions, progress, cancel and diagnostics
+      are in.
 - [ ] macOS and Linux ports after Windows parity.
 - [ ] App signing and notarization once the port is complete.
 
