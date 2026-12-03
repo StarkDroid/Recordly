@@ -9,6 +9,42 @@
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let mode = $state<"loading" | "glass" | "fallback">("loading");
 	let releasing = $state(false);
+	let audioContext: AudioContext | null = null;
+
+	function playSoundtrack() {
+		try {
+			const context = new AudioContext();
+			audioContext = context;
+			void context.resume().catch(() => undefined);
+			const master = context.createGain();
+			master.gain.setValueAtTime(0.0001, context.currentTime);
+			master.gain.exponentialRampToValueAtTime(0.055, context.currentTime + 0.45);
+			master.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 3.1);
+			const filter = context.createBiquadFilter();
+			filter.type = "lowpass";
+			filter.frequency.value = 1400;
+			master.connect(filter);
+			filter.connect(context.destination);
+			for (const [frequency, gainValue] of [
+				[220, 0.5],
+				[277.18, 0.32],
+				[329.63, 0.28],
+				[659.25, 0.12],
+			] as const) {
+				const oscillator = context.createOscillator();
+				const gain = context.createGain();
+				oscillator.type = "sine";
+				oscillator.frequency.value = frequency;
+				gain.gain.value = gainValue;
+				oscillator.connect(gain);
+				gain.connect(master);
+				oscillator.start();
+				oscillator.stop(context.currentTime + 3.2);
+			}
+		} catch {
+			audioContext = null;
+		}
+	}
 
 	onMount(() => {
 		let disposed = false;
@@ -75,6 +111,7 @@
 
 		// The window is already visible when the renderer mounts, so go straight
 		// into the reveal after the current microtask.
+		playSoundtrack();
 		queueMicrotask(() => {
 			if (!disposed) play();
 		});
@@ -85,6 +122,7 @@
 			if (holdTimer) clearTimeout(holdTimer);
 			if (releaseTimer) clearTimeout(releaseTimer);
 			stopGlass?.();
+			void audioContext?.close().catch(() => undefined);
 		};
 	});
 </script>

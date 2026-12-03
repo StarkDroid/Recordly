@@ -2,7 +2,7 @@
 	import { onMount } from "svelte";
 	import { convertFileSrc } from "@tauri-apps/api/core";
 	import { getCurrentWindow } from "@tauri-apps/api/window";
-	import { open } from "@tauri-apps/plugin-dialog";
+	import { open, save } from "@tauri-apps/plugin-dialog";
 	import Icon from "../lib/Icon.svelte";
 	import {
 		cancelExport,
@@ -10,6 +10,7 @@
 		exportCaptions,
 		exportRecording,
 		importRecording,
+		importWallpaper,
 		isTauri,
 		listRecordings,
 		loadProject,
@@ -29,6 +30,7 @@
 		start: number;
 		end: number;
 		text: string;
+		src?: string;
 		x: number;
 		y: number;
 		w: number;
@@ -71,6 +73,10 @@
 		scaleOnClick: boolean;
 		hideWhenIdle: boolean;
 	}
+	interface FrameState {
+		aspect: "auto" | "16:9" | "9:16" | "1:1" | "4:3" | "21:9";
+		crop: { x: number; y: number; w: number; h: number };
+	}
 	interface ProjectState {
 		version: number;
 		trimStart: number;
@@ -78,6 +84,7 @@
 		splits: number[];
 		scene: SceneState;
 		cursor: CursorState;
+		frame: FrameState;
 		zooms: ZoomRegion[];
 		annotations: Annotation[];
 		captions: Caption[];
@@ -183,6 +190,7 @@
 	} | null = null;
 	let sceneTab = $state<"image" | "video" | "colors">("image");
 	let advancedScene = $state(false);
+	let cropOpen = $state(false);
 	let annotationKind = $state<AnnotationKind>("text");
 	let exportOpen = $state(false);
 	let exporting = $state(false);
@@ -224,7 +232,18 @@
 		return list;
 	});
 
-	const aspectRatio = $derived(videoHeight ? videoWidth / videoHeight : 16 / 9);
+	const aspectRatio = $derived.by(() => {
+		const ratios: Record<string, number> = {
+			"16:9": 16 / 9,
+			"9:16": 9 / 16,
+			"1:1": 1,
+			"4:3": 4 / 3,
+			"21:9": 21 / 9,
+		};
+		const selected = ratios[project.frame.aspect];
+		if (selected) return selected;
+		return videoHeight ? videoWidth / videoHeight : 16 / 9;
+	});
 	const trimStartPct = $derived(duration > 0 ? (project.trimStart / duration) * 100 : 0);
 	const trimEndPct = $derived(duration > 0 ? (project.trimEnd / duration) * 100 : 100);
 	const playheadPct = $derived(duration > 0 ? (currentTime / duration) * 100 : 0);
@@ -287,6 +306,7 @@
 			splits: [],
 			scene: emptyScene(),
 			cursor: emptyCursor(),
+			frame: { aspect: "auto", crop: { x: 0, y: 0, w: 1, h: 1 } },
 			zooms: [],
 			annotations: [],
 			captions: [],
@@ -307,6 +327,11 @@
 			...value,
 			scene: { ...base.scene, ...(value.scene ?? {}) },
 			cursor: { ...base.cursor, ...(value.cursor ?? {}) },
+			frame: {
+				...base.frame,
+				...(value.frame ?? {}),
+				crop: { ...base.frame.crop, ...(value.frame?.crop ?? {}) },
+			},
 			zooms: Array.isArray(value.zooms) ? value.zooms : [],
 			annotations: Array.isArray(value.annotations) ? value.annotations : [],
 			captions: Array.isArray(value.captions) ? value.captions : [],
@@ -729,7 +754,22 @@
 		}
 	}
 
-	function addAnnotation(kind: AnnotationKind = annotationKind) {
+	async function addAnnotation(kind: AnnotationKind = annotationKind) {
+		let src: string | undefined;
+		if (kind === "image") {
+			const file = await open({
+				multiple: false,
+				directory: false,
+				filters: [{ name: "Annotation image", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+			}).catch(() => null);
+			if (!file) return;
+			try {
+				src = `file:${await importWallpaper(file as string)}`;
+			} catch (cause) {
+				toast = cause instanceof Error ? cause.message : String(cause);
+				return;
+			}
+		}
 		const start = Math.max(project.trimStart, Math.min(currentTime, project.trimEnd - 0.4));
 		const annotation: Annotation = {
 			id: crypto.randomUUID(),
@@ -737,6 +777,7 @@
 			start,
 			end: Math.min(project.trimEnd, start + 3),
 			text: kind === "text" ? "Enter text…" : kind === "image" ? "Image" : "",
+			src,
 			x: 0.5,
 			y: kind === "arrow" ? 0.5 : 0.4,
 			w: kind === "arrow" ? 0.3 : 0.4,
@@ -971,8 +1012,19 @@
 		exportedPath = null;
 		exportProgress = 0;
 		const extension = exportFormat;
-		const output = selected.path.replace(/\.mp4$/i, `-edited.${extension}`);
-		const dimensions =
+		const suggested = selected.path.replace(/\.mp4$/i, `-edited.${extension}`);
+		const chosen = await save({
+			defaultPath: suggested,
+			filters: [{ name: extension === "gif" ? "GIF image" : "MP4 video", extensions: [extension] }],
+		}).catch(() => null);
+		if (!chosen) {
+			exporting = false;
+			return;
+		}
+		const output = chosen.toLowerCase().endsWith(`.${extension}`)
+			? chosen
+			: `${chosen}.${extension}`;
+		let dimensions: { width?: number; height?: number } =
 			exportResolution === "hd"
 				? { width: 1280, height: 720 }
 				: exportResolution === "fhd"
@@ -982,6 +1034,22 @@
 						: exportResolution === "uhd"
 							? { width: 3840, height: 2160 }
 							: {};
+		if (project.frame.aspect !== "auto") {
+			const ratio =
+				project.frame.aspect === "16:9"
+					? 16 / 9
+					: project.frame.aspect === "9:16"
+						? 9 / 16
+						: project.frame.aspect === "4:3"
+							? 4 / 3
+							: project.frame.aspect === "21:9"
+								? 21 / 9
+								: 1;
+			const base = Math.max(dimensions.width ?? 1920, dimensions.height ?? 1080);
+			const width = ratio >= 1 ? base : Math.round((base * ratio) / 2) * 2;
+			const height = ratio >= 1 ? Math.round(base / ratio / 2) * 2 : base;
+			dimensions = { width, height };
+		}
 		const overlays = [
 			...project.annotations
 				.filter((annotation) => annotation.kind === "text" || annotation.kind === "image")
@@ -1031,6 +1099,7 @@
 				muted: project.muted,
 				fadeIn: project.fadeIn,
 				fadeOut: project.fadeOut,
+				crop: project.frame.crop,
 				...dimensions,
 			});
 			toast = "Export finished";
@@ -1100,9 +1169,34 @@
 		}
 	}
 
+	function wallpaperCss() {
+		const wallpaper = scene.wallpaper;
+		if (!wallpaper) return "";
+		if (wallpaper.startsWith("file:")) {
+			return `background-image:url("${assetUrl(wallpaper.slice(5))}");background-size:cover;background-position:center;`;
+		}
+		return `background:${wallpaper};`;
+	}
+
 	function previewStyle() {
 		if (scene.removeBackground || !scene.wallpaper) return "";
-		return `background:${scene.wallpaper};`;
+		return wallpaperCss();
+	}
+
+	async function pickWallpaper() {
+		try {
+			const file = await open({
+				multiple: false,
+				directory: false,
+				filters: [{ name: "Wallpaper image", extensions: ["png", "jpg", "jpeg", "webp"] }],
+			});
+			if (!file) return;
+			const path = await importWallpaper(file as string);
+			setScene({ wallpaper: `file:${path}` });
+			toast = "Wallpaper added";
+		} catch (cause) {
+			toast = cause instanceof Error ? cause.message : String(cause);
+		}
 	}
 
 	function cursorSvgPath(style: string) {
@@ -1119,6 +1213,47 @@
 			return "M4 3h8M8 3v10M5 13h6";
 		}
 		return "M3 1.5 12.5 8 8.6 9.1 11 14l-2 .9-2.4-4.9L3 13.4V1.5Z";
+	}
+
+	function cropStyle() {
+		const crop = project.frame.crop;
+		return `left:${(-crop.x / crop.w) * 100}%;top:${(-crop.y / crop.h) * 100}%;width:${100 / crop.w}%;height:${100 / crop.h}%;`;
+	}
+
+	function cropEdge(kind: "left" | "right" | "top" | "bottom") {
+		const crop = project.frame.crop;
+		if (kind === "left") return crop.x * 100;
+		if (kind === "top") return crop.y * 100;
+		if (kind === "right") return (1 - crop.x - crop.w) * 100;
+		return (1 - crop.y - crop.h) * 100;
+	}
+
+	function setCropEdge(kind: "left" | "right" | "top" | "bottom", percent: number) {
+		const value = Math.max(0, Math.min(45, percent)) / 100;
+		commit((next) => {
+			const crop = { ...next.frame.crop };
+			const minimum = 0.15;
+			if (kind === "left") {
+				const right = crop.x + crop.w;
+				crop.x = Math.min(value, right - minimum);
+				crop.w = right - crop.x;
+			} else if (kind === "right") {
+				crop.w = Math.max(minimum, 1 - crop.x - value);
+			} else if (kind === "top") {
+				const bottom = crop.y + crop.h;
+				crop.y = Math.min(value, bottom - minimum);
+				crop.h = bottom - crop.y;
+			} else {
+				crop.h = Math.max(minimum, 1 - crop.y - value);
+			}
+			next.frame = { ...next.frame, crop };
+		});
+	}
+
+	function resetCrop() {
+		commit((next) => {
+			next.frame = { ...next.frame, crop: { x: 0, y: 0, w: 1, h: 1 } };
+		});
 	}
 
 	function annotationStyle(annotation: Annotation) {
@@ -1385,12 +1520,39 @@
 
 			<section class="preview-area">
 				<div class="preview-toolbar">
-					<button class="ratio-button" type="button">Ratio: Auto <span>⌄</span></button>
+					<label class="ratio-control">
+						<span>Ratio:</span>
+						<select
+							value={project.frame.aspect}
+							aria-label="Aspect ratio"
+							onchange={(event) => commit((next) => { next.frame.aspect = event.currentTarget.value as FrameState["aspect"]; })}
+						>
+							<option value="auto">Auto</option>
+							<option value="16:9">16:9</option>
+							<option value="9:16">9:16</option>
+							<option value="1:1">1:1</option>
+							<option value="4:3">4:3</option>
+							<option value="21:9">21:9</option>
+						</select>
+					</label>
 					<span class="toolbar-divider"></span>
-					<button class="crop-button" type="button">
-						<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v14h14M3 7h14v14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
-						Crop
-					</button>
+					<div class="crop-anchor">
+						<button class="crop-button" class:active={cropOpen} type="button" onclick={() => (cropOpen = !cropOpen)}>
+							<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v14h14M3 7h14v14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+							Crop
+						</button>
+						{#if cropOpen}
+							<div class="crop-popover">
+								<div class="crop-head"><span>Crop</span><button type="button" onclick={resetCrop}>Reset</button></div>
+								{#each [{ id: "left", label: "Left" }, { id: "right", label: "Right" }, { id: "top", label: "Top" }, { id: "bottom", label: "Bottom" }] as edge (edge.id)}
+									<label class="slider-row crop-slider">
+										<span>{edge.label} · {Math.round(cropEdge(edge.id as "left" | "right" | "top" | "bottom"))}%</span>
+										<input type="range" min="0" max="45" step="1" value={cropEdge(edge.id as "left" | "right" | "top" | "bottom")} oninput={(event) => setCropEdge(edge.id as "left" | "right" | "top" | "bottom", Number(event.currentTarget.value))} />
+									</label>
+								{/each}
+							</div>
+						{/if}
+					</div>
 				</div>
 
 				<div class="preview-center">
@@ -1400,13 +1562,14 @@
 						style={`--ar:${aspectRatio};${previewStyle()}`}
 					>
 						{#if !scene.removeBackground && scene.blur > 0}
-							<div class="scene-wallpaper" style={`filter:blur(${scene.blur}px);background:${scene.wallpaper ?? "transparent"};`}></div>
+							<div class="scene-wallpaper" style={`filter:blur(${scene.blur}px);${wallpaperCss()}`}></div>
 						{/if}
 						<div
 							class="scene-content"
 							style={`--pad:${scene.removeBackground ? 0 : scene.padding}%;--radius:${scene.radius}px;--shadow:${scene.shadow};${zoomRegion ? `transform:scale(${zoomRegion.scale});transform-origin:${zoomRegion.x * 100}% ${zoomRegion.y * 100}%;` : ""}`}
 						>
 							<div class="video-frame">
+								<div class="video-crop" style={cropStyle()}>
 								<!-- svelte-ignore a11y_media_has_caption -->
 								<video
 									bind:this={video}
@@ -1483,8 +1646,12 @@
 											style={annotationStyle(annotation)}
 											onpointerdown={(event) => beginAnnotationDrag(annotation, event)}
 										>
-											<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" /><circle cx="9" cy="9.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="m5 18 5-5 3 3 2-2 4 4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
-											<span>{annotation.text}</span>
+											{#if annotation.src?.startsWith("file:")}
+												<img src={assetUrl(annotation.src.slice(5))} alt={annotation.text} />
+											{:else}
+												<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" /><circle cx="9" cy="9.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="m5 18 5-5 3 3 2-2 4 4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+												<span>{annotation.text}</span>
+											{/if}
 											{#if activeAnnotation === annotation.id}
 												<span class="resize-handle" role="presentation" onpointerdown={(event) => beginResize(annotation, event)}></span>
 											{/if}
@@ -1513,6 +1680,7 @@
 								{#if visibleCaption}
 									<div class="preview-caption">{visibleCaption.text}</div>
 								{/if}
+								</div>
 							</div>
 						</div>
 					</div>
@@ -1594,6 +1762,12 @@
 							</div>
 						{:else}
 							<div class="wallpaper-grid">
+								<button class="wallpaper add-wallpaper" type="button" aria-label="Add wallpaper" title="Add wallpaper" onclick={() => void pickWallpaper()}>
+									<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+								</button>
+								{#if scene.wallpaper?.startsWith("file:")}
+									<button class="wallpaper active" type="button" style={wallpaperCss()} aria-label="Current wallpaper" title="Current wallpaper"></button>
+								{/if}
 								{#each wallpapers as wallpaper, index (wallpaper)}
 									<button class:active={scene.wallpaper === wallpaper} class="wallpaper" style={`background:${wallpaper}`} type="button" aria-label={`Wallpaper ${index + 1}`} onclick={() => setScene({ wallpaper })}></button>
 								{/each}
@@ -2732,7 +2906,23 @@
 		height: 48px;
 		padding-inline: 22px;
 	}
-	.ratio-button,
+	.ratio-control {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--muted);
+		font-size: 12px;
+	}
+	.ratio-control select {
+		height: 26px;
+		padding-right: 4px;
+		border: 0;
+		background: transparent;
+		color: var(--foreground);
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
+	}
 	.crop-button {
 		display: flex;
 		align-items: center;
@@ -2747,12 +2937,46 @@
 		font-size: 12px;
 		cursor: pointer;
 	}
-	.ratio-button:hover,
 	.crop-button:hover {
 		color: var(--foreground);
 	}
-	.ratio-button span {
-		font-size: 10px;
+	.crop-button.active {
+		background: var(--surface);
+		color: var(--foreground);
+	}
+	.crop-anchor {
+		position: relative;
+	}
+	.crop-popover {
+		position: absolute;
+		top: calc(100% + 8px);
+		right: 0;
+		z-index: 40;
+		width: 250px;
+		padding: 14px;
+		border: 1px solid var(--separator);
+		border-radius: 12px;
+		background: #0c0c0c;
+		box-shadow: 0 20px 60px rgb(0 0 0 / 55%);
+	}
+	.crop-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 8px;
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.crop-head button {
+		border: 0;
+		background: transparent;
+		color: var(--accent);
+		font: inherit;
+		font-size: 10.5px;
+		cursor: pointer;
+	}
+	.crop-slider {
+		margin-top: 10px;
 	}
 	.toolbar-divider {
 		width: 1px;
@@ -2793,6 +3017,10 @@
 		position: relative;
 		width: 100%;
 		height: 100%;
+		overflow: hidden;
+	}
+	.video-crop {
+		position: absolute;
 		overflow: hidden;
 	}
 	.video-frame video {
@@ -2838,6 +3066,12 @@
 		gap: 4px;
 		color: rgb(255 255 255 / 75%);
 		font-size: 11px;
+	}
+	.image-annotation img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		pointer-events: none;
 	}
 	.resize-handle {
 		position: absolute;
@@ -3075,6 +3309,17 @@
 	}
 	.wallpaper.active {
 		border-color: #5b9dff;
+	}
+	.add-wallpaper {
+		display: grid;
+		place-items: center;
+		border: 1px dashed var(--border);
+		background: var(--surface);
+		color: var(--muted);
+	}
+	.add-wallpaper:hover {
+		color: var(--foreground);
+		background: var(--default-hover);
 	}
 	.swatch-grid {
 		display: grid;

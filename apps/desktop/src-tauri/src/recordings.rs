@@ -168,6 +168,49 @@ pub fn ensure_thumbnail(path: &str) -> Result<Option<String>, String> {
     Ok(Some(target.to_string_lossy().to_string()))
 }
 
+pub fn import_wallpaper(source: &str) -> Result<String, String> {
+    let source_path = PathBuf::from(source);
+    let extension = source_path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "webp") {
+        return Err("Wallpapers support PNG, JPEG and WebP".to_string());
+    }
+    if !source_path.is_file() {
+        return Err("The selected wallpaper is not available".to_string());
+    }
+    let directory = recordings_dir().join("wallpapers");
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let raw_name = source_path
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("Wallpaper");
+    let mut name: String = raw_name
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | ' ') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    name = name.trim().to_string();
+    if name.is_empty() {
+        name = "Wallpaper".to_string();
+    }
+    let mut target = directory.join(format!("{name}.{extension}"));
+    let mut suffix = 2;
+    while target.exists() {
+        target = directory.join(format!("{name} ({suffix}).{extension}"));
+        suffix += 1;
+    }
+    std::fs::copy(&source_path, &target).map_err(|error| error.to_string())?;
+    Ok(target.to_string_lossy().to_string())
+}
+
 fn validate(path: &str) -> Result<PathBuf, String> {
     let requested = PathBuf::from(path);
     let directory = recordings_dir();
@@ -191,6 +234,7 @@ pub fn delete(path: &str) -> Result<(), String> {
         video.with_extension("video-only.mp4"),
         video.with_extension("muxed.mp4"),
         video.with_extension("recordly.json"),
+        video.with_extension("recordly.json.bak"),
         video.with_extension("srt"),
         video.with_extension("vtt"),
     ];

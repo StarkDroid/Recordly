@@ -272,6 +272,11 @@ fn export_captions(
 }
 
 #[tauri::command]
+fn import_wallpaper(source: String) -> Result<String, String> {
+    recordings::import_wallpaper(&source)
+}
+
+#[tauri::command]
 fn load_project(video_path: String) -> Result<Option<serde_json::Value>, String> {
     editor::load_project(&video_path)
 }
@@ -373,6 +378,7 @@ pub fn run() {
             reveal_recording,
             import_recording,
             ensure_recording_thumbnail,
+            import_wallpaper,
             export_captions,
             load_project,
             save_project,

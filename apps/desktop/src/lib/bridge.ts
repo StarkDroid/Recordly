@@ -134,6 +134,7 @@ export interface ExportOptions {
 	muted?: boolean;
 	fadeIn?: number;
 	fadeOut?: number;
+	crop?: { x: number; y: number; w: number; h: number };
 }
 
 export interface HudRegion {
@@ -281,6 +282,10 @@ export function revealRecording(path: string): Promise<void> {
 
 export function importRecording(source: string): Promise<RecordingEntry> {
 	return invoke<RecordingEntry>("import_recording", { source });
+}
+
+export function importWallpaper(source: string): Promise<string> {
+	return invoke<string>("import_wallpaper", { source });
 }
 
 export function ensureRecordingThumbnail(path: string): Promise<string | null> {

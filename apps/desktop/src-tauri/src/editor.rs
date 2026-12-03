@@ -1,10 +1,12 @@
 //! Editor project persistence and ffmpeg export.
 
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -43,21 +45,38 @@ fn project_path(video: &Path) -> PathBuf {
     video.with_extension("recordly.json")
 }
 
+fn project_backup_path(video: &Path) -> PathBuf {
+    video.with_extension("recordly.json.bak")
+}
+
 pub fn load_project(video_path: &str) -> Result<Option<Value>, String> {
     let video = validate_media(video_path)?;
     let path = project_path(&video);
     if !path.exists() {
         return Ok(None);
     }
-    let contents = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
-    serde_json::from_str(&contents)
-        .map(Some)
-        .map_err(|error| error.to_string())
+    let contents = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+    match serde_json::from_str(&contents) {
+        Ok(project) => Ok(Some(project)),
+        Err(error) => {
+            let backup = project_backup_path(&video);
+            if let Ok(contents) = std::fs::read_to_string(backup) {
+                if let Ok(project) = serde_json::from_str(&contents) {
+                    let _ = std::fs::write(&path, contents);
+                    return Ok(Some(project));
+                }
+            }
+            Err(error.to_string())
+        }
+    }
 }
 
 pub fn save_project(video_path: &str, project: Value) -> Result<(), String> {
     let video = validate_media(video_path)?;
     let path = project_path(&video);
+    if path.exists() {
+        let _ = std::fs::copy(&path, project_backup_path(&video));
+    }
     std::fs::write(
         path,
         serde_json::to_vec_pretty(&project).map_err(|error| error.to_string())?,
@@ -92,6 +111,28 @@ pub struct ExportOptions {
     pub fade_in: f64,
     #[serde(default)]
     pub fade_out: f64,
+    #[serde(default)]
+    pub crop: CropSettings,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CropSettings {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl Default for CropSettings {
+    fn default() -> Self {
+        Self {
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+        }
+    }
 }
 
 fn default_volume() -> f64 {
@@ -602,7 +643,26 @@ pub fn export_with_progress<F: FnMut(f64)>(
         .filter(|zoom| zoom.end > zoom.start)
         .collect();
     let zoom = zoom_filter(&adjusted_zooms, output_width, output_height, fps);
-    let video_prefix = zoom.map(|value| format!("{value},")).unwrap_or_default();
+    let crop = &options.crop;
+    let crop_filter = if (crop.w - 1.0).abs() > 0.001
+        || (crop.h - 1.0).abs() > 0.001
+        || crop.x.abs() > 0.001
+        || crop.y.abs() > 0.001
+    {
+        format!(
+            "crop=iw*{:.4}:ih*{:.4}:iw*{:.4}:ih*{:.4},",
+            crop.w.clamp(0.05, 1.0),
+            crop.h.clamp(0.05, 1.0),
+            crop.x.clamp(0.0, 0.95),
+            crop.y.clamp(0.0, 0.95)
+        )
+    } else {
+        String::new()
+    };
+    let video_prefix = format!(
+        "{crop_filter}{}",
+        zoom.map(|value| format!("{value},")).unwrap_or_default()
+    );
 
     let use_scene = options.format != "gif"
         && !options.scene.remove_background
@@ -613,13 +673,22 @@ pub fn export_with_progress<F: FnMut(f64)>(
     command.args(["-ss", &format!("{start:.3}")]);
     command.arg("-i").arg(&input);
     if use_scene {
-        command.args(["-f", "lavfi", "-i"]);
-        command.arg(background_source(
-            &options.scene,
-            output_width,
-            output_height,
-            fps,
-        ));
+        if let Some(path) = options
+            .scene
+            .wallpaper
+            .as_deref()
+            .and_then(|value| value.strip_prefix("file:"))
+        {
+            command.args(["-loop", "1", "-i"]).arg(path);
+        } else {
+            command.args(["-f", "lavfi", "-i"]);
+            command.arg(background_source(
+                &options.scene,
+                output_width,
+                output_height,
+                fps,
+            ));
+        }
     }
     command.args(["-t", &format!("{duration:.3}")]);
 
@@ -650,7 +719,7 @@ pub fn export_with_progress<F: FnMut(f64)>(
                 foreground.push_str(&rounded_alpha(radius.min(foreground_height as f64 / 2.0)));
             }
             let filter_complex = format!(
-                "[1:v]scale={output_width}:{output_height},format=rgba[bg];{foreground}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,fps={fps}{subtitle_filter}{drawtext},format=yuv420p[v]"
+                "[1:v]scale={output_width}:{output_height}:force_original_aspect_ratio=increase,crop={output_width}:{output_height},format=rgba[bg];{foreground}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,fps={fps}{subtitle_filter}{drawtext},format=yuv420p[v]"
             );
             command.args(["-filter_complex", &filter_complex]);
             command.args(["-map", "[v]", "-map", "0:a?"]);
@@ -707,7 +776,7 @@ pub fn export_with_progress<F: FnMut(f64)>(
     }
 
     command.args(["-progress", "pipe:1", "-nostats", "-loglevel", "error"]);
-    command.stdout(Stdio::piped()).stderr(Stdio::null());
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
     command.arg(&output);
     let mut child = match command.spawn() {
         Ok(child) => child,
@@ -731,6 +800,24 @@ pub fn export_with_progress<F: FnMut(f64)>(
                 if let Some(microseconds) = time {
                     let progress = (microseconds / (duration * 1_000_000.0)).clamp(0.0, 1.0);
                     let _ = sender.send(progress);
+                }
+            }
+        });
+    }
+    let diagnostics = Arc::new(Mutex::new(VecDeque::<String>::new()));
+    if let Some(stderr) = child.stderr.take() {
+        let diagnostics = diagnostics.clone();
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stderr);
+            for line in reader.lines().map_while(Result::ok) {
+                if line.trim().is_empty() {
+                    continue;
+                }
+                if let Ok(mut list) = diagnostics.lock() {
+                    list.push_back(line);
+                    while list.len() > 10 {
+                        list.pop_front();
+                    }
                 }
             }
         });
@@ -771,7 +858,16 @@ pub fn export_with_progress<F: FnMut(f64)>(
     }
     if !status.success() {
         let _ = std::fs::remove_file(&output);
-        return Err(format!("Export failed ({status})"));
+        let detail = diagnostics
+            .lock()
+            .ok()
+            .map(|lines| lines.iter().cloned().collect::<Vec<_>>().join(" · "))
+            .unwrap_or_default();
+        return Err(if detail.is_empty() {
+            format!("Export failed ({status})")
+        } else {
+            format!("Export failed ({status}): {detail}")
+        });
     }
     on_progress(1.0);
     Ok(output.to_string_lossy().to_string())
@@ -822,6 +918,7 @@ mod tests {
             muted: false,
             fade_in: 0.0,
             fade_out: 0.0,
+            crop: CropSettings::default(),
         })
         .expect("export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -890,6 +987,7 @@ mod tests {
             muted: false,
             fade_in: 0.0,
             fade_out: 0.0,
+            crop: CropSettings::default(),
         })
         .expect("overlay export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -944,6 +1042,7 @@ mod tests {
             muted: false,
             fade_in: 0.0,
             fade_out: 0.0,
+            crop: CropSettings::default(),
         })
         .expect("scene export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1021,6 +1120,7 @@ mod tests {
             muted: false,
             fade_in: 0.0,
             fade_out: 0.0,
+            crop: CropSettings::default(),
         })
         .expect("cursor export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1074,8 +1174,80 @@ mod tests {
             muted: false,
             fade_in: 0.0,
             fade_out: 0.0,
+            crop: CropSettings::default(),
         })
         .expect("zoom export should succeed");
+        assert!(std::path::Path::new(&exported).exists());
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    #[ignore = "requires ffmpeg"]
+    fn composites_an_image_wallpaper() {
+        let directory = recordings_dir().join("wallpaper-export-probe");
+        let _ = std::fs::create_dir_all(&directory);
+        let input = directory.join("input.mp4");
+        let output = directory.join("output.mp4");
+        let wallpaper = directory.join("wallpaper.png");
+        let video = Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-nostdin",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=640x360:rate=30",
+                "-t",
+                "2",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(&input)
+            .status()
+            .expect("ffmpeg should be available");
+        assert!(video.success());
+        let image = Command::new("ffmpeg")
+            .args([
+                "-y",
+                "-nostdin",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=0x7c3aed:s=800x600",
+                "-frames:v",
+                "1",
+            ])
+            .arg(&wallpaper)
+            .status()
+            .expect("ffmpeg should be available");
+        assert!(image.success());
+        let exported = export(ExportOptions {
+            input: input.to_string_lossy().to_string(),
+            output: output.to_string_lossy().to_string(),
+            trim_start: 0.0,
+            trim_end: 1.5,
+            format: "mp4".to_string(),
+            width: Some(640),
+            height: Some(360),
+            fps: Some(30),
+            overlays: Vec::new(),
+            scene: SceneSettings {
+                wallpaper: Some(format!("file:{}", wallpaper.to_string_lossy())),
+                padding: 6.0,
+                radius: 18.0,
+                shadow: 20.0,
+                blur: 0.0,
+                remove_background: false,
+            },
+            cursor: None,
+            zooms: Vec::new(),
+            volume: 1.0,
+            muted: false,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            crop: CropSettings::default(),
+        })
+        .expect("wallpaper export should succeed");
         assert!(std::path::Path::new(&exported).exists());
         let _ = std::fs::remove_dir_all(directory);
     }
