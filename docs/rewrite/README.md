@@ -20,17 +20,22 @@ recording, editing and export pipelines are still Phase 2 to Phase 4 work.
 | Onboarding and permissions | Windows reports permissions as allowed and skips the prompt |
 | Tray and lifecycle | Tray menu, stop-from-tray event and single-instance focus |
 | Recording pipeline | Windows Graphics Capture to H.264 MP4 for displays and windows |
-| Windows audio/cursor/webcam backends | Not ported yet |
+| Audio and cursor | WASAPI system/microphone capture, device selection and cursor telemetry |
+| Editor | Project library, scene styling, timeline, annotations, captions, cursor, zoom and crop |
+| Export | MP4/GIF with scene, cursor, text, captions, zoom, crop, audio and progress |
+| Windows audio/cursor/webcam backends | Audio and cursor landed; webcam is still open |
 | Legacy Electron/React app | Kept runnable as the parity reference |
-| CI and visual regression | Scaffolded, budgets being calibrated |
+| CI and visual regression | Running with screenshot and bundle budgets |
 | Reference screenshots | Captured for every window state |
 
 Phase 0 is complete except for recorded reference clips. Phase 1 is complete
-except for HUD drag/capture protection (which needs the capture pipeline) and
-live update payloads. Phase 2 has display/window recording, WASAPI audio,
-cursor telemetry, thumbnails and the finalizing UI; webcam, microphone device
-selection and interruption recovery remain. Phase 3 has started with the
-project library and single-recording playback shell.
+except for the capture-protection toggle and live update payloads. Phase 2 has
+display/window recording, WASAPI audio, microphone selection, cursor telemetry,
+thumbnails and the finalizing UI; webcam and interruption recovery remain. Phase
+3 has the editor shell, library, scene/frame styling, timeline editing,
+annotations, captions, cursor styling, zoom, crop, autosave and export; generated
+captions, video wallpapers, webcam editing and relinking remain. Phase 4 has
+MP4/GIF export with progress, cancel and diagnostics; ffmpeg is not bundled yet.
 
 ## Progress log
 

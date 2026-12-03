@@ -1,43 +1,84 @@
 # Phase 3 - editor parity
 
-Phase 3 has started with the project library and a playback shell for a single
-recording. Timeline editing, styling and export come next.
+Phase 3 now covers the reference editor shell, project library, scene styling,
+timeline editing, annotations, captions, cursor styling, zoom regions and
+export. Generated captions, webcam editing, video wallpapers and project
+relinking remain.
 
 ## Delivered
 
-- Editor opens into a **Projects** library that scans
-  `%USERPROFILE%\Videos\Recordly`.
-- Recordings show their generated thumbnail, timestamp and size.
-- Open, delete and reveal actions are backed by typed Tauri commands.
-- Clicking a recording opens a frameless editor shell with:
-  - recording title and metadata
-  - native video preview with play/pause
-  - seek bar and time readout
-  - timeline clip strip
-  - inspector showing file, date and cursor-track availability
-- The asset protocol is enabled and scoped to the user's Videos directory so
-  the preview can stream the MP4 without copying it.
-- The editor window still owns the custom minimize/maximize/close controls.
+- **Projects library** matching the reference:
+  - left rail with Record new, Home, Folders and Settings
+  - search, All / Last 7 days / Last 30 days, Select and sort
+  - project cards with thumbnails, date and size
+  - open, reveal, delete and native MP4 import
+  - Record new opens the HUD
+- **Editor shell** matching the reference:
+  - Home breadcrumb, project name, undo/redo, Save to device
+  - scene, zoom, annotation and caption rail tools
+  - floating glass panels, preview toolbar and transport
+  - timeline with ruler, playhead, zoom, trim handles and lanes
+- **Scene panel**
+  - gradient and colour wallpaper gallery
+  - image wallpaper import (PNG/JPEG/WebP)
+  - padding, blur, shadow and radius sliders
+  - remove-background switch
+  - cursor and audio sections under Advanced
+- **Frame**
+  - aspect-ratio presets: Auto, 16:9, 9:16, 1:1, 4:3, 21:9
+  - four-edge crop controls with reset
+  - crop and ratio applied to preview and export
+- **Cursor**
+  - telemetry-driven preview with eight styles
+  - size, click effects, scale-on-click and hide-when-idle
+  - cursor burn-in for MP4 exports via generated ASS overlay
+- **Zoom**
+  - manual regions with scale and focus point
+  - auto zoom from cursor click clusters
+  - preview transform and export `zoompan` compositing
+- **Annotations**
+  - text, image, arrow and blur tools
+  - draggable and resizable preview boxes
+  - timing, font size/colour, background, alignment, bold/italic/underline
+  - text annotations burn into the export
+- **Captions**
+  - add, edit and time captions
+  - burned into MP4 exports
+  - SRT and VTT sidecar export
+- **Audio**
+  - volume, mute, fade-in and fade-out
+  - applied to preview and exports
+- **Projects**
+  - autosave to `<recording>.recordly.json`
+  - previous project kept as `.bak` and restored if the JSON is broken
+- **Export**
+  - save dialog with format-aware names
+  - MP4 (HD/FHD/QHD/4K) and GIF
+  - 24/30/60 fps, scene compositing, padding and rounded corners
+  - cursor, text, captions, zoom and crop
+  - ffmpeg progress events, cancel and stderr diagnostics
 
 ## Backend commands
 
-`list_recordings`, `delete_recording`, `reveal_recording`.
-
-`RecordingEntry` contains the MP4 path, thumbnail and cursor sidecar paths,
-created timestamp and byte size. Paths are validated against the Recordly
-library before delete or reveal.
+`list_recordings`, `delete_recording`, `reveal_recording`, `import_recording`,
+`ensure_recording_thumbnail`, `import_wallpaper`, `load_project`,
+`save_project`, `export_captions`, `export_recording`, `cancel_export`.
 
 ## Known gaps
 
-- Editing tools, undo/redo and export are disabled placeholders.
-- Timeline supports one clip and seeking only; no trim, split or tracks.
-- Project files, autosave, recovery and relinking are not ported.
-- Library filtering, sorting and search are not ported.
+- Video wallpapers and frame borders.
+- Generated captions and caption presets.
+- Image, arrow and blur annotation export.
+- Multi-track audio and per-clip gain.
+- Webcam editing.
+- Project relink/save-as and library folders.
+- 14 locales and a full accessibility pass.
+- ffmpeg is still expected on `PATH`/`RECORDLY_FFMPEG_PATH`.
 
 ## Next
 
-1. Timeline zoom, pan and multi-track clip model.
-2. Trim, split, merge, reorder and snapping.
-3. Scene inspector, backgrounds, frames and cursor styling.
-4. Annotations, captions and audio tracks.
-5. Projects, autosave, recovery and library presets.
+1. Webcam recording/preview and editor controls.
+2. Video wallpapers and frame borders.
+3. Image/arrow/blur export compositing.
+4. Generated captions and multi-track audio.
+5. Project relink, save-as and library folders.

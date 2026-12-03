@@ -14,10 +14,9 @@ shared view of what is open and where the rewrite is going.
 
 - [ ] Packaged builds do not bundle ffmpeg yet; audio muxing expects it on
       `PATH` or `RECORDLY_FFMPEG_PATH`.
-- [ ] The intro soundtrack is not ported.
 - [ ] Annotations only burn text into the export; arrows, blur and image
       annotations are preview-only.
-- [ ] Image/video scene wallpapers are not implemented; colour and gradient
+- [ ] Video scene wallpapers are not implemented; image, colour and gradient
       wallpapers export.
 
 ## Open — features
@@ -77,6 +76,10 @@ shared view of what is open and where the rewrite is going.
 - [x] ~~Audio volume, mute, fade-in and fade-out in preview and exports.~~
 - [x] ~~Export progress and cancel with ffmpeg progress parsing.~~
 - [x] ~~Native MP4 import into the project library with thumbnails.~~
+- [x] ~~Image wallpapers, aspect-ratio presets and crop controls.~~
+- [x] ~~Save-to-device dialog with format-aware file names.~~
+- [x] ~~Project autosave with a `.bak` recovery sidecar.~~
+- [x] ~~Synthesised intro soundtrack during the logo reveal.~~
 - [x] ~~Source selector thumbnails and window list.~~
       Landed in `bee6ef18`.
 - [x] ~~Phase 0 foundation and Phase 1 window manager, HUD, tray and launch
@@ -142,9 +145,12 @@ Current phase: **Phase 3 — editor parity**.
 - [ ] Multi-track audio
 - [ ] Webcam editing
 - [x] Colour and gradient backgrounds
-- [ ] Image and video wallpapers, frames
+- [x] Image wallpapers
+- [ ] Video wallpapers
+- [x] Frame aspect ratio and crop
 - [x] Cursor styling
-- [ ] Projects, autosave, recovery and relink
+- [x] Save, autosave and `.bak` recovery
+- [ ] Project relink and save-as
 - [x] Library search, filters, sorting and import
 - [ ] Library folders and cleanup
 - [x] Settings and shortcuts
@@ -162,8 +168,8 @@ Current phase: **Phase 3 — editor parity**.
 - [x] Cursor burn-in from telemetry
 - [x] Zoom-region compositing
 - [x] Progress and cancel
-- [ ] Export diagnostics
-- [ ] File naming and save policy
+- [x] Export diagnostics from ffmpeg stderr
+- [x] Save dialog and file naming
 
 ### Phase 5 — packaging and release
 

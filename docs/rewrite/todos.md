@@ -102,10 +102,10 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
 - [x] **done** Caption editing, styling and SRT/VTT export.\n- [ ] **next** Caption generation.
 - [x] **done** Audio volume, mute and fades.\n- [ ] **next** Multi-track audio.
 - [ ] **next** Webcam editing: size, position, shape, mirror, border and shadow.
-- [x] **done** Colour and gradient backgrounds, blur, padding, shadow and radius.\n- [ ] **next** Image and video wallpapers.
-- [ ] **next** Frame: aspect ratio, resolution, FPS, crop and corners.
+- [x] **done** Colour and gradient backgrounds, blur, padding, shadow and radius.\n- [x] **done** Image wallpapers.\n- [ ] **next** Video wallpapers.
+- [x] **done** Aspect ratio presets and crop controls.
 - [x] **done** Cursor styling in the preview and in exported MP4s.
-- [ ] **next** Projects: save, save as, open, autosave, recovery and relink.
+- [x] **done** Save, autosave and `.bak` recovery.\n- [ ] **next** Save as and relink.
 - [x] **done** Library search, filters, sorting, import, delete and reveal.\n- [ ] **next** Library folders and cleanup.
 - [ ] **next** Presets for motion, captions and backgrounds.
 - [x] **done** Settings and shortcut reference UI.
@@ -121,8 +121,8 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
 - [x] **done** Audio muxing with volume and fades.
 - [x] **done** Burned-in captions and SRT/VTT sidecar export.\n- [x] **done** Cursor burn-in from telemetry.
 - [x] **done** Export progress and cancel.
-- [ ] **next** File naming and save policy.
-- [ ] **next** Export diagnostics.
+- [x] **done** Save dialog and format-aware file naming.
+- [x] **done** Export diagnostics from ffmpeg stderr.
 
 ## Phase 5 — packaging and release
 
