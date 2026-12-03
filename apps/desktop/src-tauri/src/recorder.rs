@@ -12,12 +12,14 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::audio::{self, AudioOptions};
+use crate::cursor::{self, SourceBounds};
 use crate::state::AppState;
 
 #[derive(Clone)]
 pub struct RecorderControl {
     pub stop: Arc<AtomicBool>,
     pub paused: Arc<AtomicBool>,
+    pub discard: Arc<AtomicBool>,
     pub path: PathBuf,
     pub source_id: String,
     pub source_name: String,
@@ -38,6 +40,8 @@ pub struct RecordingFinished {
     pub path: Option<String>,
     pub error: Option<String>,
     pub duration_ms: u64,
+    pub cursor_path: Option<String>,
+    pub thumbnail_path: Option<String>,
 }
 
 pub fn start(
@@ -60,12 +64,15 @@ pub fn start(
     let control = RecorderControl {
         stop: Arc::new(AtomicBool::new(false)),
         paused: Arc::new(AtomicBool::new(false)),
+        discard: Arc::new(AtomicBool::new(false)),
         path: path.clone(),
         source_id: source_id.clone(),
         source_name: source_name.clone().unwrap_or_else(|| "Display".to_string()),
         started: Instant::now(),
     };
     let audio_capture = audio::start(audio_options, control.stop.clone());
+    let cursor_capture = source_bounds(app, &source_id)
+        .map(|bounds| cursor::start(source_id.clone(), bounds, control.stop.clone(), &path));
 
     if let Ok(mut recorder) = state.recorder.lock() {
         *recorder = Some(control.clone());
@@ -106,6 +113,22 @@ pub fn start(
         if let Some(directory) = audio_directory {
             let _ = std::fs::remove_dir(directory);
         }
+        let cursor_path = cursor_capture.and_then(|capture| capture.finish());
+        let thumbnail_path = if result.is_ok() {
+            thumbnail(&thread_control.path)
+        } else {
+            None
+        };
+        let discarded = thread_control.discard.load(Ordering::SeqCst);
+        if discarded {
+            let _ = std::fs::remove_file(&thread_control.path);
+            if let Some(path) = &cursor_path {
+                let _ = std::fs::remove_file(path);
+            }
+            if let Some(path) = &thumbnail_path {
+                let _ = std::fs::remove_file(path);
+            }
+        }
         if let Some(parent) = thread_control.path.parent() {
             if let Ok(mut entries) = std::fs::read_dir(parent) {
                 if entries.next().is_none() && parent.file_name().is_some() {
@@ -124,15 +147,26 @@ pub fn start(
         crate::tray::set_recording(&handle, false, None);
 
         let payload = match &result {
+            Ok(()) if discarded => RecordingFinished {
+                path: None,
+                error: None,
+                duration_ms,
+                cursor_path: None,
+                thumbnail_path: None,
+            },
             Ok(()) => RecordingFinished {
                 path: Some(thread_control.path.to_string_lossy().to_string()),
                 error: None,
                 duration_ms,
+                cursor_path: cursor_path.map(|path| path.to_string_lossy().to_string()),
+                thumbnail_path: thumbnail_path.map(|path| path.to_string_lossy().to_string()),
             },
             Err(error) => RecordingFinished {
                 path: None,
                 error: Some(error.clone()),
                 duration_ms,
+                cursor_path: None,
+                thumbnail_path: None,
             },
         };
         let _ = handle.emit("recordly://recording-finished", payload);
@@ -141,7 +175,7 @@ pub fn start(
     Ok(info)
 }
 
-pub fn stop(state: &State<'_, AppState>) -> Result<(), String> {
+pub fn stop(state: &State<'_, AppState>, discard: bool) -> Result<(), String> {
     let recorder = state
         .recorder
         .lock()
@@ -149,6 +183,9 @@ pub fn stop(state: &State<'_, AppState>) -> Result<(), String> {
     let Some(control) = recorder.as_ref() else {
         return Err("No recording is running".to_string());
     };
+    if discard {
+        control.discard.store(true, Ordering::SeqCst);
+    }
     control.stop.store(true, Ordering::SeqCst);
     Ok(())
 }
@@ -418,6 +455,70 @@ fn strip_audio(_video: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "windows")]
+fn source_bounds(app: &AppHandle, source_id: &str) -> Option<SourceBounds> {
+    if let Some(index) = source_id.strip_prefix("screen:") {
+        let index = index.parse::<usize>().ok()?;
+        let monitors = app.available_monitors().ok()?;
+        let monitor = monitors.get(index)?;
+        let position = monitor.position();
+        let size = monitor.size();
+        return Some(SourceBounds {
+            x: position.x,
+            y: position.y,
+            width: size.width as i32,
+            height: size.height as i32,
+        });
+    }
+    if let Some(hwnd) = source_id.strip_prefix("window:") {
+        use windows::Win32::Foundation::RECT;
+        use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+
+        let hwnd = usize::from_str_radix(hwnd, 16).ok()?;
+        let mut rect = RECT::default();
+        unsafe {
+            GetWindowRect(
+                windows::Win32::Foundation::HWND(hwnd as *mut std::ffi::c_void),
+                &mut rect,
+            )
+            .ok()?;
+        }
+        return Some(SourceBounds {
+            x: rect.left,
+            y: rect.top,
+            width: rect.right - rect.left,
+            height: rect.bottom - rect.top,
+        });
+    }
+    None
+}
+
+#[cfg(not(target_os = "windows"))]
+fn source_bounds(_app: &AppHandle, _source_id: &str) -> Option<SourceBounds> {
+    None
+}
+
+#[cfg(target_os = "windows")]
+fn thumbnail(video: &std::path::Path) -> Option<PathBuf> {
+    use std::process::Command;
+
+    let ffmpeg = std::env::var("RECORDLY_FFMPEG_PATH").unwrap_or_else(|_| "ffmpeg".to_string());
+    let output = video.with_extension("jpg");
+    let status = Command::new(ffmpeg)
+        .args(["-y", "-nostdin", "-ss", "0.5", "-i"])
+        .arg(video)
+        .args(["-frames:v", "1", "-vf", "scale=480:-1", "-q:v", "3"])
+        .arg(&output)
+        .status()
+        .ok()?;
+    status.success().then_some(output)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn thumbnail(_video: &std::path::Path) -> Option<PathBuf> {
+    None
+}
+
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
     use super::*;
@@ -430,6 +531,7 @@ mod tests {
         let control = RecorderControl {
             stop: Arc::new(AtomicBool::new(false)),
             paused: Arc::new(AtomicBool::new(false)),
+            discard: Arc::new(AtomicBool::new(false)),
             path: path.clone(),
             source_id: "screen:0".to_string(),
             source_name: "Built-in Display".to_string(),
@@ -459,6 +561,7 @@ mod tests {
         let control = RecorderControl {
             stop: Arc::new(AtomicBool::new(false)),
             paused: Arc::new(AtomicBool::new(false)),
+            discard: Arc::new(AtomicBool::new(false)),
             path: path.clone(),
             source_id: "screen:0".to_string(),
             source_name: "Built-in Display".to_string(),

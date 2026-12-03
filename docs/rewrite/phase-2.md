@@ -20,6 +20,12 @@ display or window with Windows Graphics Capture and writes an H.264 MP4.
 - Audio is captured on separate threads so it never blocks the video encoder;
   `RECORDLY_FFMPEG_PATH` overrides the ffmpeg executable used for muxing.
 - When no audio source is enabled, ffmpeg strips the encoder's empty AAC track.
+- Cursor telemetry is sampled at 60 Hz to `Recordly_<unix>.cursor.json` with
+  normalized positions and mouse-button state.
+- A 480 px JPEG thumbnail is generated next to each completed recording.
+- The HUD shows a finalizing state while the file is finished and muxed, and a
+  dismissible error banner when recording fails.
+- Stop saves the recording; the trash control stops and deletes it.
 - The HUD hides itself from the capture with
   `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` while recording.
 - The tray reflects the real recording state and stop-from-tray stops the
@@ -40,8 +46,8 @@ display or window with Windows Graphics Capture and writes an H.264 MP4.
 
 ## Next in Phase 2
 
-- Microphone device selection and audio level controls.
-- Cursor telemetry capture and storage for the editor.
+- Thumbnail display in the library.
+- Interruption recovery and the recording finalizing/error edge cases.
 - Webcam capture and the detached preview.
-- Thumbnail generation, recovery, and bundle ffmpeg with the installer.
-- HUD finalizing state and progress, source switching and error surfaces.
+- Bundle ffmpeg with the installer.
+- Microphone device selection and audio level controls.

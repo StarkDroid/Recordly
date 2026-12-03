@@ -42,10 +42,14 @@
 
 	let recording = $state(false);
 	let paused = $state(false);
+	let finalizing = $state(false);
+	let discarding = $state(false);
+	let recordingError = $state<string | null>(null);
 	let elapsed = $state(0);
 	let starting = $state(false);
 	let startTimer: ReturnType<typeof setTimeout> | null = null;
 	let recordTimer: ReturnType<typeof setInterval> | null = null;
+	let errorTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const timerText = $derived(
 		`${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`,
@@ -103,6 +107,8 @@
 		if (startTimer) clearTimeout(startTimer);
 		startTimer = null;
 		starting = true;
+		recordingError = null;
+		finalizing = false;
 		const begin = async () => {
 			startTimer = null;
 			if (!isTauri()) {
@@ -142,18 +148,50 @@
 	}
 
 	function stopRecording() {
+		finishRecording(false);
+	}
+
+	function discardRecording() {
+		finishRecording(true);
+	}
+
+	function finishRecording(shouldDiscard: boolean) {
+		if (!recording || finalizing) return;
 		if (startTimer) clearTimeout(startTimer);
 		startTimer = null;
 		starting = false;
-		resetRecordingUi();
+		paused = false;
+		finalizing = true;
+		discarding = shouldDiscard;
+		recordingError = null;
+		if (recordTimer) clearInterval(recordTimer);
+		recordTimer = null;
 		if (isTauri()) {
-			void stopNativeRecording().catch(() => undefined);
+			void stopNativeRecording(shouldDiscard).catch((error) => {
+				finalizing = false;
+				discarding = false;
+				resetRecordingUi();
+				showRecordingError(error instanceof Error ? error.message : String(error));
+			});
+		} else {
+			resetRecordingUi();
 		}
+	}
+
+	function showRecordingError(message: string) {
+		recordingError = message;
+		if (errorTimer) clearTimeout(errorTimer);
+		errorTimer = setTimeout(() => {
+			recordingError = null;
+			errorTimer = null;
+		}, 6000);
 	}
 
 	function resetRecordingUi() {
 		recording = false;
 		paused = false;
+		finalizing = false;
+		discarding = false;
 		if (recordTimer) clearInterval(recordTimer);
 		recordTimer = null;
 		elapsed = 0;
@@ -230,9 +268,9 @@
 			});
 			void onRecordingFinished((event) => {
 				if (event.payload.error) {
-					console.error("Recording stopped with an error", event.payload.error);
+					showRecordingError(event.payload.error);
 				}
-				if (recording) resetRecordingUi();
+				resetRecordingUi();
 			}).then((unlisten) => {
 				unlistenFinished = unlisten;
 			});
@@ -259,6 +297,7 @@
 			clearInterval(regionTimer);
 			if (startTimer) clearTimeout(startTimer);
 			if (recordTimer) clearInterval(recordTimer);
+			if (errorTimer) clearTimeout(errorTimer);
 			navigator.mediaDevices?.removeEventListener("devicechange", onDeviceChange);
 			unlistenSource?.();
 			unlistenStop?.();
@@ -388,14 +427,29 @@
 			</div>
 		{/if}
 
+		{#if recordingError}
+			<div class="hud-error" data-hud-interactive role="alert">{recordingError}</div>
+		{/if}
+
 		<div
 			class="hud-bar launch-theme"
 			data-hud-interactive
-			data-recording-state={recording ? (paused ? "paused" : "recording") : "idle"}
+			data-recording-state={finalizing
+				? "finalizing"
+				: recording
+					? paused
+						? "paused"
+						: "recording"
+					: "idle"}
 			role="toolbar"
 			aria-label="Recording controls"
 		>
-			{#if recording}
+			{#if finalizing}
+				<div class="hud-controls hud-finalizing">
+					<span class="hud-spinner" aria-hidden="true"></span>
+					<span>{discarding ? "Discarding recording…" : "Finishing recording…"}</span>
+				</div>
+			{:else if recording}
 				<div class="hud-controls">
 					<button class="launch-icon-button hud-action" type="button" aria-label="Stop recording" onclick={stopRecording}>
 						<span class="hud-stop" aria-hidden="true"></span>
@@ -412,7 +466,7 @@
 					>
 						<Icon name={paused ? "play" : "pause"} size={18} weight="fill" />
 					</button>
-					<button class="launch-icon-button hud-action" type="button" aria-label="Discard recording" onclick={stopRecording}>
+					<button class="launch-icon-button hud-action" type="button" aria-label="Discard recording" onclick={discardRecording}>
 						<Icon name="trash" size={18} />
 					</button>
 				</div>
@@ -690,6 +744,41 @@
 		box-shadow: 0 12px 32px rgb(0 0 0 / 32%);
 		color: var(--foreground);
 		pointer-events: auto;
+	}
+
+	.hud-error {
+		max-width: 360px;
+		margin-bottom: 8px;
+		padding: 8px 12px;
+		border: 1px solid color-mix(in oklab, var(--danger) 35%, transparent);
+		border-radius: 10px;
+		background: color-mix(in oklab, var(--danger) 14%, var(--surface));
+		color: var(--foreground);
+		font-size: 12px;
+		line-height: 1.45;
+		pointer-events: auto;
+	}
+
+	.hud-finalizing {
+		gap: 10px;
+		padding-inline: 8px;
+		color: var(--muted);
+		font-size: 13px;
+	}
+
+	.hud-spinner {
+		width: 16px;
+		height: 16px;
+		border: 2px solid var(--separator);
+		border-top-color: var(--accent);
+		border-radius: 50%;
+		animation: hud-spin 800ms linear infinite;
+	}
+
+	@keyframes hud-spin {
+		to {
+			transform: rotate(360deg);
+		}
 	}
 
 	.hud-popover-start {

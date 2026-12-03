@@ -1,5 +1,6 @@
 mod audio;
 mod capture_sources;
+mod cursor;
 mod geometry;
 mod hud_hit_test;
 mod permissions;
@@ -179,8 +180,8 @@ async fn start_recording(
 }
 
 #[tauri::command]
-async fn stop_recording(state: State<'_, AppState>) -> Result<(), String> {
-    recorder::stop(&state)
+async fn stop_recording(state: State<'_, AppState>, discard: bool) -> Result<(), String> {
+    recorder::stop(&state, discard)
 }
 
 #[tauri::command]
@@ -241,9 +242,9 @@ fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
         {
             // The close button hides the bar; quitting goes through the tray.
             api.prevent_close();
-            let window = window.clone();
+            let app = window.app_handle().clone();
             std::thread::spawn(move || {
-                let _ = window.hide();
+                let _ = window_manager::hide(&app, WindowKind::HudOverlay);
             });
         }
         WindowEvent::Destroyed => {

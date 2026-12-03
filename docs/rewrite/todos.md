@@ -78,8 +78,11 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
       output, pause, stop, HUD capture exclusion and tray state.
 - [x] **done** WASAPI microphone capture and system-audio loopback, mixed and
       muxed as AAC 192 kbps.
+- [x] **done** Cursor telemetry sidecar with normalized positions and buttons.
+- [x] **done** Recording thumbnail and HUD finalizing/error states.
+- [ ] **next** Thumbnail display in the library.
 - [ ] **next** Microphone device selection and audio level controls.
-- [ ] **next** Cursor telemetry capture and storage.
+- [ ] **next** Interruption recovery and recorder edge cases.
 - [ ] **next** Webcam capture and detached preview.
 - [ ] **next** Streaming recording writes, thumbnails and recovery.
 - [ ] **next** HUD finalizing state, progress and recording errors.

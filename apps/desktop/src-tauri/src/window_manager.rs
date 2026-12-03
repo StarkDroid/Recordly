@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 use serde::{Deserialize, Serialize};
 use tauri::{
     AppHandle, Emitter, Manager, Monitor, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
 };
 
 use crate::geometry::{self, Area};
@@ -279,6 +280,47 @@ fn strip_native_frame(window: &WebviewWindow) {
 #[cfg(not(target_os = "windows"))]
 fn strip_native_frame(_window: &WebviewWindow) {}
 
+fn region_radius(kind: WindowKind) -> Option<f64> {
+    match kind {
+        WindowKind::SourceSelector | WindowKind::UpdateToast => Some(16.0),
+        WindowKind::PermissionAccessory => Some(24.0),
+        _ => None,
+    }
+}
+
+/// Clip transparent card windows to their CSS corner radius. DWM can draw an
+/// accent border or a squared top edge when the window loses focus; a window
+/// region removes every pixel outside the card shape.
+#[cfg(target_os = "windows")]
+fn apply_window_region(window: &WebviewWindow, radius: f64) {
+    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
+
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    let (Ok(size), Ok(scale_factor)) = (window.outer_size(), window.scale_factor()) else {
+        return;
+    };
+    let width = size.width as i32;
+    let height = size.height as i32;
+    if width < 100 || height < 100 {
+        return;
+    }
+    let radius = (radius * scale_factor).round() as i32;
+    if radius * 2 >= width || radius * 2 >= height {
+        return;
+    }
+    unsafe {
+        let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
+        if !region.is_invalid() {
+            SetWindowRgn(hwnd, Some(region), true);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_window_region(_window: &WebviewWindow, _radius: f64) {}
+
 fn window_info(kind: WindowKind, window: &WebviewWindow) -> WindowInfo {
     WindowInfo {
         kind,
@@ -392,7 +434,23 @@ pub fn hide(app: &AppHandle, kind: WindowKind) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(kind.label()) {
         window.hide().map_err(|error| error.to_string())?;
     }
+    if kind == WindowKind::HudOverlay {
+        close_launch_overlays(app);
+    }
     Ok(())
+}
+
+fn close_launch_overlays(app: &AppHandle) {
+    for kind in [
+        WindowKind::SourceSelector,
+        WindowKind::Countdown,
+        WindowKind::UpdateToast,
+    ] {
+        if let Some(window) = app.get_webview_window(kind.label()) {
+            let _ = window.close();
+        }
+    }
+    close_capture_picker(app);
 }
 
 pub fn close(app: &AppHandle, kind: WindowKind) -> Result<(), String> {
@@ -543,6 +601,20 @@ fn create_window_with_visibility(
         strip_native_frame(&window);
         if focus {
             window.set_focus().map_err(|error| error.to_string())?;
+        }
+        if let Some(radius) = region_radius(kind) {
+            apply_window_region(&window, radius);
+            let resize_window = window.clone();
+            window.on_window_event(move |event| {
+                if matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(false)) {
+                    apply_window_region(&resize_window, radius);
+                }
+            });
+            let delayed_window = window.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                apply_window_region(&delayed_window, radius);
+            });
         }
     }
 

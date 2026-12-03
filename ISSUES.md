@@ -13,8 +13,6 @@ shared view of what is open and where the rewrite is going.
 <!-- Add new bugs here. One checkbox per item, with the screen or action. -->
 
 - [ ] HUD bar drag inside the full-screen overlay is not implemented.
-- [ ] Recording errors are only logged to the console; the HUD does not show a
-      human-readable failure yet.
 - [ ] Packaged builds do not bundle ffmpeg yet; audio muxing expects it on
       `PATH` or `RECORDLY_FFMPEG_PATH`.
 - [ ] The intro soundtrack is not ported.
@@ -23,11 +21,10 @@ shared view of what is open and where the rewrite is going.
 
 <!-- Add new feature requests here. One checkbox per item. -->
 
+- [ ] Interruption recovery for recordings that end unexpectedly.
+- [ ] Thumbnail display in the project library.
 - [ ] Microphone device selection and audio level controls.
-- [ ] Cursor telemetry sidecar for cursor styling and auto-zoom.
 - [ ] Webcam recording and the detached floating preview.
-- [ ] Recording thumbnails, recovery after interruption, and the finalizing
-      state in the HUD.
 - [ ] Live update payloads for the update-toast window.
 - [ ] Editor parity: playback, timeline, annotations, captions, backgrounds,
       frames, projects, library, settings and shortcuts.
@@ -53,6 +50,11 @@ shared view of what is open and where the rewrite is going.
       192 kbps.~~ Landed in the audio pipeline commit.
 - [x] ~~Remove the empty AAC track when audio is disabled.~~ Landed with the
       audio pipeline.
+- [x] ~~Colored sharp edges on the source-selector top corners when unfocused.~~
+- [x] ~~The source selector stayed open after the HUD was hidden.~~
+- [x] ~~Cursor telemetry sidecar.~~
+- [x] ~~Recording finalizing, discard and error states in the HUD.~~
+- [x] ~~Recording thumbnails.~~
 - [x] ~~Source selector thumbnails and window list.~~
       Landed in `bee6ef18`.
 - [x] ~~Phase 0 foundation and Phase 1 window manager, HUD, tray and launch
@@ -92,10 +94,11 @@ Current phase: **Phase 2 — recording pipeline**.
 - [x] Countdown cancellation and stable source ids
 - [x] WASAPI system audio loopback
 - [x] WASAPI microphone capture and mixing
+- [x] Cursor telemetry
+- [x] Thumbnails, finalizing and error UI
 - [ ] Microphone device selection and audio levels
-- [ ] Cursor telemetry
 - [ ] Webcam capture and floating preview
-- [ ] Thumbnails, recovery and finalizing/error UI
+- [ ] Interruption recovery
 
 ### Phase 3 — editor parity
 

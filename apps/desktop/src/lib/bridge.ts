@@ -74,6 +74,8 @@ export interface RecordingFinished {
 	path: string | null;
 	error: string | null;
 	durationMs: number;
+	cursorPath: string | null;
+	thumbnailPath: string | null;
 }
 
 export interface HudRegion {
@@ -170,8 +172,8 @@ export function startRecording(
 	});
 }
 
-export function stopRecording(): Promise<void> {
-	return invoke<void>("stop_recording");
+export function stopRecording(discard = false): Promise<void> {
+	return invoke<void>("stop_recording", { discard });
 }
 
 export function setRecordingPaused(paused: boolean): Promise<void> {
