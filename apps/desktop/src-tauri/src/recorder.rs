@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::audio::{self, AudioOptions};
 use crate::state::AppState;
 
 #[derive(Clone)]
@@ -44,6 +45,7 @@ pub fn start(
     state: &State<'_, AppState>,
     source_id: String,
     source_name: Option<String>,
+    audio_options: AudioOptions,
 ) -> Result<RecordingInfo, String> {
     if state
         .recorder
@@ -63,6 +65,7 @@ pub fn start(
         source_name: source_name.clone().unwrap_or_else(|| "Display".to_string()),
         started: Instant::now(),
     };
+    let audio_capture = audio::start(audio_options, control.stop.clone());
 
     if let Ok(mut recorder) = state.recorder.lock() {
         *recorder = Some(control.clone());
@@ -81,6 +84,31 @@ pub fn start(
     let thread_control = control.clone();
     std::thread::spawn(move || {
         let result = run_capture(&thread_control);
+        let audio_files = audio_capture
+            .map(|capture| capture.finish())
+            .unwrap_or_default();
+        if result.is_ok() && !audio_files.is_empty() {
+            if let Err(error) = mux_audio(&thread_control.path, &audio_files) {
+                eprintln!("[audio] Could not mux audio: {error}");
+            }
+        }
+        let audio_directory = audio_files
+            .first()
+            .and_then(|file| file.parent())
+            .map(|path| path.to_path_buf());
+        for file in &audio_files {
+            let _ = std::fs::remove_file(file);
+        }
+        if let Some(directory) = audio_directory {
+            let _ = std::fs::remove_dir(directory);
+        }
+        if let Some(parent) = thread_control.path.parent() {
+            if let Ok(mut entries) = std::fs::read_dir(parent) {
+                if entries.next().is_none() && parent.file_name().is_some() {
+                    let _ = std::fs::remove_dir(parent);
+                }
+            }
+        }
         let duration_ms = thread_control.started.elapsed().as_millis() as u64;
         set_hud_capture_exclusion(&handle, false);
         if let Some(state) = handle.try_state::<AppState>() {
@@ -313,6 +341,50 @@ fn set_hud_capture_exclusion(app: &AppHandle, excluded: bool) {
 #[cfg(not(target_os = "windows"))]
 fn set_hud_capture_exclusion(_app: &AppHandle, _excluded: bool) {}
 
+#[cfg(target_os = "windows")]
+fn mux_audio(video: &std::path::Path, files: &[PathBuf]) -> Result<(), String> {
+    use std::process::Command;
+
+    let ffmpeg = std::env::var("RECORDLY_FFMPEG_PATH").unwrap_or_else(|_| "ffmpeg".to_string());
+    let output = video.with_extension("muxed.mp4");
+    let mut command = Command::new(ffmpeg);
+    command.arg("-y").arg("-nostdin").arg("-i").arg(video);
+    for file in files {
+        command.arg("-i").arg(file);
+    }
+    if files.len() == 1 {
+        command.args(["-map", "0:v:0", "-map", "1:a:0"]);
+    } else {
+        command.args([
+            "-filter_complex",
+            "[1:a][2:a]amix=inputs=2:duration=longest:normalize=0[a]",
+            "-map",
+            "0:v:0",
+            "-map",
+            "[a]",
+        ]);
+    }
+    command
+        .args(["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest"])
+        .arg(&output);
+
+    let status = command
+        .status()
+        .map_err(|error| format!("Could not run ffmpeg: {error}"))?;
+    if !status.success() {
+        let _ = std::fs::remove_file(&output);
+        return Err(format!("ffmpeg exited with {status}"));
+    }
+    std::fs::copy(&output, video).map_err(|error| error.to_string())?;
+    let _ = std::fs::remove_file(output);
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn mux_audio(_video: &std::path::Path, _files: &[PathBuf]) -> Result<(), String> {
+    Err("Audio muxing is only available on Windows".to_string())
+}
+
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
     use super::*;
@@ -341,6 +413,49 @@ mod tests {
             size > 10_000,
             "recording file was not written: {size} bytes"
         );
+        if std::env::var_os("RECORDLY_KEEP_PROBE").is_none() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    #[test]
+    #[ignore = "requires an interactive Windows desktop"]
+    fn records_a_short_screen_clip_with_system_audio() {
+        let path = std::env::temp_dir().join("recordly-recorder-audio-probe.mp4");
+        let _ = std::fs::remove_file(&path);
+        let control = RecorderControl {
+            stop: Arc::new(AtomicBool::new(false)),
+            paused: Arc::new(AtomicBool::new(false)),
+            path: path.clone(),
+            source_id: "screen:0".to_string(),
+            source_name: "Built-in Display".to_string(),
+            started: Instant::now(),
+        };
+        let audio = audio::start(
+            AudioOptions {
+                microphone: false,
+                system_audio: true,
+            },
+            control.stop.clone(),
+        )
+        .expect("system audio queues");
+        let stop = control.stop.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(2));
+            stop.store(true, Ordering::SeqCst);
+        });
+        run_capture(&control).expect("capture should stop cleanly");
+        let files = audio.finish();
+        assert!(!files.is_empty(), "no audio file was written");
+        mux_audio(&path, &files).expect("audio should mux");
+        let size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+        assert!(
+            size > 10_000,
+            "recording file was not written: {size} bytes"
+        );
+        for file in &files {
+            let _ = std::fs::remove_file(file);
+        }
         if std::env::var_os("RECORDLY_KEEP_PROBE").is_none() {
             let _ = std::fs::remove_file(path);
         }

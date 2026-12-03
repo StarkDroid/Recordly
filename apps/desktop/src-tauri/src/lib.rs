@@ -1,3 +1,4 @@
+mod audio;
 mod capture_sources;
 mod geometry;
 mod hud_hit_test;
@@ -168,8 +169,9 @@ async fn start_recording(
     state: State<'_, AppState>,
     source_id: String,
     source_name: Option<String>,
+    audio: audio::AudioOptions,
 ) -> Result<recorder::RecordingInfo, String> {
-    let info = recorder::start(&app, &state, source_id, source_name)?;
+    let info = recorder::start(&app, &state, source_id, source_name, audio)?;
     state
         .recording
         .store(true, std::sync::atomic::Ordering::SeqCst);

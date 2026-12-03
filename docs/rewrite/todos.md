@@ -76,7 +76,9 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
       source selector.
 - [x] **done** Windows Graphics Capture for displays and windows with H.264 MP4
       output, pause, stop, HUD capture exclusion and tray state.
-- [ ] **next** WASAPI microphone capture and system-audio loopback.
+- [x] **done** WASAPI microphone capture and system-audio loopback, mixed and
+      muxed as AAC 192 kbps.
+- [ ] **next** Microphone device selection and audio level controls.
 - [ ] **next** Cursor telemetry capture and storage.
 - [ ] **next** Webcam capture and detached preview.
 - [ ] **next** Streaming recording writes, thumbnails and recovery.

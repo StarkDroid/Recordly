@@ -116,7 +116,10 @@
 				return;
 			}
 			try {
-				await startRecording(selectedSource!.id, selectedSource!.name);
+				await startRecording(selectedSource!.id, selectedSource!.name, {
+					microphone: microphoneEnabled,
+					systemAudio: systemAudioEnabled,
+				});
 				starting = false;
 				recording = true;
 				paused = false;

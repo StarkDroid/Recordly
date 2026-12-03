@@ -15,16 +15,15 @@ shared view of what is open and where the rewrite is going.
 - [ ] HUD bar drag inside the full-screen overlay is not implemented.
 - [ ] Recording errors are only logged to the console; the HUD does not show a
       human-readable failure yet.
-- [ ] The recording MP4 currently contains an empty AAC track until audio is
-      wired.
+- [ ] Packaged builds do not bundle ffmpeg yet; audio muxing expects it on
+      `PATH` or `RECORDLY_FFMPEG_PATH`.
 - [ ] The intro soundtrack is not ported.
 
 ## Open — features
 
 <!-- Add new feature requests here. One checkbox per item. -->
 
-- [ ] System audio recording with WASAPI loopback.
-- [ ] Microphone recording with WASAPI input and mixing with system audio.
+- [ ] Microphone device selection and audio level controls.
 - [ ] Cursor telemetry sidecar for cursor styling and auto-zoom.
 - [ ] Webcam recording and the detached floating preview.
 - [ ] Recording thumbnails, recovery after interruption, and the finalizing
@@ -50,6 +49,8 @@ shared view of what is open and where the rewrite is going.
       Landed in `47a18a9c`.
 - [x] ~~Reference recording quality: 60 fps and 20 Mbps.~~
       Fixed in `0fe5fb0a`.
+- [x] ~~System audio and microphone recording with WASAPI, muxed as AAC
+      192 kbps.~~ Landed in the audio pipeline commit.
 - [x] ~~Source selector thumbnails and window list.~~
       Landed in `bee6ef18`.
 - [x] ~~Phase 0 foundation and Phase 1 window manager, HUD, tray and launch
@@ -87,8 +88,9 @@ Current phase: **Phase 2 — recording pipeline**.
 - [x] Reference quality: source resolution, 60 fps, 20 Mbps
 - [x] Pause, stop, tray state and HUD capture exclusion
 - [x] Countdown cancellation and stable source ids
-- [ ] WASAPI system audio loopback
-- [ ] WASAPI microphone capture and mixing
+- [x] WASAPI system audio loopback
+- [x] WASAPI microphone capture and mixing
+- [ ] Microphone device selection and audio levels
 - [ ] Cursor telemetry
 - [ ] Webcam capture and floating preview
 - [ ] Thumbnails, recovery and finalizing/error UI

@@ -15,6 +15,10 @@ display or window with Windows Graphics Capture and writes an H.264 MP4.
 - Pause drops frames without stopping the session; stop finishes the encoder
   and writes a playable MP4.
 - Recordings are written to `%USERPROFILE%\Videos\Recordly\Recordly_<unix>.mp4`.
+- **System audio and microphone** are captured with WASAPI as 48 kHz, 16-bit,
+  stereo WAV, mixed and muxed into AAC 192 kbps at the end of the recording.
+- Audio is captured on separate threads so it never blocks the video encoder;
+  `RECORDLY_FFMPEG_PATH` overrides the ffmpeg executable used for muxing.
 - The HUD hides itself from the capture with
   `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` while recording.
 - The tray reflects the real recording state and stop-from-tray stops the
@@ -35,9 +39,8 @@ display or window with Windows Graphics Capture and writes an H.264 MP4.
 
 ## Next in Phase 2
 
-- WASAPI microphone capture and system-audio loopback.
+- Microphone device selection and audio level controls.
 - Cursor telemetry capture and storage for the editor.
 - Webcam capture and the detached preview.
-- Thumbnail generation, recovery, and remove the empty AAC track until audio is
-  wired.
+- Thumbnail generation, recovery, and bundle ffmpeg with the installer.
 - HUD finalizing state and progress, source switching and error surfaces.

@@ -65,6 +65,11 @@ export interface RecordingInfo {
 	sourceName: string;
 }
 
+export interface AudioOptions {
+	microphone: boolean;
+	systemAudio: boolean;
+}
+
 export interface RecordingFinished {
 	path: string | null;
 	error: string | null;
@@ -156,8 +161,13 @@ export function setSelectedSource(source: SourceSelection | null): Promise<Sourc
 export function startRecording(
 	sourceId: string,
 	sourceName: string,
+	audio: AudioOptions,
 ): Promise<RecordingInfo> {
-	return invoke<RecordingInfo>("start_recording", { sourceId, sourceName });
+	return invoke<RecordingInfo>("start_recording", {
+		sourceId,
+		sourceName,
+		audio,
+	});
 }
 
 export function stopRecording(): Promise<void> {

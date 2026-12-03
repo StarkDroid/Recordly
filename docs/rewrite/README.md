@@ -57,6 +57,7 @@ writes H.264 MP4 files; audio, cursor telemetry, webcam and the editor remain.
 - Windows Graphics Capture recording: H.264 MP4 for displays and windows,
   60 fps, 20 Mbps, pause/stop, HUD capture exclusion and real tray recording
   state.
+- WASAPI system audio and microphone capture, mixed and muxed as AAC 192 kbps.
 - Source selection now carries stable source ids into the recorder.
 - HUD is hidden while the editor or a full-screen surface is open so the
   Windows layered-window compositor never paints a black overlay.
