@@ -19,6 +19,26 @@ media-core contracts, the parity inventory and the quality gates.
 | Windows capture/audio/export backends | Not ported yet |
 | Legacy Electron/React app | Kept runnable as the parity reference |
 | CI and visual regression | Scaffolded, budgets being calibrated |
+| Reference screenshots | Captured for every window state |
+
+Phase 0 is complete except for an accessibility smoke test and recorded
+reference clips. Phase 1 (window manager, onboarding, permissions, tray) is next.
+
+## Progress log
+
+### 2026-12-03
+
+- Phase 0 scaffolded: Tauri 2 host, Svelte 5 renderer, design tokens, brand
+  assets and `recordly-core` contracts.
+- MSVC toolchain installed; release build and NSIS installer verified.
+- Quality gates added: CI workflow, Playwright visual test, bundle budget and
+  startup/memory measurement.
+- Release baseline captured: 4.46 MB binary, 1.59 MB installer, ~90 ms warm
+  startup and ~182 MB idle private memory.
+- Reference screenshots captured for every window state, plus editor main,
+  export, annotation, home and settings surfaces.
+- Signing deliberately deferred until the port is complete.
+
 
 ## Layout
 
@@ -83,10 +103,12 @@ npm run tauri:build
 
 ## Documents
 
+- [Todos](todos.md)
 - [Parity inventory](parity-inventory.md)
 - [Architecture](architecture.md)
 - [Design tokens](design-tokens.json)
 - [Phase 0](phase-0.md)
 - [Reference baseline](reference-baseline.md)
+- [Reference screenshots](reference/README.md)
 - [Performance](performance.md)
 - [Code signing](signing.md)
