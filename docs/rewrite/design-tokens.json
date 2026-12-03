@@ -1,0 +1,106 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "meta": {
+    "name": "Recordly dark theme",
+    "source": "Compiled HeroUI default theme in the reference build",
+    "referenceCommit": "c42fbb33",
+    "capturedAt": "2026-12-03",
+    "notes": "The rewrite keeps these values but owns the CSS instead of importing HeroUI."
+  },
+  "color": {
+    "dark": {
+      "background": "oklch(12% 0.005 285.823)",
+      "foreground": "oklch(99.11% 0 0)",
+      "surface": "oklch(21.03% 0.0059 285.89)",
+      "surfaceSecondary": "oklch(25.7% 0.0037 286.14)",
+      "surfaceTertiary": "oklch(27.21% 0.0024 247.91)",
+      "overlay": "oklch(21.03% 0.0059 285.89)",
+      "muted": "oklch(70.5% 0.015 286.067)",
+      "default": "oklch(27.4% 0.006 286.033)",
+      "accent": "oklch(62.04% 0.195 253.83)",
+      "accentForeground": "oklch(99.11% 0 0)",
+      "danger": "oklch(59.4% 0.1967 24.63)",
+      "border": "oklch(28% 0.006 286.033)",
+      "separator": "oklch(25% 0.006 286.033)",
+      "fieldBackground": "oklch(21.03% 0.0059 285.89)",
+      "fieldBorder": "oklch(28% 0.006 286.033)"
+    },
+    "legacyAliases": {
+      "brandAccentRgb": "0, 111, 238",
+      "onboardingBackground": "#111214",
+      "editorBackground": "#000000",
+      "transparentWindow": "#00000000"
+    }
+  },
+  "typography": {
+    "fontFamily": {
+      "sans": [
+        "DM Sans",
+        "ui-sans-serif",
+        "system-ui",
+        "-apple-system",
+        "BlinkMacSystemFont",
+        "Segoe UI",
+        "sans-serif"
+      ]
+    },
+    "fontFiles": {
+      "regular": "apps/desktop/src/assets/fonts/dm-sans/DMSans-Variable.ttf",
+      "italic": "apps/desktop/src/assets/fonts/dm-sans/DMSans-Italic-Variable.ttf",
+      "license": "apps/desktop/src/assets/fonts/dm-sans/OFL.txt"
+    },
+    "weights": {
+      "regular": 400,
+      "medium": 500,
+      "semibold": 600
+    },
+    "note": "The bundled DM Sans lacks Vietnamese tone marks; the reference falls back to system UI for vi."
+  },
+  "radius": {
+    "base": "0.5rem",
+    "card": "calc(var(--radius) * 1.5)",
+    "brandFrame": "22px",
+    "full": "9999px"
+  },
+  "shape": {
+    "squircleSupport": "corner-shape: squircle where supported",
+    "defaultWebcamShape": "squircle"
+  },
+  "window": {
+    "editor": {
+      "minWidth": 800,
+      "minHeight": 600,
+      "background": "#000000",
+      "frameless": true
+    },
+    "sourceSelector": {
+      "width": 620,
+      "height": 640,
+      "minHeight": 420,
+      "maxHeight": 760,
+      "transparent": true
+    },
+    "countdown": {
+      "width": 200,
+      "height": 200,
+      "transparent": true
+    },
+    "updateToast": {
+      "width": 420,
+      "height": 236,
+      "transparent": true
+    },
+    "onboarding": {
+      "background": "#111214",
+      "size": "min(workArea.width, workArea.height * 0.85)",
+      "frameless": true
+    }
+  },
+  "motion": {
+    "fast": "120ms",
+    "base": "180ms",
+    "slow": "300ms",
+    "easing": "cubic-bezier(0.2, 0, 0, 1)",
+    "reducedMotion": "Respect prefers-reduced-motion"
+  }
+}

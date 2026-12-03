@@ -1,0 +1,167 @@
+@import "tailwindcss";
+
+@font-face {
+	font-family: "DM Sans";
+	src: url("./assets/fonts/dm-sans/DMSans-Variable.ttf") format("truetype");
+	font-style: normal;
+	font-weight: 100 1000;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "DM Sans";
+	src: url("./assets/fonts/dm-sans/DMSans-Italic-Variable.ttf") format("truetype");
+	font-style: italic;
+	font-weight: 100 1000;
+	font-display: swap;
+}
+
+/*
+ * Tokens are extracted from the current Recordly dark theme so the rewrite can
+ * keep the same visual language while dropping the HeroUI component package.
+ */
+:root,
+.dark {
+	color-scheme: dark;
+	--background: oklch(12% 0.005 285.823);
+	--foreground: oklch(99.11% 0 0);
+	--surface: oklch(21.03% 0.0059 285.89);
+	--surface-secondary: oklch(25.7% 0.0037 286.14);
+	--surface-tertiary: oklch(27.21% 0.0024 247.91);
+	--overlay: oklch(21.03% 0.0059 285.89);
+	--muted: oklch(70.5% 0.015 286.067);
+	--accent: oklch(62.04% 0.195 253.83);
+	--accent-foreground: oklch(99.11% 0 0);
+	--default: oklch(27.4% 0.006 286.033);
+	--danger: oklch(59.4% 0.1967 24.63);
+	--border: oklch(28% 0.006 286.033);
+	--separator: oklch(25% 0.006 286.033);
+	--radius: 0.5rem;
+	--app-font-sans:
+		"DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+		sans-serif;
+}
+
+@theme inline {
+	--font-sans: var(--app-font-sans);
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-surface: var(--surface);
+	--color-surface-secondary: var(--surface-secondary);
+	--color-surface-tertiary: var(--surface-tertiary);
+	--color-overlay: var(--overlay);
+	--color-muted: var(--muted);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-default: var(--default);
+	--color-danger: var(--danger);
+	--color-border: var(--border);
+	--color-separator: var(--separator);
+}
+
+@layer base {
+	html,
+	body,
+	#app {
+		width: 100%;
+		height: 100%;
+		margin: 0;
+	}
+
+	body {
+		overflow: hidden;
+		background: var(--background);
+		color: var(--foreground);
+		font-family: var(--app-font-sans);
+		font-synthesis: none;
+		text-rendering: optimizeLegibility;
+		-webkit-font-smoothing: antialiased;
+		user-select: none;
+	}
+
+	input,
+	textarea {
+		user-select: text;
+	}
+
+	button {
+		font: inherit;
+	}
+
+	* {
+		scrollbar-width: none;
+	}
+
+	*::-webkit-scrollbar {
+		display: none;
+		width: 0;
+		height: 0;
+	}
+}
+
+@layer components {
+	.app-shell {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		height: 100%;
+		overflow: hidden;
+		background:
+			radial-gradient(circle at 18% 0%, oklch(32% 0.06 255 / 18%), transparent 42%),
+			radial-gradient(circle at 82% 100%, oklch(45% 0.09 190 / 12%), transparent 46%),
+			var(--background);
+	}
+
+	.titlebar {
+		position: relative;
+		z-index: 10;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		height: 42px;
+		padding-inline: 14px 6px;
+		border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+		background: color-mix(in oklab, var(--background) 82%, transparent);
+		backdrop-filter: blur(18px);
+	}
+
+	.window-control {
+		display: grid;
+		place-items: center;
+		width: 38px;
+		height: 30px;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--muted);
+		cursor: default;
+		transition:
+			background-color 120ms ease,
+			color 120ms ease;
+	}
+
+	.window-control:hover {
+		background: color-mix(in oklab, var(--surface) 80%, transparent);
+		color: var(--foreground);
+	}
+
+	.window-control[data-close="true"]:hover {
+		background: var(--danger);
+		color: var(--foreground);
+	}
+
+	.status-tile {
+		border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+		border-radius: calc(var(--radius) * 1.5);
+		background: color-mix(in oklab, var(--surface) 72%, transparent);
+		box-shadow: 0 1px 0 0 oklch(100% 0 0 / 4%) inset;
+	}
+
+	@supports (corner-shape: squircle) {
+		.status-tile,
+		.brand-frame {
+			corner-shape: squircle;
+		}
+	}
+}

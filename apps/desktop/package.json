@@ -1,0 +1,35 @@
+{
+	"name": "recordly-desktop",
+	"private": true,
+	"version": "2.0.0",
+	"description": "Recordly desktop rewrite: Tauri 2 shell with a Svelte 5 renderer.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"scripts": {
+		"dev": "vite",
+		"build": "vite build",
+		"preview": "vite preview",
+		"check": "svelte-check --tsconfig ./tsconfig.json",
+		"tauri": "tauri",
+		"tauri:dev": "tauri dev",
+		"tauri:build": "tauri build",
+		"budget": "node scripts/check-budgets.mjs",
+		"test:core": "cargo test --manifest-path src-tauri/Cargo.toml -p recordly-core",
+		"test:visual": "playwright test",
+		"verify": "npm run check && npm run build && npm run budget"
+	},
+	"dependencies": {
+		"@tauri-apps/api": "^2"
+	},
+	"devDependencies": {
+		"@playwright/test": "^1.65.2",
+		"@sveltejs/vite-plugin-svelte": "^7.1.2",
+		"@tailwindcss/vite": "^4.3.3",
+		"@tauri-apps/cli": "^2",
+		"svelte": "^5.56.3",
+		"svelte-check": "^4.6.0",
+		"tailwindcss": "^4.3.3",
+		"typescript": "~6.0.3",
+		"vite": "^8.0.16"
+	}
+}
