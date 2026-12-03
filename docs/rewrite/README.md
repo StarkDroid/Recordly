@@ -126,6 +126,7 @@ npm run tauri:build
 
 ## Documents
 
+- [Issues and roadmap](../ISSUES.md)
 - [Todos](todos.md)
 - [Parity inventory](parity-inventory.md)
 - [Architecture](architecture.md)
