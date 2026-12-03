@@ -3,9 +3,9 @@ import { expect, test } from "@playwright/test";
 test("phase 1 shell renders with the reference tokens", async ({ page }) => {
 	await page.goto("/");
 
-	await expect(page.getByRole("heading", { name: "Recordly, rebuilt on Tauri." })).toBeVisible();
-	await expect(page.getByText("Phase 1 · Windows")).toBeVisible();
-	await expect(page.getByText("Tauri 2", { exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+	await expect(page.getByText("Library", { exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "No recordings yet" })).toBeVisible();
 
 	const body = page.locator("body");
 	await expect(body).toHaveCSS("font-family", /DM Sans/);

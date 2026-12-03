@@ -22,9 +22,10 @@ shared view of what is open and where the rewrite is going.
 <!-- Add new feature requests here. One checkbox per item. -->
 
 - [ ] Interruption recovery for recordings that end unexpectedly.
-- [ ] Thumbnail display in the project library.
 - [ ] Microphone device selection and audio level controls.
 - [ ] Webcam recording and the detached floating preview.
+- [ ] Editor timeline: zoom, pan, tracks, trim, split, merge, reorder and
+      snapping.
 - [ ] Live update payloads for the update-toast window.
 - [ ] Editor parity: playback, timeline, annotations, captions, backgrounds,
       frames, projects, library, settings and shortcuts.
@@ -55,6 +56,8 @@ shared view of what is open and where the rewrite is going.
 - [x] ~~Cursor telemetry sidecar.~~
 - [x] ~~Recording finalizing, discard and error states in the HUD.~~
 - [x] ~~Recording thumbnails.~~
+- [x] ~~Project library with thumbnails, open/delete/reveal.~~
+- [x] ~~Single-recording playback and scrubbing shell.~~
 - [x] ~~Source selector thumbnails and window list.~~
       Landed in `bee6ef18`.
 - [x] ~~Phase 0 foundation and Phase 1 window manager, HUD, tray and launch
@@ -62,7 +65,7 @@ shared view of what is open and where the rewrite is going.
 
 ## Roadmap
 
-Current phase: **Phase 2 — recording pipeline**.
+Current phase: **Phase 3 — editor parity**.
 
 ### Phase 0 — foundation
 
@@ -100,10 +103,12 @@ Current phase: **Phase 2 — recording pipeline**.
 - [ ] Webcam capture and floating preview
 - [ ] Interruption recovery
 
-### Phase 3 — editor parity
+### Phase 3 - editor parity
 
-- [ ] Editor shell and preview stage
-- [ ] Playback, scrubbing, zoom and pan
+- [x] Editor shell and preview stage
+- [x] Single-recording playback and scrubbing
+- [x] Project library with thumbnails, open, delete and reveal
+- [ ] Timeline zoom and pan
 - [ ] Timeline tracks, trim, split, merge, reorder and snapping
 - [ ] Undo and redo
 - [ ] Auto zoom and manual zoom regions

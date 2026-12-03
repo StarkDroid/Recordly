@@ -78,6 +78,15 @@ export interface RecordingFinished {
 	thumbnailPath: string | null;
 }
 
+export interface RecordingEntry {
+	path: string;
+	name: string;
+	thumbnail: string | null;
+	cursor: string | null;
+	createdAtMs: number;
+	sizeBytes: number;
+}
+
 export interface HudRegion {
 	x: number;
 	y: number;
@@ -207,6 +216,18 @@ export function setHudInteractiveRegions(regions: HudRegion[]): Promise<void> {
 
 export function quitApp(): Promise<void> {
 	return invoke<void>("quit_app");
+}
+
+export function listRecordings(): Promise<RecordingEntry[]> {
+	return invoke<RecordingEntry[]>("list_recordings");
+}
+
+export function deleteRecording(path: string): Promise<void> {
+	return invoke<void>("delete_recording", { path });
+}
+
+export function revealRecording(path: string): Promise<void> {
+	return invoke<void>("reveal_recording", { path });
 }
 
 export function onStopRecording(handler: () => void): Promise<UnlistenFn> {

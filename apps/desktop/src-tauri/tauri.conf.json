@@ -13,6 +13,10 @@
 	"app": {
 		"windows": [],
 		"security": {
+			"assetProtocol": {
+				"enable": true,
+				"scope": ["$VIDEO/**", "$HOME/Videos/Recordly/**"]
+			},
 			"csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' asset: http://asset.localhost blob: data:; media-src 'self' asset: http://asset.localhost blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'",
 			"devCsp": null
 		}

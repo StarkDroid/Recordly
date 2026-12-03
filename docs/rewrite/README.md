@@ -27,8 +27,10 @@ recording, editing and export pipelines are still Phase 2 to Phase 4 work.
 
 Phase 0 is complete except for recorded reference clips. Phase 1 is complete
 except for HUD drag/capture protection (which needs the capture pipeline) and
-live update payloads. Phase 2 is in progress: display and window recording now
-writes H.264 MP4 files; audio, cursor telemetry, webcam and the editor remain.
+live update payloads. Phase 2 has display/window recording, WASAPI audio,
+cursor telemetry, thumbnails and the finalizing UI; webcam, microphone device
+selection and interruption recovery remain. Phase 3 has started with the
+project library and single-recording playback shell.
 
 ## Progress log
 
@@ -60,6 +62,8 @@ writes H.264 MP4 files; audio, cursor telemetry, webcam and the editor remain.
 - WASAPI system audio and microphone capture, mixed and muxed as AAC 192 kbps.
 - Cursor telemetry sidecars, recording thumbnails, and the HUD finalizing and
   error states.
+- Project library with recorded thumbnails, open/delete/reveal actions and a
+  single-recording playback shell with scrubbing.
 - Source selection now carries stable source ids into the recorder.
 - HUD is hidden while the editor or a full-screen surface is open so the
   Windows layered-window compositor never paints a black overlay.
@@ -137,6 +141,7 @@ npm run tauri:build
 - [Phase 0](phase-0.md)
 - [Phase 1](phase-1.md)
 - [Phase 2](phase-2.md)
+- [Phase 3](phase-3.md)
 - [Reference baseline](reference-baseline.md)
 - [Reference screenshots](reference/README.md)
 - [Performance](performance.md)

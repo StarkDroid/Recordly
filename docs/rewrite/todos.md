@@ -80,20 +80,21 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
       muxed as AAC 192 kbps.
 - [x] **done** Cursor telemetry sidecar with normalized positions and buttons.
 - [x] **done** Recording thumbnail and HUD finalizing/error states.
-- [ ] **next** Thumbnail display in the library.
+- [x] **done** Editor project library with open, delete and reveal.
+- [x] **done** Single-recording playback, scrubbing and timeline shell.
 - [ ] **next** Microphone device selection and audio level controls.
 - [ ] **next** Interruption recovery and recorder edge cases.
 - [ ] **next** Webcam capture and detached preview.
-- [ ] **next** Streaming recording writes, thumbnails and recovery.
-- [ ] **next** HUD finalizing state, progress and recording errors.
+- [ ] **next** Streaming recording writes and recovery.
 - [ ] **next** Source switching and countdown/cancel semantics beyond the first
       pass.
 - [ ] **next** Recording permissions and error recovery on Windows.
 
-## Phase 3 — editor parity
+## Phase 3 - editor parity
 
-- [ ] **next** Editor shell: header, preview stage, timeline, inspector, library.
-- [ ] **next** Video playback, scrubbing, zoom and pan.
+- [x] **done** Editor shell: header, preview stage, timeline, inspector, library.
+- [x] **done** Single-recording playback and scrubbing.
+- [ ] **next** Timeline zoom and pan.
 - [ ] **next** Timeline tracks, clips, trim, split, merge, reorder and snapping.
 - [ ] **next** Undo and redo.
 - [ ] **next** Auto zoom suggestions and manual zoom regions.

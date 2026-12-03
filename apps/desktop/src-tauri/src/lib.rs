@@ -5,6 +5,7 @@ mod geometry;
 mod hud_hit_test;
 mod permissions;
 mod recorder;
+mod recordings;
 mod state;
 mod tray;
 mod window_manager;
@@ -235,6 +236,21 @@ fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+#[tauri::command]
+fn list_recordings() -> Vec<recordings::RecordingEntry> {
+    recordings::list()
+}
+
+#[tauri::command]
+fn delete_recording(path: String) -> Result<(), String> {
+    recordings::delete(&path)
+}
+
+#[tauri::command]
+fn reveal_recording(path: String) -> Result<(), String> {
+    recordings::reveal(&path)
+}
+
 fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
     match event {
         WindowEvent::CloseRequested { api, .. }
@@ -295,7 +311,10 @@ pub fn run() {
             set_recording_paused,
             accept_capture_area,
             set_hud_interactive_regions,
-            quit_app
+            quit_app,
+            list_recordings,
+            delete_recording,
+            reveal_recording
         ])
         .setup(|app| {
             let handle = app.handle().clone();
