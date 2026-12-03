@@ -74,14 +74,15 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
 
 - [x] **done** Enumerate displays and top-level windows with thumbnails for the
       source selector.
-- [ ] **next** Windows Graphics Capture for displays and windows.
+- [x] **done** Windows Graphics Capture for displays and windows with H.264 MP4
+      output, pause, stop, HUD capture exclusion and tray state.
+- [ ] **next** WASAPI microphone capture and system-audio loopback.
 - [ ] **next** Cursor telemetry capture and storage.
-- [ ] **next** WASAPI microphone capture.
-- [ ] **next** WASAPI system audio loopback.
 - [ ] **next** Webcam capture and detached preview.
 - [ ] **next** Streaming recording writes, thumbnails and recovery.
-- [ ] **next** HUD idle, recording, paused and finalizing behavior.
-- [ ] **next** Source switching, countdown and cancel semantics.
+- [ ] **next** HUD finalizing state, progress and recording errors.
+- [ ] **next** Source switching and countdown/cancel semantics beyond the first
+      pass.
 - [ ] **next** Recording permissions and error recovery on Windows.
 
 ## Phase 3 — editor parity

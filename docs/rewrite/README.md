@@ -19,7 +19,8 @@ recording, editing and export pipelines are still Phase 2 to Phase 4 work.
 | Window manager | Editor, HUD, source picker, countdown, update toast, capture picker, onboarding, intro and permission accessory |
 | Onboarding and permissions | Windows reports permissions as allowed and skips the prompt |
 | Tray and lifecycle | Tray menu, stop-from-tray event and single-instance focus |
-| Windows capture/audio/export backends | Not ported yet |
+| Recording pipeline | Windows Graphics Capture to H.264 MP4 for displays and windows |
+| Windows audio/cursor/webcam backends | Not ported yet |
 | Legacy Electron/React app | Kept runnable as the parity reference |
 | CI and visual regression | Scaffolded, budgets being calibrated |
 | Reference screenshots | Captured for every window state |
@@ -52,6 +53,9 @@ live update payloads. Phase 2 (capture and audio) is next.
 - Microphone and camera labels unlock through a temporary media probe, matching
   the reference selectors.
 - Countdown cancellation now stops the pending recording start.
+- Windows Graphics Capture recording: H.264 MP4 for displays and windows,
+  30 fps, pause/stop, HUD capture exclusion and real tray recording state.
+- Source selection now carries stable source ids into the recorder.
 - HUD is hidden while the editor or a full-screen surface is open so the
   Windows layered-window compositor never paints a black overlay.
 - Signing deliberately deferred until the port is complete.
@@ -126,6 +130,7 @@ npm run tauri:build
 - [Design tokens](design-tokens.json)
 - [Phase 0](phase-0.md)
 - [Phase 1](phase-1.md)
+- [Phase 2](phase-2.md)
 - [Reference baseline](reference-baseline.md)
 - [Reference screenshots](reference/README.md)
 - [Performance](performance.md)

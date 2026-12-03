@@ -50,7 +50,7 @@
 		if (selecting) return;
 		selecting = true;
 		try {
-			if (isTauri()) await setSelectedSource(source.name);
+			if (isTauri()) await setSelectedSource({ id: source.id, name: source.name });
 			close();
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : String(cause);

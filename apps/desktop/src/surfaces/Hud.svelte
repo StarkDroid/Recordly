@@ -7,12 +7,16 @@
 		hideWindow,
 		isTauri,
 		onCountdownCancelled,
+		onRecordingFinished,
 		onSelectedSource,
 		onStopRecording,
 		openWindow,
 		setHudInteractiveRegions,
-		setRecordingState,
+		setRecordingPaused,
+		startRecording,
+		stopRecording as stopNativeRecording,
 		type HudRegion,
+		type SourceSelection,
 	} from "../lib/bridge";
 
 	type Popover = "mic" | "cam" | "countdown" | null;
@@ -22,7 +26,7 @@
 	const COUNTDOWN_OPTIONS = [0, 3, 5, 10];
 
 	let popover = $state<Popover>(null);
-	let selectedSource = $state<string | null>(null);
+	let selectedSource = $state<SourceSelection | null>(null);
 	let microphoneEnabled = $state(false);
 	let systemAudioEnabled = $state(false);
 	let webcamEnabled = $state(false);
@@ -46,7 +50,7 @@
 	const timerText = $derived(
 		`${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`,
 	);
-	const sourceLabel = $derived(selectedSource ?? "Pick source");
+	const sourceLabel = $derived(selectedSource?.name ?? "Pick source");
 
 	function setDelay(value: number) {
 		countdownDelay = value;
@@ -90,29 +94,47 @@
 		if (popover === "cam") void loadCameras(true);
 	}
 
-	function startRecording() {
+	function startRecordingFlow() {
 		if (starting || recording) return;
+		if (!selectedSource) {
+			void pickSource();
+			return;
+		}
 		if (startTimer) clearTimeout(startTimer);
 		startTimer = null;
 		starting = true;
-		const begin = () => {
+		const begin = async () => {
 			startTimer = null;
-			starting = false;
-			recording = true;
-			paused = false;
-			elapsed = 0;
-			if (isTauri()) {
-				void setRecordingState(true, selectedSource ?? "Display").catch(() => undefined);
+			if (!isTauri()) {
+				starting = false;
+				recording = true;
+				paused = false;
+				elapsed = 0;
+				recordTimer = setInterval(() => {
+					if (!paused) elapsed += 1;
+				}, 1000);
+				return;
 			}
-			recordTimer = setInterval(() => {
-				if (!paused) elapsed += 1;
-			}, 1000);
+			try {
+				await startRecording(selectedSource!.id, selectedSource!.name);
+				starting = false;
+				recording = true;
+				paused = false;
+				elapsed = 0;
+				recordTimer = setInterval(() => {
+					if (!paused) elapsed += 1;
+				}, 1000);
+			} catch (error) {
+				starting = false;
+				recording = false;
+				console.error("Could not start recording", error);
+			}
 		};
 		if (countdownDelay > 0) {
 			void openWindow("countdown", { seconds: countdownDelay }).catch(() => undefined);
-			startTimer = setTimeout(begin, countdownDelay * 1000);
+			startTimer = setTimeout(() => void begin(), countdownDelay * 1000);
 		} else {
-			begin();
+			void begin();
 		}
 	}
 
@@ -120,18 +142,25 @@
 		if (startTimer) clearTimeout(startTimer);
 		startTimer = null;
 		starting = false;
+		resetRecordingUi();
+		if (isTauri()) {
+			void stopNativeRecording().catch(() => undefined);
+		}
+	}
+
+	function resetRecordingUi() {
 		recording = false;
 		paused = false;
 		if (recordTimer) clearInterval(recordTimer);
 		recordTimer = null;
 		elapsed = 0;
-		if (isTauri()) {
-			void setRecordingState(false).catch(() => undefined);
-		}
 	}
 
 	function togglePause() {
 		paused = !paused;
+		if (isTauri()) {
+			void setRecordingPaused(paused).catch(() => undefined);
+		}
 	}
 
 	async function pickSource() {
@@ -174,6 +203,7 @@
 		let unlistenSource: (() => void) | undefined;
 		let unlistenStop: (() => void) | undefined;
 		let unlistenCountdown: (() => void) | undefined;
+		let unlistenFinished: (() => void) | undefined;
 		if (isTauri()) {
 			void getSelectedSource()
 				.then((source) => {
@@ -194,6 +224,14 @@
 				starting = false;
 			}).then((unlisten) => {
 				unlistenCountdown = unlisten;
+			});
+			void onRecordingFinished((event) => {
+				if (event.payload.error) {
+					console.error("Recording stopped with an error", event.payload.error);
+				}
+				if (recording) resetRecordingUi();
+			}).then((unlisten) => {
+				unlistenFinished = unlisten;
 			});
 		}
 
@@ -222,6 +260,7 @@
 			unlistenSource?.();
 			unlistenStop?.();
 			unlistenCountdown?.();
+			unlistenFinished?.();
 		};
 	});
 
@@ -381,7 +420,7 @@
 						type="button"
 						aria-label="Start recording"
 						disabled={starting}
-						onclick={startRecording}
+						onclick={startRecordingFlow}
 					>
 						<span class="hud-record-dot" aria-hidden="true"></span>
 					</button>
@@ -390,7 +429,7 @@
 						class="hud-source"
 						type="button"
 						aria-label="Choose recording source"
-						title={selectedSource ?? "Choose recording source"}
+						title={selectedSource?.name ?? "Choose recording source"}
 						onclick={() => void pickSource()}
 					>
 						<Icon name="monitor" size={18} />

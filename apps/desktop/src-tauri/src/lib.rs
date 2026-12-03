@@ -2,6 +2,7 @@ mod capture_sources;
 mod geometry;
 mod hud_hit_test;
 mod permissions;
+mod recorder;
 mod state;
 mod tray;
 mod window_manager;
@@ -140,7 +141,7 @@ fn get_recording_state(state: State<AppState>) -> RecordingState {
 }
 
 #[tauri::command]
-fn get_selected_source(state: State<AppState>) -> Option<String> {
+fn get_selected_source(state: State<AppState>) -> Option<state::SourceSelection> {
     state
         .selected_source
         .lock()
@@ -152,13 +153,37 @@ fn get_selected_source(state: State<AppState>) -> Option<String> {
 fn set_selected_source(
     app: AppHandle,
     state: State<AppState>,
-    source: Option<String>,
-) -> Option<String> {
+    source: Option<state::SourceSelection>,
+) -> Option<state::SourceSelection> {
     if let Ok(mut stored) = state.selected_source.lock() {
         *stored = source.clone();
     }
     let _ = app.emit("recordly://selected-source", source.clone());
     source
+}
+
+#[tauri::command]
+async fn start_recording(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    source_id: String,
+    source_name: Option<String>,
+) -> Result<recorder::RecordingInfo, String> {
+    let info = recorder::start(&app, &state, source_id, source_name)?;
+    state
+        .recording
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    Ok(info)
+}
+
+#[tauri::command]
+async fn stop_recording(state: State<'_, AppState>) -> Result<(), String> {
+    recorder::stop(&state)
+}
+
+#[tauri::command]
+async fn set_recording_paused(state: State<'_, AppState>, paused: bool) -> Result<(), String> {
+    recorder::set_paused(&state, paused)
 }
 
 #[tauri::command]
@@ -262,6 +287,9 @@ pub fn run() {
             show_onboarding_intro,
             get_selected_source,
             set_selected_source,
+            start_recording,
+            stop_recording,
+            set_recording_paused,
             accept_capture_area,
             set_hud_interactive_regions,
             quit_app

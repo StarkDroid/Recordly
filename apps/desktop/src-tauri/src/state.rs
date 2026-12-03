@@ -30,14 +30,22 @@ pub struct RecordingState {
     pub source_name: String,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceSelection {
+    pub id: String,
+    pub name: String,
+}
+
 #[derive(Default)]
 pub struct AppState {
     pub recording: AtomicBool,
     pub source_name: Mutex<String>,
-    pub selected_source: Mutex<Option<String>>,
+    pub selected_source: Mutex<Option<SourceSelection>>,
     pub hud_regions: Mutex<Vec<HudRegion>>,
     pub hud_interactive: AtomicBool,
     pub hud_hidden_by_user: AtomicBool,
+    pub recorder: Mutex<Option<crate::recorder::RecorderControl>>,
 }
 
 impl AppState {

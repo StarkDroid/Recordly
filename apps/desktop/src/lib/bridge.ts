@@ -54,6 +54,23 @@ export interface CaptureSource {
 	appName: string | null;
 }
 
+export interface SourceSelection {
+	id: string;
+	name: string;
+}
+
+export interface RecordingInfo {
+	path: string;
+	sourceId: string;
+	sourceName: string;
+}
+
+export interface RecordingFinished {
+	path: string | null;
+	error: string | null;
+	durationMs: number;
+}
+
 export interface HudRegion {
 	x: number;
 	y: number;
@@ -128,12 +145,27 @@ export function getRecordingState(): Promise<RecordingState> {
 	return invoke<RecordingState>("get_recording_state");
 }
 
-export function getSelectedSource(): Promise<string | null> {
-	return invoke<string | null>("get_selected_source");
+export function getSelectedSource(): Promise<SourceSelection | null> {
+	return invoke<SourceSelection | null>("get_selected_source");
 }
 
-export function setSelectedSource(source: string | null): Promise<string | null> {
-	return invoke<string | null>("set_selected_source", { source });
+export function setSelectedSource(source: SourceSelection | null): Promise<SourceSelection | null> {
+	return invoke<SourceSelection | null>("set_selected_source", { source });
+}
+
+export function startRecording(
+	sourceId: string,
+	sourceName: string,
+): Promise<RecordingInfo> {
+	return invoke<RecordingInfo>("start_recording", { sourceId, sourceName });
+}
+
+export function stopRecording(): Promise<void> {
+	return invoke<void>("stop_recording");
+}
+
+export function setRecordingPaused(paused: boolean): Promise<void> {
+	return invoke<void>("set_recording_paused", { paused });
 }
 
 export interface CaptureArea {
@@ -178,9 +210,15 @@ export function onRecordingOwnerLost(handler: () => void): Promise<UnlistenFn> {
 }
 
 export function onSelectedSource(
-	handler: (event: { payload: string | null }) => void,
+	handler: (event: { payload: SourceSelection | null }) => void,
 ): Promise<UnlistenFn> {
-	return listen<string | null>("recordly://selected-source", handler);
+	return listen<SourceSelection | null>("recordly://selected-source", handler);
+}
+
+export function onRecordingFinished(
+	handler: (event: { payload: RecordingFinished }) => void,
+): Promise<UnlistenFn> {
+	return listen<RecordingFinished>("recordly://recording-finished", handler);
 }
 
 export function onCaptureArea(
