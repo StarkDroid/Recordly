@@ -55,7 +55,8 @@ writes H.264 MP4 files; audio, cursor telemetry, webcam and the editor remain.
   the reference selectors.
 - Countdown cancellation now stops the pending recording start.
 - Windows Graphics Capture recording: H.264 MP4 for displays and windows,
-  30 fps, pause/stop, HUD capture exclusion and real tray recording state.
+  60 fps, 20 Mbps, pause/stop, HUD capture exclusion and real tray recording
+  state.
 - Source selection now carries stable source ids into the recorder.
 - HUD is hidden while the editor or a full-screen surface is open so the
   Windows layered-window compositor never paints a black overlay.

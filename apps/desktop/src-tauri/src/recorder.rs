@@ -177,7 +177,7 @@ fn run_capture(control: &RecorderControl) -> Result<(), String> {
             CursorCaptureSettings::WithCursor,
             DrawBorderSettings::WithoutBorder,
             SecondaryWindowSettings::Include,
-            MinimumUpdateIntervalSettings::Custom(Duration::from_millis(33)),
+            MinimumUpdateIntervalSettings::Custom(Duration::from_millis(16)),
             DirtyRegionSettings::Default,
             ColorFormat::Bgra8,
             flags,
@@ -195,7 +195,7 @@ fn run_capture(control: &RecorderControl) -> Result<(), String> {
             CursorCaptureSettings::WithCursor,
             DrawBorderSettings::WithoutBorder,
             SecondaryWindowSettings::Include,
-            MinimumUpdateIntervalSettings::Custom(Duration::from_millis(33)),
+            MinimumUpdateIntervalSettings::Custom(Duration::from_millis(16)),
             DirtyRegionSettings::Default,
             ColorFormat::Bgra8,
             flags,
@@ -259,8 +259,8 @@ impl windows_capture::capture::GraphicsCaptureApiHandler for Capture {
             self.encoder = Some(windows_capture::encoder::VideoEncoder::new(
                 windows_capture::encoder::VideoSettingsBuilder::new(frame.width(), frame.height())
                     .sub_type(windows_capture::encoder::VideoSettingsSubType::H264)
-                    .frame_rate(30)
-                    .bitrate(8_000_000),
+                    .frame_rate(60)
+                    .bitrate(20_000_000),
                 windows_capture::encoder::AudioSettingsBuilder::default().disabled(true),
                 windows_capture::encoder::ContainerSettingsBuilder::default(),
                 &self.path,
@@ -341,6 +341,8 @@ mod tests {
             size > 10_000,
             "recording file was not written: {size} bytes"
         );
-        let _ = std::fs::remove_file(path);
+        if std::env::var_os("RECORDLY_KEEP_PROBE").is_none() {
+            let _ = std::fs::remove_file(path);
+        }
     }
 }

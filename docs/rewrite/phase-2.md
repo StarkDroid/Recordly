@@ -8,7 +8,8 @@ display or window with Windows Graphics Capture and writes an H.264 MP4.
 - `windows-capture` 2.0 uses Windows Graphics Capture and Media Foundation on a
   dedicated capture thread.
 - Displays and top-level windows are recorded as H.264 in an MP4 container at
-  30 fps, 8 Mbps, with the cursor included and the capture border disabled.
+  60 fps, 20 Mbps, with the cursor included and the capture border disabled.
+  These are the reference native-capture values.
 - The encoder is created from the first frame so its dimensions always match
   the selected source.
 - Pause drops frames without stopping the session; stop finishes the encoder
@@ -28,7 +29,7 @@ display or window with Windows Graphics Capture and writes an H.264 MP4.
 
 - An ignored Windows test records two seconds of the primary display and
   asserts a non-empty file.
-- `ffprobe` confirms H.264, 1920x1080, 30 fps, ~1.7 s and ~1.1 MB.
+- `ffprobe` confirms H.264, 1920x1080, 60 fps, ~1.7 s and ~1.1 MB.
 - `cargo clippy --all-targets -- -D warnings` is clean.
 - `npm run check` and `npm run verify` are clean.
 
