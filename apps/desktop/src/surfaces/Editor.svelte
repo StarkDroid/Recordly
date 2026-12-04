@@ -168,7 +168,10 @@
 
 	let maximized = $state(false);
 	let view = $state<"home" | "editor">("home");
-	let librarySection = $state<"home" | "shared" | "raw">("home");
+	let librarySection = $state<"home" | "raw">("home");
+	let folders = $state<Array<{ id: string; name: string; color: string; paths: string[] }>>(loadFolders());
+	let activeFolder = $state<string | null>(null);
+	let folderDraft = $state<string | null>(null);
 	let recordings = $state<RecordingEntry[]>([]);
 	let selected = $state<RecordingEntry | null>(null);
 	let loading = $state(true);
@@ -240,7 +243,6 @@
 	);
 
 	const filteredRecordings = $derived.by(() => {
-		if (librarySection === "shared") return [];
 		const term = search.trim().toLowerCase();
 		const now = Date.now();
 		let list = recordings.filter((entry) => {
@@ -249,6 +251,10 @@
 			if (filter === "month" && now - entry.createdAtMs > 30 * 86400000) return false;
 			return true;
 		});
+		if (activeFolder) {
+			const folder = folders.find((item) => item.id === activeFolder);
+			if (folder) list = list.filter((entry) => folder.paths.includes(entry.path));
+		}
 		list = [...list].sort((a, b) => {
 			if (sort === "name") return a.name.localeCompare(b.name);
 			if (sort === "size") return b.sizeBytes - a.sizeBytes;
@@ -1074,6 +1080,71 @@
 			: [...selectedPaths, path];
 	}
 
+	function loadFolders() {
+		try {
+			const raw = localStorage.getItem("recordly.folders");
+			if (!raw) return [];
+			const parsed = JSON.parse(raw);
+			return Array.isArray(parsed)
+				? parsed.filter(
+						(folder) =>
+							folder &&
+							typeof folder.id === "string" &&
+							typeof folder.name === "string" &&
+							Array.isArray(folder.paths),
+					)
+				: [];
+		} catch {
+			return [];
+		}
+	}
+
+	function persistFolders(next: typeof folders) {
+		folders = next;
+		localStorage.setItem("recordly.folders", JSON.stringify(next));
+	}
+
+	function createFolder() {
+		folderDraft = "Untitled folder";
+	}
+
+	function commitFolder() {
+		const name = folderDraft?.trim();
+		folderDraft = null;
+		if (!name) return;
+		const colors = ["#759bd2", "#b48ead", "#a3be8c", "#d08770", "#ebcb8b"];
+		const folder = {
+			id: crypto.randomUUID(),
+			name,
+			color: colors[folders.length % colors.length],
+			paths: [] as string[],
+		};
+		persistFolders([...folders, folder]);
+		activeFolder = folder.id;
+		librarySection = "home";
+	}
+
+	function removeFolder(id: string) {
+		if (!confirm("Delete this folder? Projects stay in the library.")) return;
+		persistFolders(folders.filter((folder) => folder.id !== id));
+		if (activeFolder === id) activeFolder = null;
+	}
+
+	function toggleFolderProject(folderId: string, path: string) {
+		persistFolders(
+			folders.map((folder) =>
+				folder.id === folderId
+					? {
+							...folder,
+							paths: folder.paths.includes(path)
+								? folder.paths.filter((item) => item !== path)
+								: [...folder.paths, path],
+						}
+					: folder,
+			),
+		);
+	}
+
 	async function startExport() {
 		if (!selected || exporting) return;
 		exporting = true;
@@ -1389,24 +1460,35 @@
 					Record new
 				</button>
 				<nav class="library-nav" aria-label="Library">
-					<button class:active={librarySection === "home"} class="nav-item" type="button" onclick={() => (librarySection = "home")}>
-						<Icon name="home" size={17} weight={librarySection === "home" ? "fill" : "regular"} />
+					<button class:active={librarySection === "home" && !activeFolder} class="nav-item" type="button" onclick={() => { librarySection = "home"; activeFolder = null; }}>
+						<Icon name="home" size={17} weight={librarySection === "home" && !activeFolder ? "fill" : "regular"} />
 						Home
 					</button>
-					<button class:active={librarySection === "shared"} class="nav-item" type="button" onclick={() => (librarySection = "shared")}>
-						<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .7-7.9A5.5 5.5 0 0 0 7.1 9 4.5 4.5 0 0 0 7 18Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
-						Shared
-					</button>
-					<button class:active={librarySection === "raw"} class="nav-item" type="button" onclick={() => (librarySection = "raw")}>
+					<button class:active={librarySection === "raw"} class="nav-item" type="button" onclick={() => { librarySection = "raw"; activeFolder = null; }}>
 						<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5M5 7.5 7.5 4h9L19 7.5M5 7.5h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /><path d="M9 11h6M9 15h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
 						Raw
 					</button>
 					<div class="folders">
 						<div class="folders-head">
 							<span>Folders</span>
-							<button class="folder-add" type="button" title="New folder">+</button>
+							<button class="folder-add" type="button" title="New folder" onclick={createFolder}>+</button>
 						</div>
-						<p class="folders-empty">No folders yet</p>
+						{#if folders.length === 0}
+							<p class="folders-empty">No folders yet</p>
+						{:else}
+							<div class="folder-list">
+								{#each folders as folder (folder.id)}
+									<div class:active={activeFolder === folder.id} class="folder-row">
+										<button class="folder-open" type="button" onclick={() => { activeFolder = folder.id; librarySection = "home"; }}>
+											<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5v-10Z" fill={folder.color} stroke="none" /></svg>
+											<span>{folder.name}</span>
+											<span class="folder-count">{folder.paths.length}</span>
+										</button>
+										<button class="folder-remove" type="button" title="Delete folder" aria-label={`Delete ${folder.name}`} onclick={() => removeFolder(folder.id)}>×</button>
+									</div>
+								{/each}
+							</div>
+						{/if}
 					</div>
 				</nav>
 				<button class="nav-item settings-link" type="button" onclick={() => (settingsOpen = true)}>
@@ -1419,7 +1501,7 @@
 				<div class="project-head">
 					<div>
 						<h1>
-							{librarySection === "shared" ? "Shared links" : librarySection === "raw" ? "Original recordings" : "Your projects"}
+							{activeFolder ? folders.find((folder) => folder.id === activeFolder)?.name ?? "Folder" : librarySection === "raw" ? "Original recordings" : "Your projects"}
 							<span>{recordings.length} {librarySection === "raw" ? "recordings" : "projects"}</span>
 						</h1>
 					</div>
@@ -1464,10 +1546,10 @@
 						<div class="empty-icon">
 							<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" /><circle cx="9" cy="9.5" r="1.7" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="m4 18 5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
 						</div>
-						<h2>{search ? "No matching projects" : librarySection === "shared" ? "No shared links yet" : librarySection === "raw" ? "No raw recordings yet" : "No projects yet"}</h2>
-						<p>{search ? "Try a different search or filter." : librarySection === "shared" ? "Shared links will appear here once cloud sharing is enabled." : "Record your first video or import an existing video to start a project."}</p>
+						<h2>{search ? "No matching projects" : activeFolder ? "This folder is empty" : librarySection === "raw" ? "No raw recordings yet" : "No projects yet"}</h2>
+						<p>{search ? "Try a different search or filter." : activeFolder ? "Add projects from the ··· menu, or drop them into this folder." : "Record your first video or import an existing video to start a project."}</p>
 						<div class="empty-actions">
-							{#if librarySection !== "shared"}
+							{#if !activeFolder}
 								<button class="record-cta" type="button" onclick={recordNew}><span class="record-dot"></span>Record your first video</button>
 								<button class="ghost-cta" type="button" disabled={importing} onclick={() => void importVideo()}>Import video</button>
 							{/if}
@@ -1511,6 +1593,17 @@
 											<div class="project-menu-popover">
 												<button type="button" onclick={() => { menuPath = null; void openRecording(entry); }}>Open project</button>
 												<button type="button" onclick={() => { menuPath = null; revealRecording(entry.path); }}>Reveal in Explorer</button>
+												{#if folders.length > 0}
+													<p class="menu-label">Folders</p>
+													{#each folders as folder (folder.id)}
+														<button type="button" onclick={() => toggleFolderProject(folder.id, entry.path)}>
+															<span class="menu-folder-dot" style={`background:${folder.color}`}></span>
+															{folder.name}
+															{#if folder.paths.includes(entry.path)}<span class="menu-check">✓</span>{/if}
+														</button>
+													{/each}
+												{/if}
+												<button type="button" onclick={() => { menuPath = null; createFolder(); }}>New folder…</button>
 												<button type="button" class="danger" onclick={() => { menuPath = null; void remove(entry); }}>Delete recording</button>
 											</div>
 										{/if}
@@ -1522,6 +1615,20 @@
 				{/if}
 			</main>
 		</div>
+
+		{#if folderDraft !== null}
+			<div class="modal-backdrop" role="presentation" tabindex="-1" onclick={() => (folderDraft = null)} onkeydown={(event) => { if (event.key === "Escape") folderDraft = null; }}>
+				<div class="folder-dialog" role="dialog" aria-label="New folder" tabindex="-1" onclick={(event) => event.stopPropagation()} onkeydown={(event) => { event.stopPropagation(); if (event.key === "Escape") folderDraft = null; }}>
+					<h3>New folder</h3>
+					<p>Give the folder a name. Projects can be added from the ··· menu.</p>
+					<input bind:value={folderDraft} aria-label="Folder name" maxlength="80" onkeydown={(event) => { if (event.key === "Enter") commitFolder(); }} />
+					<div class="folder-dialog-actions">
+						<button class="ghost-cta" type="button" onclick={() => (folderDraft = null)}>Cancel</button>
+						<button class="record-cta" type="button" onclick={commitFolder}>Create folder</button>
+					</div>
+				</div>
+			</div>
+		{/if}
 
 		{#if toast}
 			<button class="toast" type="button" onclick={() => (toast = null)}>{toast}</button>
@@ -2528,6 +2635,71 @@
 		color: color-mix(in oklab, var(--muted) 70%, transparent);
 		font-size: 11px;
 	}
+	.folder-list {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		margin-top: 4px;
+	}
+	.folder-row {
+		display: flex;
+		align-items: center;
+		border-radius: 7px;
+	}
+	.folder-row:hover,
+	.folder-row.active {
+		background: var(--surface);
+	}
+	.folder-open {
+		display: flex;
+		min-width: 0;
+		flex: 1;
+		align-items: center;
+		gap: 9px;
+		height: 32px;
+		padding-inline: 8px;
+		border: 0;
+		border-radius: 7px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 12px;
+		text-align: left;
+		cursor: pointer;
+	}
+	.folder-row.active .folder-open {
+		color: var(--foreground);
+	}
+	.folder-open span:nth-child(2) {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.folder-count {
+		margin-left: auto;
+		color: color-mix(in oklab, var(--muted) 55%, transparent);
+		font-size: 10px;
+	}
+	.folder-remove {
+		width: 20px;
+		height: 20px;
+		margin-right: 4px;
+		border: 0;
+		border-radius: 5px;
+		background: transparent;
+		color: var(--muted);
+		font-size: 13px;
+		line-height: 1;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.folder-row:hover .folder-remove {
+		opacity: 1;
+	}
+	.folder-remove:hover {
+		background: color-mix(in oklab, var(--danger) 25%, transparent);
+		color: #fff;
+	}
 	.settings-link {
 		margin-top: auto;
 	}
@@ -2820,6 +2992,8 @@
 		box-shadow: 0 12px 30px rgb(0 0 0 / 32%);
 	}
 	.project-menu-popover button {
+		display: flex;
+		align-items: center;
 		height: 30px;
 		padding-inline: 9px;
 		border: 0;
@@ -2836,6 +3010,26 @@
 	}
 	.project-menu-popover button.danger {
 		color: #ff9b9b;
+	}
+	.menu-label {
+		margin: 5px 0 2px;
+		padding-inline: 9px;
+		color: var(--muted);
+		font-size: 9px;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.menu-folder-dot {
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		margin-right: 7px;
+		border-radius: 2px;
+	}
+	.menu-check {
+		float: right;
+		color: var(--accent);
 	}
 	.library-empty {
 		display: grid;
@@ -4187,6 +4381,48 @@
 		margin: -12px 0 16px;
 		color: var(--muted);
 		font-size: 11.5px;
+	}
+	.folder-dialog {
+		display: flex;
+		width: min(420px, calc(100vw - 60px));
+		flex-direction: column;
+		gap: 10px;
+		padding: 22px;
+		border: 1px solid var(--separator);
+		border-radius: 14px;
+		background: #0b0b0c;
+		box-shadow: 0 24px 64px rgb(0 0 0 / 28%);
+	}
+	.folder-dialog h3 {
+		margin: 0;
+		font-size: 16px;
+		font-weight: 600;
+	}
+	.folder-dialog p {
+		margin: 0;
+		color: var(--muted);
+		font-size: 11.5px;
+		line-height: 1.5;
+	}
+	.folder-dialog input {
+		height: 34px;
+		padding-inline: 10px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--surface);
+		color: var(--foreground);
+		font: inherit;
+		font-size: 12.5px;
+		outline: none;
+	}
+	.folder-dialog input:focus {
+		border-color: var(--accent);
+	}
+	.folder-dialog-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
+		margin-top: 4px;
 	}
 	.settings-static {
 		color: var(--muted);

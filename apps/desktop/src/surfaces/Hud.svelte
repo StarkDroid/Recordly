@@ -68,6 +68,12 @@
 		`${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`,
 	);
 	const sourceLabel = $derived(selectedSource?.name ?? "Pick source");
+	const micLabel = $derived(
+		micDevices.find((device) => device.deviceId === selectedMic)?.label ?? "Default microphone",
+	);
+	const cameraLabel = $derived(
+		cameraDevices.find((device) => device.deviceId === selectedCamera)?.label ?? "Default camera",
+	);
 
 	function setDelay(value: number) {
 		countdownDelay = value;
@@ -675,7 +681,7 @@
 						class="launch-icon-button hud-action"
 						type="button"
 						aria-label="Audio settings"
-						title="Audio settings"
+						title={microphoneEnabled ? micLabel : "Audio settings"}
 						data-active={microphoneEnabled || systemAudioEnabled}
 						onclick={() => togglePopover("mic")}
 					>
@@ -696,7 +702,7 @@
 						class="launch-icon-button hud-action"
 						type="button"
 						aria-label="Camera settings"
-						title="Camera settings"
+						title={webcamEnabled ? cameraLabel : "Camera settings"}
 						data-active={webcamEnabled}
 						onclick={() => togglePopover("cam")}
 					>
