@@ -125,7 +125,12 @@
 			const devices = await listInputDevices("audioinput", requestLabels);
 			if (devices.length > 0) {
 				micDevices = devices;
-				if (!devices.some((device) => device.deviceId === selectedMic)) {
+				const preferred = localStorage.getItem("recordly.audio.microphoneName");
+				const match = preferred
+					? devices.find((device) => device.label === preferred)
+					: undefined;
+				if (match) selectedMic = match.deviceId;
+				else if (!devices.some((device) => device.deviceId === selectedMic)) {
 					selectedMic = devices[0].deviceId;
 				}
 			}
@@ -140,7 +145,12 @@
 			const devices = await listInputDevices("videoinput", requestLabels);
 			if (devices.length > 0) {
 				cameraDevices = devices;
-				if (!devices.some((device) => device.deviceId === selectedCamera)) {
+				const preferred = localStorage.getItem("recordly.video.cameraName");
+				const match = preferred
+					? devices.find((device) => device.label === preferred)
+					: undefined;
+				if (match) selectedCamera = match.deviceId;
+				else if (!devices.some((device) => device.deviceId === selectedCamera)) {
 					selectedCamera = devices[0].deviceId;
 				}
 			}
@@ -324,6 +334,7 @@
 	}
 
 	async function pickSource() {
+		popover = null;
 		try {
 			await openWindow("source-selector");
 		} catch {
@@ -350,10 +361,21 @@
 	function reportRegions() {
 		if (!isTauri()) return;
 		const regions: HudRegion[] = [];
-		for (const element of document.querySelectorAll<HTMLElement>("[data-hud-interactive]")) {
-			const rect = element.getBoundingClientRect();
-			if (rect.width > 0 && rect.height > 0) {
-				regions.push({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
+		if (popover) {
+			// While a device or delay popover is open, take clicks across the
+			// overlay so every row is reachable even after the HUD is dragged.
+			regions.push({
+				x: 0,
+				y: 0,
+				width: window.innerWidth,
+				height: window.innerHeight,
+			});
+		} else {
+			for (const element of document.querySelectorAll<HTMLElement>("[data-hud-interactive]")) {
+				const rect = element.getBoundingClientRect();
+				if (rect.width > 0 && rect.height > 0) {
+					regions.push({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
+				}
 			}
 		}
 		void setHudInteractiveRegions(regions).catch(() => undefined);
@@ -413,6 +435,7 @@
 			if (event.key === "Escape") popover = null;
 		};
 		window.addEventListener("keydown", onKey);
+
 		window.addEventListener("pointermove", moveBar);
 		window.addEventListener("pointerup", finishBarDrag);
 		const onStorage = (event: StorageEvent) => {
@@ -485,6 +508,7 @@
 						onclick={() => {
 							microphoneEnabled = true;
 							selectedMic = device.deviceId;
+							localStorage.setItem("recordly.audio.microphoneName", device.label);
 							popover = null;
 						}}
 					>
@@ -526,6 +550,7 @@
 						onclick={() => {
 							webcamEnabled = true;
 							selectedCamera = device.deviceId;
+							localStorage.setItem("recordly.video.cameraName", device.label);
 							popover = null;
 						}}
 					>

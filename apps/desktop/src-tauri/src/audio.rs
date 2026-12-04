@@ -112,7 +112,12 @@ fn capture_loop(
                         continue;
                     };
                     let name = candidate.get_friendlyname().unwrap_or_default();
-                    if name.eq_ignore_ascii_case(wanted) {
+                    let name_lower = name.to_lowercase();
+                    let wanted_lower = wanted.to_lowercase();
+                    if name_lower == wanted_lower
+                        || name_lower.contains(&wanted_lower)
+                        || wanted_lower.contains(&name_lower)
+                    {
                         selected = Some(candidate);
                         break;
                     }

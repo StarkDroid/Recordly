@@ -233,8 +233,8 @@ fn strip_native_frame(window: &WebviewWindow) {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CAPTION, WS_MAXIMIZEBOX,
-        WS_MINIMIZEBOX, WS_SYSMENU, WS_THICKFRAME,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_BORDER, WS_CAPTION, WS_DLGFRAME,
+        WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU, WS_THICKFRAME,
     };
 
     let Ok(hwnd) = window.hwnd() else {
@@ -242,9 +242,13 @@ fn strip_native_frame(window: &WebviewWindow) {
     };
     unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-        let remove =
-            (WS_CAPTION.0 | WS_THICKFRAME.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0)
-                as isize;
+        let remove = (WS_CAPTION.0
+            | WS_THICKFRAME.0
+            | WS_SYSMENU.0
+            | WS_MINIMIZEBOX.0
+            | WS_MAXIMIZEBOX.0
+            | WS_BORDER.0
+            | WS_DLGFRAME.0) as isize;
         SetWindowLongPtrW(hwnd, GWL_STYLE, style & !remove);
         let _ = SetWindowPos(
             hwnd,
@@ -282,6 +286,7 @@ fn strip_native_frame(_window: &WebviewWindow) {}
 
 fn region_radius(kind: WindowKind) -> Option<f64> {
     match kind {
+        WindowKind::Editor => Some(0.0),
         WindowKind::SourceSelector | WindowKind::UpdateToast => Some(16.0),
         WindowKind::PermissionAccessory => Some(24.0),
         _ => None,
@@ -310,8 +315,17 @@ fn apply_window_region(window: &WebviewWindow, radius: f64) {
     if radius * 2 >= width || radius * 2 >= height {
         return;
     }
+    // A one-pixel inset removes the hairline Windows border from the editor.
+    let inset = if radius == 0 { 2 } else { 0 };
     unsafe {
-        let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
+        let region = CreateRoundRectRgn(
+            inset,
+            inset,
+            width + 1 - inset,
+            height + 1 - inset,
+            radius * 2,
+            radius * 2,
+        );
         if !region.is_invalid() {
             SetWindowRgn(hwnd, Some(region), true);
         }
@@ -536,7 +550,7 @@ fn create_window_with_visibility(
         .transparent(kind.transparent())
         .always_on_top(kind.always_on_top())
         .skip_taskbar(kind.skip_taskbar())
-        .shadow(matches!(kind, WindowKind::Editor))
+        .shadow(false)
         .visible(show)
         .position(placement.logical_x(), placement.logical_y())
         .inner_size(placement.logical_width(), placement.logical_height());
@@ -544,6 +558,7 @@ fn create_window_with_visibility(
     match kind {
         WindowKind::Editor => {
             builder = builder
+                .maximized(true)
                 .min_inner_size(
                     geometry::EDITOR_MIN_WIDTH / placement.scale_factor,
                     geometry::EDITOR_MIN_HEIGHT / placement.scale_factor,

@@ -3,7 +3,9 @@
 	import { convertFileSrc } from "@tauri-apps/api/core";
 	import { getCurrentWindow } from "@tauri-apps/api/window";
 	import { open, save } from "@tauri-apps/plugin-dialog";
+	import mark from "../assets/brand/recordly-mark.svg";
 	import Icon from "../lib/Icon.svelte";
+	import { listInputDevices, type InputDevice } from "../lib/devices";
 	import {
 		cancelExport,
 		deleteRecording,
@@ -166,6 +168,7 @@
 
 	let maximized = $state(false);
 	let view = $state<"home" | "editor">("home");
+	let librarySection = $state<"home" | "shared" | "raw">("home");
 	let recordings = $state<RecordingEntry[]>([]);
 	let selected = $state<RecordingEntry | null>(null);
 	let loading = $state(true);
@@ -175,6 +178,7 @@
 	let selectMode = $state(false);
 	let selectedPaths = $state<string[]>([]);
 	let sort = $state<"edited" | "name" | "size">("edited");
+	let menuPath = $state<string | null>(null);
 
 	let video = $state<HTMLVideoElement | null>(null);
 	let webcamEl = $state<HTMLVideoElement | null>(null);
@@ -188,7 +192,7 @@
 	let videoHeight = $state(1080);
 	let tool = $state<Tool>("scene");
 	let settingsOpen = $state(false);
-	let settingsSection = $state<"general" | "recording" | "motion" | "shortcuts">("general");
+	let settingsSection = $state<"general" | "recording" | "motion" | "shortcuts" | "files" | "advanced">("general");
 	let project = $state<ProjectState>(emptyProject());
 	let activeAnnotation = $state<string | null>(null);
 	let activeCaption = $state<string | null>(null);
@@ -221,6 +225,10 @@
 	let keyboardOpen = $state(false);
 	let importing = $state(false);
 	let captionExporting = $state<"srt" | "vtt" | null>(null);
+	let settingsMics = $state<InputDevice[]>([]);
+	let settingsCameras = $state<InputDevice[]>([]);
+	let preferredMic = $state(localStorage.getItem("recordly.audio.microphoneName") ?? "");
+	let preferredCamera = $state(localStorage.getItem("recordly.video.cameraName") ?? "");
 
 	const scene = $derived(project.scene);
 	const activeZh = $derived(project.zooms.find((region) => region.id === activeZoom) ?? null);
@@ -232,6 +240,7 @@
 	);
 
 	const filteredRecordings = $derived.by(() => {
+		if (librarySection === "shared") return [];
 		const term = search.trim().toLowerCase();
 		const now = Date.now();
 		let list = recordings.filter((entry) => {
@@ -412,6 +421,7 @@
 				.catch(() => undefined);
 		}
 		void refresh();
+		void loadSettingsDevices();
 		if (isTauri()) {
 			void onExportProgress((progress) => {
 				exportProgress = progress;
@@ -448,6 +458,19 @@
 			error = cause instanceof Error ? cause.message : String(cause);
 		} finally {
 			loading = false;
+		}
+	}
+
+	async function loadSettingsDevices() {
+		try {
+			const [mics, cameras] = await Promise.all([
+				listInputDevices("audioinput", true),
+				listInputDevices("videoinput", true),
+			]);
+			settingsMics = mics;
+			settingsCameras = cameras;
+		} catch {
+			// Device labels are optional in the settings sheet.
 		}
 	}
 
@@ -1357,14 +1380,26 @@
 
 		<div class="library-body">
 			<aside class="library-sidebar">
+				<div class="library-brand">
+					<img src={mark} alt="" />
+					<span>Recordly</span>
+				</div>
 				<button class="record-new" type="button" onclick={recordNew}>
 					<span class="record-dot"></span>
 					Record new
 				</button>
 				<nav class="library-nav" aria-label="Library">
-					<button class="nav-item active" type="button">
-						<Icon name="home" size={17} weight="fill" />
+					<button class:active={librarySection === "home"} class="nav-item" type="button" onclick={() => (librarySection = "home")}>
+						<Icon name="home" size={17} weight={librarySection === "home" ? "fill" : "regular"} />
 						Home
+					</button>
+					<button class:active={librarySection === "shared"} class="nav-item" type="button" onclick={() => (librarySection = "shared")}>
+						<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .7-7.9A5.5 5.5 0 0 0 7.1 9 4.5 4.5 0 0 0 7 18Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+						Shared
+					</button>
+					<button class:active={librarySection === "raw"} class="nav-item" type="button" onclick={() => (librarySection = "raw")}>
+						<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5M5 7.5 7.5 4h9L19 7.5M5 7.5h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /><path d="M9 11h6M9 15h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+						Raw
 					</button>
 					<div class="folders">
 						<div class="folders-head">
@@ -1383,7 +1418,10 @@
 			<main class="library-main">
 				<div class="project-head">
 					<div>
-						<h1>Your projects <span>{recordings.length} projects</span></h1>
+						<h1>
+							{librarySection === "shared" ? "Shared links" : librarySection === "raw" ? "Original recordings" : "Your projects"}
+							<span>{recordings.length} {librarySection === "raw" ? "recordings" : "projects"}</span>
+						</h1>
 					</div>
 				</div>
 				<div class="project-toolbar">
@@ -1424,17 +1462,18 @@
 				{:else if filteredRecordings.length === 0}
 					<div class="library-empty">
 						<div class="empty-icon">
-							<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="m9 9 6 3-6 3V9Z" fill="currentColor" /></svg>
+							<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" /><circle cx="9" cy="9.5" r="1.7" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="m4 18 5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
 						</div>
-						<h2>{search ? "No matching projects" : "No projects yet"}</h2>
-						<p>{search ? "Try a different search or filter." : "Record your first video or import an existing video to start a project."}</p>
+						<h2>{search ? "No matching projects" : librarySection === "shared" ? "No shared links yet" : librarySection === "raw" ? "No raw recordings yet" : "No projects yet"}</h2>
+						<p>{search ? "Try a different search or filter." : librarySection === "shared" ? "Shared links will appear here once cloud sharing is enabled." : "Record your first video or import an existing video to start a project."}</p>
 						<div class="empty-actions">
-							<button class="record-cta" type="button" onclick={recordNew}><span class="record-dot"></span>Record your first video</button>
-							<button class="ghost-cta" type="button" disabled={importing} onclick={() => void importVideo()}>Import video</button>
+							{#if librarySection !== "shared"}
+								<button class="record-cta" type="button" onclick={recordNew}><span class="record-dot"></span>Record your first video</button>
+								<button class="ghost-cta" type="button" disabled={importing} onclick={() => void importVideo()}>Import video</button>
+							{/if}
 						</div>
 					</div>
 				{:else}
-					<p class="project-section-title">All</p>
 					<div class="project-grid">
 						{#each filteredRecordings as entry (entry.path)}
 							<div class:selected={selectedPaths.includes(entry.path)} class="project-card">
@@ -1453,14 +1492,29 @@
 											</span>
 										{/if}
 									</span>
-									<span class="project-card-meta">
-										<span class="project-name">{entry.name}</span>
-										<span class="project-sub">{formatDate(entry.createdAtMs)} · {formatSize(entry.sizeBytes)}</span>
-									</span>
 								</button>
-								<div class="project-card-actions">
-									<button type="button" title="Reveal in Explorer" onclick={() => revealRecording(entry.path)}>Reveal</button>
-									<button type="button" title="Delete recording" onclick={() => void remove(entry)}>Delete</button>
+								<div class="project-caption">
+									<div class="project-caption-main">
+										<button class="project-name" type="button" title={entry.name} onclick={() => (selectMode ? toggleSelected(entry.path) : void openRecording(entry))}>{entry.name}</button>
+										<div class="project-meta-row">
+											<span class="project-avatar">R</span>
+											<span class="project-date">{formatDate(entry.createdAtMs)}</span>
+											<span class="project-local">Local only</span>
+											<span class="project-size">{formatSize(entry.sizeBytes)}</span>
+										</div>
+									</div>
+									<div class="project-menu-anchor">
+										<button class="project-menu" type="button" aria-label={`Options for ${entry.name}`} onclick={(event) => { event.stopPropagation(); menuPath = menuPath === entry.path ? null : entry.path; }}>
+											<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /><circle cx="19" cy="12" r="1.6" fill="currentColor" /></svg>
+										</button>
+										{#if menuPath === entry.path}
+											<div class="project-menu-popover">
+												<button type="button" onclick={() => { menuPath = null; void openRecording(entry); }}>Open project</button>
+												<button type="button" onclick={() => { menuPath = null; revealRecording(entry.path); }}>Reveal in Explorer</button>
+												<button type="button" class="danger" onclick={() => { menuPath = null; void remove(entry); }}>Delete recording</button>
+											</div>
+										{/if}
+									</div>
 								</div>
 							</div>
 						{/each}
@@ -2168,8 +2222,23 @@
 		<div class="settings-modal" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1" onclick={(event) => event.stopPropagation()} onkeydown={(event) => event.stopPropagation()}>
 			<aside class="settings-nav">
 				<button class="modal-close" type="button" aria-label="Close settings" onclick={() => (settingsOpen = false)}>×</button>
-				{#each [{ id: "general", label: "General" }, { id: "recording", label: "Recording" }, { id: "motion", label: "Motion" }, { id: "shortcuts", label: "Shortcuts" }] as item (item.id)}
-					<button class:active={settingsSection === item.id} type="button" onclick={() => (settingsSection = item.id as typeof settingsSection)}>{item.label}</button>
+				{#each [{ id: "general", label: "General", icon: "gear" }, { id: "recording", label: "Recording", icon: "camera" }, { id: "motion", label: "Motion", icon: "motion" }, { id: "shortcuts", label: "Shortcuts", icon: "keyboard" }, { id: "files", label: "Files", icon: "folder" }, { id: "advanced", label: "Advanced", icon: "sliders" }] as item (item.id)}
+					<button class:active={settingsSection === item.id} type="button" onclick={() => (settingsSection = item.id as typeof settingsSection)}>
+						{#if item.icon === "gear"}
+							<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l1.8-1.3-1.6-2.8-2.2.8a7.5 7.5 0 0 0-2.6-1.5L14.4 3h-3.2l-.4 2.7A7.5 7.5 0 0 0 8.2 7l-2.2-.8-1.6 2.8 1.8 1.3a7.7 7.7 0 0 0 0 3l-1.8 1.3 1.6 2.8 2.2-.8a7.5 7.5 0 0 0 2.6 1.5l.4 2.7h3.2l.4-2.7a7.5 7.5 0 0 0 2.6-1.5l2.2.8 1.6-2.8-1.8-1.3Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
+						{:else if item.icon === "camera"}
+							<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="m16 10 5-3v10l-5-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+						{:else if item.icon === "motion"}
+							<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c3-8 5 2 8-6s5 6 8-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+						{:else if item.icon === "keyboard"}
+							<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+						{:else if item.icon === "folder"}
+							<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5v-10Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+						{:else}
+							<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /><circle cx="9" cy="7" r="2" fill="currentColor" /><circle cx="15" cy="12" r="2" fill="currentColor" /><circle cx="8" cy="17" r="2" fill="currentColor" /></svg>
+						{/if}
+						{item.label}
+					</button>
 				{/each}
 			</aside>
 			<div class="settings-content">
@@ -2202,23 +2271,70 @@
 						<div><strong>Recording HUD</strong><span>Restore the bar to the bottom centre.</span></div>
 						<button type="button" onclick={resetHudPosition}>Reset position</button>
 					</div>
+					<div class="settings-card row-card">
+						<div><strong>Keyboard shortcuts</strong><span>Review every editor and recording shortcut.</span></div>
+						<button type="button" onclick={() => (settingsSection = "shortcuts")}>Customize</button>
+					</div>
 				{:else if settingsSection === "recording"}
 					<h2>Recording</h2>
+					<p class="settings-lead">These preferences apply to new recordings.</p>
 					<div class="settings-card list-card">
 						<label class="settings-row"><span><strong>Countdown</strong><em>Wait three seconds before recording starts.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
 						<label class="settings-row"><span><strong>System audio</strong><em>Include desktop audio in new recordings.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Microphone</strong><em>Include the default microphone in new recordings.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Microphone</strong><em>Include a microphone in new recordings.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Camera</strong><em>Include the webcam in new recordings.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Capture cursor</strong><em>Store cursor telemetry for cursor styling.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Hide controls from captured video</strong><em>The HUD stays visible on your desktop.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+					</div>
+					<h3>Devices</h3>
+					<div class="settings-card row-card"><div><strong>Microphone</strong><span>Used when microphone capture is enabled.</span></div>
+						<select aria-label="Microphone device" value={preferredMic} onchange={(event) => { preferredMic = event.currentTarget.value; if (preferredMic) localStorage.setItem("recordly.audio.microphoneName", preferredMic); else localStorage.removeItem("recordly.audio.microphoneName"); }}>
+							<option value="">System default</option>
+							{#each settingsMics as device (device.deviceId)}<option value={device.label}>{device.label}</option>{/each}
+						</select>
+					</div>
+					<div class="settings-card row-card"><div><strong>Camera</strong><span>Used when the floating camera preview is enabled.</span></div>
+						<select aria-label="Camera device" value={preferredCamera} onchange={(event) => { preferredCamera = event.currentTarget.value; if (preferredCamera) localStorage.setItem("recordly.video.cameraName", preferredCamera); else localStorage.removeItem("recordly.video.cameraName"); }}>
+							<option value="">System default</option>
+							{#each settingsCameras as device (device.deviceId)}<option value={device.label}>{device.label}</option>{/each}
+						</select>
 					</div>
 					<h3>Quality</h3>
 					<div class="settings-card row-card"><div><strong>Frame rate</strong><span>Recordings capture at 60 fps.</span></div><select aria-label="Recording frame rate"><option>60 fps</option><option>30 fps</option></select></div>
-					<div class="settings-card row-card"><div><strong>Bitrate</strong><span>H.264 at 20 Mbps, source resolution.</span></div><select aria-label="Recording bitrate"><option>20 Mbps</option></select></div>
+					<div class="settings-card row-card"><div><strong>Bitrate</strong><span>H.264 at 20 Mbps, source resolution.</span></div><select aria-label="Recording bitrate"><option>20 Mbps</option><option>12 Mbps</option><option>8 Mbps</option></select></div>
 				{:else if settingsSection === "motion"}
 					<h2>Motion</h2>
+					<p class="settings-lead">Changes affect this project and are remembered for new projects.</p>
 					<div class="settings-card list-card">
 						<label class="settings-row"><span><strong>Reduce motion</strong><em>Minimise interface animation.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Automatically add zooms</strong><em>Add zooms to new recordings as they are captured.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Connect neighbouring zooms</strong><em>Smooth consecutive zoom regions into a continuous move.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
 						<label class="settings-row"><span><strong>Animated zoom</strong><em>Ease zoom regions in and out.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
 						<label class="settings-row"><span><strong>Cursor smoothing</strong><em>Smooth cursor movement in the preview.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
 					</div>
+					<h3>Presets</h3>
+					<div class="motion-preset-grid">
+						<button type="button" class="active"><strong>Default</strong><span>Balanced zooms and cursor smoothing</span></button>
+						<button type="button"><strong>Subtle</strong><span>Gentle camera moves</span></button>
+						<button type="button"><strong>Dynamic</strong><span>Faster zooms and bounce</span></button>
+					</div>
+				{:else if settingsSection === "files"}
+					<h2>Files</h2>
+					<p class="settings-lead">Changing these locations affects future recordings and projects.</p>
+					<div class="settings-card row-card"><div><strong>Recordings folder</strong><span>%USERPROFILE%\Videos\Recordly</span></div><button type="button" onclick={() => selected && revealRecording(selected.path)}>Open folder</button></div>
+					<div class="settings-card row-card"><div><strong>Projects folder</strong><span>%USERPROFILE%\Videos\Recordly</span></div><button type="button" onclick={() => selected && revealRecording(selected.path)}>Open folder</button></div>
+					<div class="settings-card row-card"><div><strong>Exports</strong><span>Ask where to save each export.</span></div><span class="settings-static">Save dialog</span></div>
+					<div class="settings-card row-card"><div><strong>Thumbnails</strong><span>Generated next to each recording as a JPG.</span></div><span class="settings-static">Enabled</span></div>
+				{:else if settingsSection === "advanced"}
+					<h2>Advanced</h2>
+					<div class="settings-card list-card">
+						<label class="settings-row"><span><strong>Hardware acceleration</strong><em>Use the Windows Graphics Capture encoder.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Diagnostics</strong><em>Write ffmpeg diagnostics when an export fails.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+					</div>
+					<h3>Maintenance</h3>
+					<div class="settings-card row-card"><div><strong>Recording HUD</strong><span>Restore the floating bar to the bottom centre.</span></div><button type="button" onclick={resetHudPosition}>Reset position</button></div>
+					<div class="settings-card row-card"><div><strong>Onboarding</strong><span>Show the intro and permission walkthrough again.</span></div><button type="button" onclick={() => { settingsOpen = false; void showWindow("onboarding-intro"); }}>Show intro</button></div>
+					<div class="settings-card row-card"><div><strong>App version</strong><span>Recordly 2.0.0 · Tauri 2</span></div><span class="settings-static">Up to date</span></div>
 				{:else}
 					<h2>Shortcuts</h2>
 					<div class="settings-card list-card">
@@ -2302,12 +2418,27 @@
 	}
 	.library-sidebar {
 		display: flex;
-		width: 232px;
+		width: 224px;
 		flex-shrink: 0;
 		flex-direction: column;
-		gap: 10px;
-		padding: 18px 14px;
+		gap: 8px;
+		padding: 16px;
 		background: #050505;
+	}
+	.library-brand {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		height: 30px;
+		margin-bottom: 10px;
+		padding-inline: 6px;
+		font-size: 13.5px;
+		font-weight: 600;
+		letter-spacing: -0.01em;
+	}
+	.library-brand img {
+		width: 22px;
+		height: 22px;
 	}
 	.record-new,
 	.record-cta {
@@ -2315,9 +2446,9 @@
 		align-items: center;
 		justify-content: center;
 		gap: 9px;
-		height: 42px;
+		height: 38px;
 		border: 0;
-		border-radius: 10px;
+		border-radius: 9px;
 		background: #0a84ff;
 		color: #fff;
 		font: inherit;
@@ -2329,6 +2460,9 @@
 		height: 38px;
 		padding-inline: 18px;
 		background: var(--accent);
+	}
+	.record-new {
+		margin-bottom: 12px;
 	}
 	.record-dot {
 		width: 13px;
@@ -2402,15 +2536,15 @@
 		min-width: 0;
 		flex: 1;
 		flex-direction: column;
-		margin: 10px 10px 10px 0;
-		padding: 26px 30px 30px;
+		margin: 26px 8px 8px 0;
+		padding: 30px 40px 40px;
 		overflow-y: auto;
-		border-radius: 18px;
+		border-radius: 16px;
 		background: var(--surface);
 	}
 	.project-head h1 {
 		margin: 0;
-		font-size: 22px;
+		font-size: 20px;
 		font-weight: 600;
 		letter-spacing: -0.02em;
 	}
@@ -2424,14 +2558,14 @@
 	.project-toolbar {
 		display: flex;
 		gap: 12px;
-		margin-top: 20px;
+		margin-top: 16px;
 	}
 	.search-field {
 		display: flex;
 		flex: 1;
 		align-items: center;
 		gap: 9px;
-		height: 40px;
+		height: 42px;
 		padding-inline: 13px;
 		border-radius: 10px;
 		background: var(--background);
@@ -2515,28 +2649,24 @@
 		font: inherit;
 		font-size: 12px;
 	}
-	.project-section-title {
-		margin: 26px 0 12px;
-		font-size: 13px;
-		font-weight: 600;
-	}
 	.project-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-		gap: 16px;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+		gap: 34px 36px;
+		margin-top: 26px;
+	}
+	@media (min-width: 1440px) {
+		.project-grid {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
 	}
 	.project-card {
-		overflow: hidden;
-		border: 1px solid var(--border);
-		border-radius: 12px;
-		background: var(--background);
-		transition: border-color 120ms ease;
+		position: relative;
+		min-width: 0;
 	}
-	.project-card:hover {
-		border-color: var(--separator);
-	}
-	.project-card.selected {
-		border-color: var(--accent);
+	.project-card.selected .project-thumb {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
 	}
 	.project-open {
 		display: flex;
@@ -2554,12 +2684,18 @@
 		display: block;
 		aspect-ratio: 16 / 9;
 		overflow: hidden;
+		border-radius: 12px;
 		background: #0b1220;
+		box-shadow: 0 1px 0 rgb(255 255 255 / 5%) inset;
 	}
 	.project-thumb img {
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+		transition: transform 180ms ease;
+	}
+	.project-card:hover .project-thumb img {
+		transform: scale(1.015);
 	}
 	.project-thumb-fallback {
 		display: grid;
@@ -2585,56 +2721,128 @@
 		border-color: var(--accent);
 		background: var(--accent);
 	}
-	.project-card-meta {
+	.project-caption {
 		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 10px;
+		padding-top: 12px;
+	}
+	.project-caption-main {
+		display: flex;
+		min-width: 0;
+		flex: 1;
 		flex-direction: column;
-		gap: 3px;
-		padding: 11px 13px 7px;
+		gap: 6px;
 	}
 	.project-name {
+		display: -webkit-box;
 		overflow: hidden;
-		font-size: 12.5px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--foreground);
+		font: inherit;
+		font-size: 13.5px;
 		font-weight: 500;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		line-height: 1.35;
+		text-align: left;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		cursor: pointer;
 	}
-	.project-sub {
+	.project-meta-row {
+		display: flex;
+		min-width: 0;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 7px;
 		color: var(--muted);
+		font-size: 11px;
+	}
+	.project-avatar {
+		display: grid;
+		place-items: center;
+		width: 18px;
+		height: 18px;
+		border-radius: 50%;
+		background: color-mix(in oklab, var(--accent) 30%, var(--surface));
+		color: var(--foreground);
+		font-size: 8px;
+		font-weight: 700;
+	}
+	.project-date {
+		font-size: 11px;
+	}
+	.project-local {
+		padding: 2px 7px;
+		border-radius: 999px;
+		background: var(--default);
+		color: var(--muted);
+		font-size: 10px;
+	}
+	.project-size {
 		font-size: 10.5px;
 	}
-	.project-card-actions {
+	.project-menu-anchor {
+		position: relative;
+		flex-shrink: 0;
+	}
+	.project-menu {
+		display: grid;
+		place-items: center;
+		width: 30px;
+		height: 30px;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.project-menu:hover {
+		background: var(--default-hover);
+		color: var(--foreground);
+	}
+	.project-menu-popover {
+		position: absolute;
+		top: calc(100% + 4px);
+		right: 0;
+		z-index: 30;
 		display: flex;
-		justify-content: flex-end;
-		gap: 2px;
-		padding: 0 8px 8px;
-		opacity: 0;
-		transition: opacity 120ms ease;
+		width: 180px;
+		flex-direction: column;
+		gap: 1px;
+		padding: 5px;
+		border: 1px solid var(--separator);
+		border-radius: 10px;
+		background: var(--overlay);
+		box-shadow: 0 12px 30px rgb(0 0 0 / 32%);
 	}
-	.project-card:hover .project-card-actions,
-	.project-card:focus-within .project-card-actions {
-		opacity: 1;
-	}
-	.project-card-actions button {
-		height: 26px;
-		padding-inline: 8px;
+	.project-menu-popover button {
+		height: 30px;
+		padding-inline: 9px;
 		border: 0;
 		border-radius: 6px;
 		background: transparent;
-		color: var(--muted);
+		color: var(--foreground);
 		font: inherit;
-		font-size: 10.5px;
+		font-size: 11.5px;
+		text-align: left;
 		cursor: pointer;
 	}
-	.project-card-actions button:hover {
-		background: var(--surface);
-		color: var(--foreground);
+	.project-menu-popover button:hover {
+		background: var(--default-hover);
+	}
+	.project-menu-popover button.danger {
+		color: #ff9b9b;
 	}
 	.library-empty {
 		display: grid;
 		flex: 1;
-		place-items: center;
-		align-content: center;
-		padding: 70px 20px;
+		place-items: start center;
+		align-content: start;
+		padding: 76px 20px 40px;
 		text-align: center;
 	}
 	.empty-icon {
@@ -3900,18 +4108,18 @@
 		z-index: 100;
 		display: grid;
 		place-items: center;
-		background: rgb(0 0 0 / 62%);
-		backdrop-filter: blur(6px);
+		background: rgb(0 0 0 / 42%);
+		backdrop-filter: blur(10px);
 	}
 	.settings-modal {
 		display: flex;
 		width: min(900px, calc(100vw - 80px));
 		height: min(720px, calc(100vh - 100px));
 		overflow: hidden;
-		border: 1px solid var(--separator);
+		border: 1px solid rgb(255 255 255 / 8%);
 		border-radius: 16px;
 		background: #0b0b0c;
-		box-shadow: 0 40px 100px rgb(0 0 0 / 65%);
+		box-shadow: 0 24px 64px rgb(0 0 0 / 28%);
 	}
 	.settings-nav {
 		position: relative;
@@ -3939,6 +4147,9 @@
 		cursor: pointer;
 	}
 	.settings-nav button:not(.modal-close) {
+		display: flex;
+		align-items: center;
+		gap: 10px;
 		height: 36px;
 		padding-inline: 12px;
 		border: 0;
@@ -3971,6 +4182,46 @@
 		margin: 22px 0 10px;
 		font-size: 12px;
 		font-weight: 600;
+	}
+	.settings-lead {
+		margin: -12px 0 16px;
+		color: var(--muted);
+		font-size: 11.5px;
+	}
+	.settings-static {
+		color: var(--muted);
+		font-size: 11px;
+	}
+	.motion-preset-grid {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 8px;
+	}
+	.motion-preset-grid button {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		padding: 12px;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--background);
+		color: var(--foreground);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.motion-preset-grid button.active {
+		border-color: color-mix(in oklab, var(--accent) 60%, transparent);
+		background: color-mix(in oklab, var(--accent) 14%, var(--background));
+	}
+	.motion-preset-grid strong {
+		font-size: 11.5px;
+		font-weight: 600;
+	}
+	.motion-preset-grid span {
+		color: var(--muted);
+		font-size: 10px;
+		line-height: 1.4;
 	}
 	.settings-card {
 		margin-bottom: 10px;
