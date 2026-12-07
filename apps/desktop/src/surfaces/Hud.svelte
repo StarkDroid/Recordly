@@ -2,7 +2,7 @@
 	import { onMount } from "svelte";
 	import Icon from "../lib/Icon.svelte";
 	import { listInputDevices, type InputDevice } from "../lib/devices";
-	import { settings, updateSettings } from "../lib/settings.svelte";
+	import { reloadSettings, settings, updateSettings } from "../lib/settings.svelte";
 	import {
 		getAudioLevel,
 		getSelectedSource,
@@ -477,6 +477,12 @@
 		window.addEventListener("pointerup", finishBarDrag);
 		const onStorage = (event: StorageEvent) => {
 			if (event.key === "recordly.hud.offset") barOffset = loadBarOffset();
+			if (event.key === "recordly.settings.v1") {
+				reloadSettings();
+				microphoneEnabled = settings.microphone;
+				systemAudioEnabled = settings.systemAudio;
+				webcamEnabled = settings.camera;
+			}
 		};
 		window.addEventListener("storage", onStorage);
 

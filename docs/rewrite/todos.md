@@ -82,7 +82,9 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
 - [x] **done** Recording thumbnail and HUD finalizing/error states.
 - [x] **done** Editor project library with open, delete and reveal.
 - [x] **done** Single-recording playback, scrubbing and timeline shell.
-- [x] **done** Microphone device selection by device name.\n- [ ] **next** Microphone audio level meters.
+- [x] **done** Microphone device selection using native WASAPI device names.
+- [x] **done** Microphone audio level meters in the HUD, driven by the capture
+      peak level.
 - [ ] **next** Interruption recovery and recorder edge cases.
 - [x] **done** Webcam capture, floating preview and editor PiP.
 - [ ] **next** Streaming recording writes and recovery.
@@ -95,20 +97,34 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
 - [x] **done** Editor shell: header, preview stage, timeline, inspector, library.
 - [x] **done** Single-recording playback and scrubbing.
 - [x] **done** Timeline zoom and pan.
-- [x] **done** Trim, split and a single clip track.\n- [ ] **next** Merge, reorder, multi-track and snapping.
+- [x] **done** Trim, split and a single clip track.
+- [x] **done** Trim snapping to the playhead, splits, annotations, captions and
+      zoom regions.
+- [ ] **next** Merge, reorder and multi-track clips.
 - [x] **done** Undo and redo.
 - [x] **done** Auto zoom from cursor clicks and manual zoom regions.
-- [x] **done** Text, arrow and blur annotations in the preview and timeline.\n- [ ] **next** Image annotations and exporting every annotation kind.
+- [x] **done** Text, arrow, blur and image annotations in the preview and
+      timeline.
+- [x] **done** Export text, image, arrow and blur annotations.
 - [x] **done** Caption editing, styling and SRT/VTT export.\n- [ ] **next** Caption generation.
 - [x] **done** Audio volume, mute and fades.\n- [ ] **next** Multi-track audio.
 - [x] **done** Webcam size, position, mirror, radius and export overlay.
-- [x] **done** Colour and gradient backgrounds, blur, padding, shadow and radius.\n- [x] **done** Image wallpapers.\n- [ ] **next** Video wallpapers.
+- [x] **done** Colour and gradient backgrounds, blur, padding, shadow and radius.
+- [x] **done** Image wallpapers from the bundled reference library.
+- [x] **done** Video wallpapers in the preview and the export.
 - [x] **done** Aspect ratio presets and crop controls.
 - [x] **done** Cursor styling in the preview and in exported MP4s.
 - [x] **done** Save, autosave and `.bak` recovery.\n- [ ] **next** Save as and relink.
-- [x] **done** Library search, filters, sorting, import, delete and reveal.\n- [ ] **next** Library folders and cleanup.
+- [x] **done** Library search, filters, sorting, import, delete and reveal.
+- [x] **done** Library folders: create, delete, assign and filter projects.
+- [ ] **next** Library cleanup of orphaned sidecars and missing files.
 - [ ] **next** Presets for motion, captions and backgrounds.
 - [x] **done** Settings and shortcut reference UI.
+- [x] **done** Shared typed settings store wired across the editor and HUD,
+      including theme, devices, quality and motion.
+- [x] **done** Reference assets bundled: DM Sans and TikTok Sans, appearance
+      previews, wallpapers, cursors, aspect-ratio icons and the onboarding
+      demo video.
 - [x] **done** Keyboard shortcuts.
 - [ ] **next** 14 locales and i18n plumbing.
 - [ ] **next** Accessibility: keyboard navigation, focus and reduced motion.

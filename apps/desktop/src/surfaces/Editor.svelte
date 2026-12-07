@@ -84,7 +84,18 @@
 		hideWhenIdle: boolean;
 	}
 	interface FrameState {
-		aspect: "auto" | "16:9" | "9:16" | "1:1" | "4:3" | "21:9";
+		aspect:
+			| "auto"
+			| "16:9"
+			| "9:16"
+			| "1:1"
+			| "4:3"
+			| "3:2"
+			| "5:4"
+			| "4:5"
+			| "3:4"
+			| "2:3"
+			| "21:9";
 		crop: { x: number; y: number; w: number; h: number };
 	}
 	interface WebcamState {
@@ -312,18 +323,16 @@
 		return list;
 	});
 
-	const aspectRatio = $derived.by(() => {
-		const ratios: Record<string, number> = {
-			"16:9": 16 / 9,
-			"9:16": 9 / 16,
-			"1:1": 1,
-			"4:3": 4 / 3,
-			"21:9": 21 / 9,
-		};
-		const selected = ratios[project.frame.aspect];
-		if (selected) return selected;
-		return videoHeight ? videoWidth / videoHeight : 16 / 9;
-	});
+	function aspectRatioValue(aspect: FrameState["aspect"]): number | null {
+		if (aspect === "auto") return null;
+		const [width, height] = aspect.split(":").map(Number);
+		return width && height ? width / height : null;
+	}
+
+	const aspectRatio = $derived(
+		aspectRatioValue(project.frame.aspect) ??
+			(videoHeight ? videoWidth / videoHeight : 16 / 9),
+	);
 	const trimStartPct = $derived(duration > 0 ? (project.trimStart / duration) * 100 : 0);
 	const trimEndPct = $derived(duration > 0 ? (project.trimEnd / duration) * 100 : 100);
 	const playheadPct = $derived(duration > 0 ? (currentTime / duration) * 100 : 0);
@@ -808,15 +817,38 @@
 		redoStack = [];
 	}
 
+	function snapPoints(): number[] {
+		const points = [0, duration, currentTime, project.trimStart, project.trimEnd];
+		points.push(...project.splits);
+		for (const annotation of project.annotations) points.push(annotation.start, annotation.end);
+		for (const caption of project.captions) points.push(caption.start, caption.end);
+		for (const zoom of project.zooms) points.push(zoom.start, zoom.end);
+		return points;
+	}
+
+	function snapTime(time: number, tolerance: number): number {
+		let best = time;
+		let bestDistance = tolerance;
+		for (const point of snapPoints()) {
+			const distance = Math.abs(point - time);
+			if (distance < bestDistance) {
+				best = point;
+				bestDistance = distance;
+			}
+		}
+		return best;
+	}
+
 	function updateDrag(event: PointerEvent) {
 		if (!drag) return;
 		if (drag.kind === "trim-start" || drag.kind === "trim-end") {
 			if (!timelineContent || duration <= 0) return;
 			const rect = timelineContent.getBoundingClientRect();
-			const time = Math.max(
+			const raw = Math.max(
 				0,
 				Math.min(duration, ((event.clientX - rect.left) / Math.max(1, rect.width)) * duration),
 			);
+			const time = snapTime(raw, (duration / Math.max(1, rect.width)) * 8);
 			project = {
 				...project,
 				trimStart:
@@ -1263,17 +1295,8 @@
 						: exportResolution === "uhd"
 							? { width: 3840, height: 2160 }
 							: {};
-		if (project.frame.aspect !== "auto") {
-			const ratio =
-				project.frame.aspect === "16:9"
-					? 16 / 9
-					: project.frame.aspect === "9:16"
-						? 9 / 16
-						: project.frame.aspect === "4:3"
-							? 4 / 3
-							: project.frame.aspect === "21:9"
-								? 21 / 9
-								: 1;
+		const ratio = aspectRatioValue(project.frame.aspect);
+		if (ratio) {
 			const base = Math.max(dimensions.width ?? 1920, dimensions.height ?? 1080);
 			const width = ratio >= 1 ? base : Math.round((base * ratio) / 2) * 2;
 			const height = ratio >= 1 ? Math.round(base / ratio / 2) * 2 : base;
@@ -1865,6 +1888,11 @@
 							<option value="9:16">9:16</option>
 							<option value="1:1">1:1</option>
 							<option value="4:3">4:3</option>
+							<option value="3:2">3:2</option>
+							<option value="5:4">5:4</option>
+							<option value="4:5">4:5</option>
+							<option value="3:4">3:4</option>
+							<option value="2:3">2:3</option>
 							<option value="21:9">21:9</option>
 						</select>
 					</label>
@@ -2621,7 +2649,7 @@
 		height: 42px;
 		padding-inline: 18px 6px;
 		border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
-		background: #050505;
+		background: var(--background-deep);
 	}
 	.library-title {
 		font-size: 12px;
@@ -2664,7 +2692,7 @@
 		flex-direction: column;
 		gap: 8px;
 		padding: 16px;
-		background: #050505;
+		background: var(--background-deep);
 	}
 	.library-brand {
 		display: flex;
@@ -3248,7 +3276,7 @@
 		height: 52px;
 		padding-inline: 16px 8px;
 		border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
-		background: #050505;
+		background: var(--background-deep);
 	}
 	.titlebar-left {
 		display: flex;
@@ -3345,7 +3373,7 @@
 		padding: 18px;
 		border: 1px solid var(--separator);
 		border-radius: 14px;
-		background: #0c0c0c;
+		background: var(--panel-deep);
 		box-shadow: 0 24px 70px rgb(0 0 0 / 60%);
 	}
 	.panel-eyebrow {
@@ -3527,7 +3555,7 @@
 		gap: 7px;
 		padding-block: 14px 12px;
 		border-right: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
-		background: #050505;
+		background: var(--background-deep);
 	}
 	.rail-button {
 		display: grid;
@@ -3616,7 +3644,7 @@
 		padding: 14px;
 		border: 1px solid var(--separator);
 		border-radius: 12px;
-		background: #0c0c0c;
+		background: var(--panel-deep);
 		box-shadow: 0 20px 60px rgb(0 0 0 / 55%);
 	}
 	.crop-head {
@@ -4308,7 +4336,7 @@
 		height: 172px;
 		flex-shrink: 0;
 		border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
-		background: #050505;
+		background: var(--background-deep);
 	}
 	.timeline-ruler {
 		position: relative;
@@ -4452,7 +4480,7 @@
 		overflow: hidden;
 		border: 1px solid rgb(255 255 255 / 8%);
 		border-radius: 16px;
-		background: #0b0b0c;
+		background: var(--dialog-background);
 		box-shadow: 0 24px 64px rgb(0 0 0 / 28%);
 	}
 	.settings-nav {
@@ -4530,7 +4558,7 @@
 		padding: 22px;
 		border: 1px solid var(--separator);
 		border-radius: 14px;
-		background: #0b0b0c;
+		background: var(--dialog-background);
 		box-shadow: 0 24px 64px rgb(0 0 0 / 28%);
 	}
 	.folder-dialog h3 {
@@ -4749,7 +4777,7 @@
 		padding: 22px;
 		border: 1px solid var(--separator);
 		border-radius: 14px;
-		background: #0b0b0c;
+		background: var(--dialog-background);
 		box-shadow: 0 30px 90px rgb(0 0 0 / 60%);
 	}
 	.shortcuts-popover h3 {

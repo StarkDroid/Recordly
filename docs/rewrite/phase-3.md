@@ -2,8 +2,8 @@
 
 Phase 3 now covers the reference editor shell, project library, scene styling,
 timeline editing, annotations, captions, cursor styling, zoom regions and
-export. Generated captions, webcam editing, video wallpapers and project
-relinking remain.
+export. Generated captions, multi-track audio, timeline merge/reorder and
+project relinking remain.
 
 ## Delivered
 
@@ -51,6 +51,15 @@ relinking remain.
 - **Projects**
   - autosave to `<recording>.recordly.json`
   - previous project kept as `.bak` and restored if the JSON is broken
+  - local folders with create, delete, assignment and filtering
+- **Preferences**
+  - one typed store shared by the editor and HUD
+  - light, dark and system themes with the reference appearance previews
+  - device, quality, countdown and motion settings that persist
+- **Assets**
+  - the reference DM Sans and TikTok Sans fonts
+  - the bundled wallpaper library, including video wallpapers
+  - the reference cursor set, aspect-ratio artwork and onboarding demo
 - **Export**
   - save dialog with format-aware names
   - MP4 (HD/FHD/QHD/4K) and GIF
@@ -67,13 +76,15 @@ relinking remain.
 
 ## Known gaps
 
-- Video wallpapers and frame borders.
-- Generated captions and caption presets.
-- Image, arrow and blur annotation export.
+- Frame borders and decoration presets.
+- Generated captions and caption/background presets.
 - Multi-track audio and per-clip gain.
 - Webcam capture needs validation on real hardware.
-- Project relink/save-as and library folders.
+- Project relink/save-as and library cleanup.
+- Timeline merge, reorder and multi-track clips.
 - 14 locales and a full accessibility pass.
+- The light theme uses the reference tokens but still needs a full visual
+  audit of every panel.
 - Packaged builds bundle ffmpeg/ffprobe from `resources/` when
   `npm run prepare:media` can find them; otherwise `PATH`/`RECORDLY_FFMPEG_PATH`
   is used.
