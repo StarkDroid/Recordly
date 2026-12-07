@@ -616,6 +616,20 @@
 		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 	}
 
+	let settingsReturnFocus: HTMLElement | null = null;
+
+	function openSettings() {
+		settingsReturnFocus = document.activeElement as HTMLElement | null;
+		settingsOpen = true;
+	}
+
+	function closeSettings() {
+		settingsOpen = false;
+		const target = settingsReturnFocus;
+		settingsReturnFocus = null;
+		queueMicrotask(() => target?.focus?.());
+	}
+
 	function chooseTheme(theme: "system" | "dark" | "light") {
 		updateSettings({ theme });
 		applyTheme();
@@ -1784,7 +1798,7 @@
 						{/if}
 					</div>
 				</nav>
-				<button class="nav-item settings-link" type="button" onclick={() => (settingsOpen = true)}>
+				<button class="nav-item settings-link" type="button" onclick={openSettings}>
 					<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l1.8-1.3-1.6-2.8-2.2.8a7.5 7.5 0 0 0-2.6-1.5L14.4 3h-3.2l-.4 2.7A7.5 7.5 0 0 0 8.2 7l-2.2-.8-1.6 2.8 1.8 1.3a7.7 7.7 0 0 0 0 3l-1.8 1.3 1.6 2.8 2.2-.8a7.5 7.5 0 0 0 2.6 1.5l.4 2.7h3.2l.4-2.7a7.5 7.5 0 0 0 2.6-1.5l2.2.8 1.6-2.8-1.8-1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
 					Settings
 				</button>
@@ -2029,7 +2043,7 @@
 				<button class="rail-button" type="button" title="Shortcuts" aria-label="Shortcuts" onclick={() => (keyboardOpen = true)}>
 					<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
 				</button>
-				<button class="rail-button" type="button" title="Settings" aria-label="Settings" onclick={() => (settingsOpen = true)}>
+				<button class="rail-button" type="button" title="Settings" aria-label="Settings" onclick={openSettings}>
 					<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l1.8-1.3-1.6-2.8-2.2.8a7.5 7.5 0 0 0-2.6-1.5L14.4 3h-3.2l-.4 2.7A7.5 7.5 0 0 0 8.2 7l-2.2-.8-1.6 2.8 1.8 1.3a7.7 7.7 0 0 0 0 3l-1.8 1.3 1.6 2.8 2.2-.8a7.5 7.5 0 0 0 2.6 1.5l.4 2.7h3.2l.4-2.7a7.5 7.5 0 0 0 2.6-1.5l2.2.8 1.6-2.8-1.8-1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
 				</button>
 			</nav>
@@ -2698,10 +2712,10 @@
 {/if}
 
 {#if settingsOpen}
-	<div class="modal-backdrop" role="presentation" tabindex="-1" onclick={() => (settingsOpen = false)} onkeydown={(event) => { if (event.key === "Escape") settingsOpen = false; }}>
+	<div class="modal-backdrop" role="presentation" tabindex="-1" onclick={closeSettings} onkeydown={(event) => { if (event.key === "Escape") closeSettings(); }}>
 		<div class="settings-modal" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1" onclick={(event) => event.stopPropagation()} onkeydown={(event) => event.stopPropagation()}>
 			<aside class="settings-nav">
-				<button class="modal-close" type="button" aria-label="Close settings" onclick={() => (settingsOpen = false)}>×</button>
+				<button class="modal-close" type="button" aria-label="Close settings" onclick={closeSettings}>×</button>
 				{#each [{ id: "general", label: "General", icon: "gear" }, { id: "recording", label: "Recording", icon: "camera" }, { id: "motion", label: "Motion", icon: "motion" }, { id: "shortcuts", label: "Shortcuts", icon: "keyboard" }, { id: "files", label: "Files", icon: "folder" }, { id: "advanced", label: "Advanced", icon: "sliders" }] as item (item.id)}
 					<button class:active={settingsSection === item.id} type="button" onclick={() => (settingsSection = item.id as typeof settingsSection)}>
 						{#if item.icon === "gear"}
