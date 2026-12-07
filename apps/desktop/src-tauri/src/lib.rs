@@ -290,6 +290,16 @@ fn reveal_recording(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn library_health() -> recordings::LibraryHealth {
+    recordings::health()
+}
+
+#[tauri::command]
+fn cleanup_library() -> Result<u32, String> {
+    recordings::cleanup()
+}
+
+#[tauri::command]
 fn import_recording(source: String) -> Result<recordings::RecordingEntry, String> {
     recordings::import(&source)
 }
@@ -422,6 +432,8 @@ pub fn run() {
             set_hud_interactive_regions,
             quit_app,
             list_recordings,
+            library_health,
+            cleanup_library,
             delete_recording,
             reveal_recording,
             import_recording,

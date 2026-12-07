@@ -82,6 +82,82 @@ fn sidecar(video: &Path, extension: &str) -> Option<PathBuf> {
     path.exists().then_some(path)
 }
 
+/// File-name suffixes that belong to a recording.
+const SIDECAR_SUFFIXES: [&str; 9] = [
+    ".recordly.json",
+    ".recordly.json.bak",
+    ".cursor.json",
+    ".webcam.webm",
+    ".video-only.mp4",
+    ".muxed.mp4",
+    ".srt",
+    ".vtt",
+    ".jpg",
+];
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryHealth {
+    /// Sidecar files whose recording no longer exists.
+    pub orphaned_sidecars: Vec<String>,
+    /// Total size of the orphaned files in bytes.
+    pub orphaned_bytes: u64,
+    /// Recordings that exist but have no saved project yet.
+    pub unsaved_projects: u32,
+}
+
+fn sidecar_owner(file_name: &str) -> Option<String> {
+    SIDECAR_SUFFIXES
+        .iter()
+        .find(|suffix| file_name.ends_with(**suffix))
+        .map(|suffix| file_name[..file_name.len() - suffix.len()].to_string())
+}
+
+/// Lists sidecars whose recording is gone. Never deletes anything by itself.
+pub fn health() -> LibraryHealth {
+    let directory = recordings_dir();
+    let Ok(entries) = std::fs::read_dir(&directory) else {
+        return LibraryHealth::default();
+    };
+    let mut health = LibraryHealth::default();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(file_name) = path.file_name().and_then(|value| value.to_str()) else {
+            continue;
+        };
+        let Some(owner) = sidecar_owner(file_name) else {
+            continue;
+        };
+        if directory.join(format!("{owner}.mp4")).exists() {
+            continue;
+        }
+        health.orphaned_bytes += entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+        health
+            .orphaned_sidecars
+            .push(path.to_string_lossy().to_string());
+    }
+    health.unsaved_projects = list()
+        .iter()
+        .filter(|entry| sidecar(Path::new(&entry.path), "recordly.json").is_none())
+        .count() as u32;
+    health.orphaned_sidecars.sort();
+    health
+}
+
+/// Removes the orphaned sidecars reported by [`health`].
+pub fn cleanup() -> Result<u32, String> {
+    let mut removed = 0;
+    for path in health().orphaned_sidecars {
+        if std::fs::remove_file(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
 fn entry_for(path: PathBuf) -> Option<RecordingEntry> {
     let metadata = std::fs::metadata(&path).ok()?;
     if !metadata.is_file() {
@@ -266,4 +342,22 @@ pub fn save_webcam(video_path: &str, data: &str) -> Result<String, String> {
     let target = video.with_extension("webcam.webm");
     std::fs::write(&target, bytes).map_err(|error| error.to_string())?;
     Ok(target.to_string_lossy().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_sidecars_to_their_recording_stem() {
+        assert_eq!(sidecar_owner("clip.recordly.json"), Some("clip".to_string()));
+        assert_eq!(
+            sidecar_owner("clip.recordly.json.bak"),
+            Some("clip".to_string())
+        );
+        assert_eq!(sidecar_owner("clip.cursor.json"), Some("clip".to_string()));
+        assert_eq!(sidecar_owner("clip.webcam.webm"), Some("clip".to_string()));
+        assert_eq!(sidecar_owner("clip.jpg"), Some("clip".to_string()));
+        assert_eq!(sidecar_owner("clip.mp4"), None);
+    }
 }

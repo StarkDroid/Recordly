@@ -110,6 +110,12 @@ export interface RecordingEntry {
 	sizeBytes: number;
 }
 
+export interface LibraryHealth {
+	orphanedSidecars: string[];
+	orphanedBytes: number;
+	unsavedProjects: number;
+}
+
 export interface ExportOptions {
 	input: string;
 	output: string;
@@ -339,6 +345,14 @@ export function quitApp(): Promise<void> {
 
 export function listRecordings(): Promise<RecordingEntry[]> {
 	return invoke<RecordingEntry[]>("list_recordings");
+}
+
+export function libraryHealth(): Promise<LibraryHealth> {
+	return invoke<LibraryHealth>("library_health");
+}
+
+export function cleanupLibrary(): Promise<number> {
+	return invoke<number>("cleanup_library");
 }
 
 export function deleteRecording(path: string): Promise<void> {

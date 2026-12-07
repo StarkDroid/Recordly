@@ -11,6 +11,7 @@
 	import { applyTheme, settings, updateSettings } from "../lib/settings.svelte";
 	import {
 		cancelExport,
+		cleanupLibrary,
 		deleteRecording,
 		exportCaptions,
 		exportRecording,
@@ -18,6 +19,7 @@
 		importRecording,
 		importWallpaper,
 		isTauri,
+		libraryHealth,
 		listAudioInputs,
 		listBundledWallpapers,
 		listRecordings,
@@ -28,6 +30,7 @@
 		setLaunchAtLogin,
 		showWindow,
 		type BundledWallpaper,
+		type LibraryHealth,
 		type RecordingEntry,
 	} from "../lib/bridge";
 	type Tool = "scene" | "zoom" | "annotations" | "captions";
@@ -292,6 +295,8 @@
 	let settingsMics = $state<InputDevice[]>([]);
 	let settingsCameras = $state<InputDevice[]>([]);
 	let launchAtLogin = $state(false);
+	let libraryStatus = $state<LibraryHealth | null>(null);
+	let libraryCleaning = $state(false);
 
 	const scene = $derived(project.scene);
 	const activeZh = $derived(project.zooms.find((region) => region.id === activeZoom) ?? null);
@@ -487,6 +492,7 @@
 		void refresh();
 		void loadWallpapers();
 		void loadSettingsDevices();
+		void refreshLibraryHealth();
 		if (isTauri()) {
 			void onExportProgress((progress) => {
 				exportProgress = progress;
@@ -555,6 +561,35 @@
 		} catch {
 			// Device labels are optional in the settings sheet.
 		}
+	}
+
+	async function refreshLibraryHealth() {
+		if (!isTauri()) return;
+		try {
+			libraryStatus = await libraryHealth();
+		} catch {
+			libraryStatus = null;
+		}
+	}
+
+	async function runLibraryCleanup() {
+		if (!isTauri() || libraryCleaning) return;
+		libraryCleaning = true;
+		try {
+			const removed = await cleanupLibrary();
+			await refreshLibraryHealth();
+			toast = removed === 1 ? "Removed 1 orphaned file" : `Removed ${removed} orphaned files`;
+		} catch (cause) {
+			toast = cause instanceof Error ? cause.message : String(cause);
+		} finally {
+			libraryCleaning = false;
+		}
+	}
+
+	function formatBytes(bytes: number) {
+		if (bytes < 1024) return `${bytes} B`;
+		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 	}
 
 	function chooseTheme(theme: "system" | "dark" | "light") {
@@ -2522,7 +2557,7 @@
 					<h3>App behavior</h3>
 					<div class="settings-card list-card">
 						<label class="settings-row"><span><strong>Launch at login</strong><em>Open Recordly automatically when you sign in.</em></span><input type="checkbox" checked={launchAtLogin} onchange={(event) => toggleLaunchAtLogin(event.currentTarget.checked)} /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Reduce motion</strong><em>Minimise interface animation.</em></span><input type="checkbox" checked={settings.reduceMotion} onchange={(event) => updateSettings({ reduceMotion: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Reduce motion</strong><em>Minimise interface animation.</em></span><input type="checkbox" checked={settings.reduceMotion} onchange={(event) => { updateSettings({ reduceMotion: event.currentTarget.checked }); applyTheme(); }} /><span class="toggle-track"></span></label>
 					</div>
 					<h3>Storage</h3>
 					<div class="settings-card row-card">
@@ -2575,7 +2610,7 @@
 					<h2>Motion</h2>
 					<p class="settings-lead">Changes affect this project and are remembered for new projects.</p>
 					<div class="settings-card list-card">
-						<label class="settings-row"><span><strong>Reduce motion</strong><em>Minimise interface animation.</em></span><input type="checkbox" checked={settings.reduceMotion} onchange={(event) => updateSettings({ reduceMotion: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Reduce motion</strong><em>Minimise interface animation.</em></span><input type="checkbox" checked={settings.reduceMotion} onchange={(event) => { updateSettings({ reduceMotion: event.currentTarget.checked }); applyTheme(); }} /><span class="toggle-track"></span></label>
 						<label class="settings-row"><span><strong>Automatically add zooms</strong><em>Add zooms to new recordings as they are captured.</em></span><input type="checkbox" checked={settings.autoZoom} onchange={(event) => updateSettings({ autoZoom: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
 						<label class="settings-row"><span><strong>Connect neighbouring zooms</strong><em>Smooth consecutive zoom regions into a continuous move.</em></span><input type="checkbox" checked={settings.connectZooms} onchange={(event) => updateSettings({ connectZooms: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
 						<label class="settings-row"><span><strong>Animated zoom</strong><em>Ease zoom regions in and out.</em></span><input type="checkbox" checked={settings.animatedZoom} onchange={(event) => updateSettings({ animatedZoom: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
@@ -2602,6 +2637,7 @@
 					</div>
 					<h3>Maintenance</h3>
 					<div class="settings-card row-card"><div><strong>Recording HUD</strong><span>Restore the floating bar to the bottom centre.</span></div><button type="button" onclick={resetHudPosition}>Reset position</button></div>
+					<div class="settings-card row-card"><div><strong>Library cleanup</strong><span>{libraryStatus ? (libraryStatus.orphanedSidecars.length === 0 ? `No orphaned files · ${libraryStatus.unsavedProjects} recording(s) without a saved project` : `${libraryStatus.orphanedSidecars.length} orphaned file(s) · ${formatBytes(libraryStatus.orphanedBytes)}`) : "Scan the library for orphaned sidecars."}</span></div><button type="button" disabled={libraryCleaning} onclick={() => void runLibraryCleanup()}>{libraryCleaning ? "Cleaning…" : "Clean up"}</button></div>
 					<div class="settings-card row-card"><div><strong>Onboarding</strong><span>Show the intro and permission walkthrough again.</span></div><button type="button" onclick={() => { settingsOpen = false; void showWindow("onboarding-intro"); }}>Show intro</button></div>
 					<div class="settings-card row-card"><div><strong>App version</strong><span>Recordly 2.0.0 · Tauri 2</span></div><span class="settings-static">Up to date</span></div>
 				{:else}

@@ -140,6 +140,7 @@ export function applyTheme(): void {
 	root.classList.toggle("dark", theme === "dark");
 	root.classList.toggle("light", theme === "light");
 	root.dataset.theme = theme;
+	root.dataset.reduceMotion = String(settings.reduceMotion);
 	root.style.colorScheme = theme;
 }
 
