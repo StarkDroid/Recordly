@@ -319,6 +319,14 @@ pub struct TextOverlay {
     pub y: f64,
     pub size: f64,
     pub color: String,
+    #[serde(default)]
+    pub background: Option<String>,
+}
+
+fn hex_color(value: &str) -> Option<String> {
+    let hex = value.trim().trim_start_matches('#');
+    (hex.len() == 6 && hex.chars().all(|character| character.is_ascii_hexdigit()))
+        .then(|| hex.to_string())
 }
 
 fn ffmpeg_filter_path(path: &Path) -> String {
@@ -366,7 +374,14 @@ fn drawtext_filters(options: &ExportOptions, start: f64) -> (Vec<String>, Vec<Pa
             overlay_end
         );
         if overlay.kind == "caption" {
-            filter.push_str(":box=1:boxcolor=black@0.55:boxborderw=8");
+            let box_color = overlay
+                .background
+                .as_deref()
+                .and_then(hex_color)
+                .unwrap_or_else(|| "000000".to_string());
+            filter.push_str(&format!(
+                ":box=1:boxcolor=0x{box_color}@0.85:boxborderw=8"
+            ));
         }
         filters.push(filter);
     }
@@ -1310,6 +1325,7 @@ mod tests {
                     y: 0.4,
                     size: 36.0,
                     color: "#ffffff".to_string(),
+                    background: None,
                 },
                 TextOverlay {
                     kind: "caption".to_string(),
@@ -1320,6 +1336,7 @@ mod tests {
                     y: 0.9,
                     size: 24.0,
                     color: "#ffcc00".to_string(),
+                    background: None,
                 },
             ],
             scene: SceneSettings::default(),

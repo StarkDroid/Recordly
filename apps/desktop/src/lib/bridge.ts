@@ -74,6 +74,8 @@ export interface AudioOptions {
 export interface VideoOptions {
 	frameRate: 30 | 60;
 	bitrate: number;
+	captureCursor?: boolean;
+	excludeHud?: boolean;
 }
 
 export interface AudioInputDevice {
@@ -134,6 +136,7 @@ export interface ExportOptions {
 		y: number;
 		size: number;
 		color: string;
+		background?: string;
 	}>;
 	annotations?: Array<{
 		kind: string;

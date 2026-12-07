@@ -22,6 +22,10 @@ pub struct VideoOptions {
     pub frame_rate: u32,
     #[serde(default = "default_bitrate")]
     pub bitrate: u32,
+    #[serde(default = "default_true")]
+    pub capture_cursor: bool,
+    #[serde(default = "default_true")]
+    pub exclude_hud: bool,
 }
 
 fn default_frame_rate() -> u32 {
@@ -32,11 +36,17 @@ fn default_bitrate() -> u32 {
     20_000_000
 }
 
+fn default_true() -> bool {
+    true
+}
+
 impl Default for VideoOptions {
     fn default() -> Self {
         Self {
             frame_rate: default_frame_rate(),
             bitrate: default_bitrate(),
+            capture_cursor: true,
+            exclude_hud: true,
         }
     }
 }
@@ -104,15 +114,21 @@ pub fn start(
         control.stop.clone(),
         state.audio_level.clone(),
     );
-    let cursor_capture = source_bounds(app, &source_id)
-        .map(|bounds| cursor::start(source_id.clone(), bounds, control.stop.clone(), &path));
+    let cursor_capture = if control.video.capture_cursor {
+        source_bounds(app, &source_id)
+            .map(|bounds| cursor::start(source_id.clone(), bounds, control.stop.clone(), &path))
+    } else {
+        None
+    };
 
     if let Ok(mut recorder) = state.recorder.lock() {
         *recorder = Some(control.clone());
     }
 
     crate::tray::set_recording(app, true, source_name.clone());
-    set_hud_capture_exclusion(app, true);
+    if control.video.exclude_hud {
+        set_hud_capture_exclusion(app, true);
+    }
 
     let info = RecordingInfo {
         path: path.to_string_lossy().to_string(),
@@ -264,6 +280,11 @@ fn run_capture(control: &RecorderControl) -> Result<(), String> {
         path: control.path.clone(),
         video: control.video,
     };
+    let cursor_settings = if control.video.capture_cursor {
+        CursorCaptureSettings::WithCursor
+    } else {
+        CursorCaptureSettings::WithoutCursor
+    };
 
     if let Some(index) = control.source_id.strip_prefix("screen:") {
         use windows_capture::monitor::Monitor;
@@ -277,7 +298,7 @@ fn run_capture(control: &RecorderControl) -> Result<(), String> {
         };
         let settings = Settings::new(
             monitor,
-            CursorCaptureSettings::WithCursor,
+            cursor_settings,
             DrawBorderSettings::WithoutBorder,
             SecondaryWindowSettings::Include,
             MinimumUpdateIntervalSettings::Custom(Duration::from_millis(16)),
@@ -295,7 +316,7 @@ fn run_capture(control: &RecorderControl) -> Result<(), String> {
         }
         let settings = Settings::new(
             window,
-            CursorCaptureSettings::WithCursor,
+            cursor_settings,
             DrawBorderSettings::WithoutBorder,
             SecondaryWindowSettings::Include,
             MinimumUpdateIntervalSettings::Custom(Duration::from_millis(16)),

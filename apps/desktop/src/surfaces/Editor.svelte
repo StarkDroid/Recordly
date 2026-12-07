@@ -231,6 +231,17 @@
 	];
 	const cursorStyles = ["default", "pointer", "crosshair", "circle", "outline", "dot", "hand", "text"];
 	const clickEffects = ["none", "ripple", "dot", "ring", "burst"];
+	const captionPresets = [
+		{ id: "classic", label: "Classic", style: { size: 24, color: "#ffffff", background: "#000000" } },
+		{ id: "bold", label: "Bold", style: { size: 34, color: "#ffffff", background: "#000000" } },
+		{ id: "pop", label: "Pop", style: { size: 28, color: "#0a84ff", background: "#ffffff" } },
+		{ id: "warm", label: "Warm", style: { size: 26, color: "#ffffff", background: "#7c2d12" } },
+	];
+	const scenePresets = [
+		{ id: "clean", label: "Clean", scene: { padding: 4, radius: 10, shadow: 20, blur: 0 } },
+		{ id: "cinematic", label: "Cinematic", scene: { padding: 10, radius: 18, shadow: 60, blur: 28 } },
+		{ id: "bold", label: "Bold", scene: { padding: 14, radius: 26, shadow: 90, blur: 8 } },
+	];
 
 	let maximized = $state(false);
 	let view = $state<"home" | "editor">("home");
@@ -677,7 +688,14 @@
 			if (samples[mid].t < target) low = mid + 1;
 			else high = mid;
 		}
-		return samples[low];
+		const sample = samples[low];
+		if (!settings.cursorSmoothing) return sample;
+		const window = samples.slice(Math.max(0, low - 4), low + 1);
+		return {
+			...sample,
+			x: window.reduce((sum, item) => sum + item.x, 0) / window.length,
+			y: window.reduce((sum, item) => sum + item.y, 0) / window.length,
+		};
 	}
 
 	function isCursorIdle(time: number): boolean {
@@ -1102,6 +1120,10 @@
 	}
 
 	function autoZoomFromClicks() {
+		if (!settings.autoZoom) {
+			toast = "Automatic zooms are turned off in Settings";
+			return;
+		}
 		const samples = cursorTrack?.samples;
 		if (!samples?.length) {
 			toast = "No cursor telemetry for this recording";
@@ -1134,7 +1156,7 @@
 		const merged: ZoomRegion[] = [];
 		for (const region of regions) {
 			const previous = merged.at(-1);
-			if (previous && region.start <= previous.end + 0.2) {
+			if (previous && settings.connectZooms && region.start <= previous.end + 0.2) {
 				previous.end = Math.max(previous.end, region.end);
 			} else {
 				merged.push(region);
@@ -1386,6 +1408,7 @@
 				y: 0.92,
 				size: project.captionStyle.size,
 				color: project.captionStyle.color,
+				background: project.captionStyle.background,
 			})),
 		];
 		try {
@@ -1992,7 +2015,7 @@
 						{/if}
 						<div
 							class="scene-content"
-							style={`--pad:${scene.removeBackground ? 0 : scene.padding}%;--radius:${scene.radius}px;--shadow:${scene.shadow};${zoomRegion ? `transform:scale(${zoomRegion.scale});transform-origin:${zoomRegion.x * 100}% ${zoomRegion.y * 100}%;` : ""}`}
+							style={`--pad:${scene.removeBackground ? 0 : scene.padding}%;--radius:${scene.radius}px;--shadow:${scene.shadow};transition:${settings.animatedZoom ? "transform 180ms ease" : "none"};${zoomRegion ? `transform:scale(${zoomRegion.scale});transform-origin:${zoomRegion.x * 100}% ${zoomRegion.y * 100}%;` : ""}`}
 						>
 							<div class="video-frame">
 								<div class="video-crop" style={cropStyle()}>
@@ -2225,6 +2248,11 @@
 								{/each}
 							</div>
 						{/if}
+						<div class="preset-row" aria-label="Background presets">
+							{#each scenePresets as preset (preset.id)}
+								<button type="button" onclick={() => setScene(preset.scene)}>{preset.label}</button>
+							{/each}
+						</div>
 						<label class="slider-row">
 							<span>Padding</span>
 							<input type="range" min="0" max="22" step="1" value={scene.padding} oninput={(event) => setScene({ padding: Number(event.currentTarget.value) })} />
@@ -2455,6 +2483,15 @@
 						{#if project.captions.length > 0}
 							<div class="panel-block">
 								<p class="panel-eyebrow">Caption style</p>
+								<div class="preset-row" aria-label="Caption presets">
+									{#each captionPresets as preset (preset.id)}
+										<button
+											type="button"
+											class:active={project.captionStyle.size === preset.style.size && project.captionStyle.color === preset.style.color && project.captionStyle.background === preset.style.background}
+											onclick={() => commit((next) => { next.captionStyle = { ...preset.style }; })}
+										>{preset.label}</button>
+									{/each}
+								</div>
 								<label class="slider-row">
 									<span>Font size · {project.captionStyle.size}px</span>
 									<input type="range" min="12" max="64" step="1" value={project.captionStyle.size} oninput={(event) => commit((next) => { next.captionStyle.size = Number(event.currentTarget.value); })} />
@@ -4235,6 +4272,28 @@
 	.webcam-position-grid button.active {
 		border-color: #5b9dff;
 		background: color-mix(in oklab, #5b9dff 22%, transparent);
+	}
+	.preset-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin: 10px 0;
+	}
+	.preset-row button {
+		height: 26px;
+		padding-inline: 12px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 11px;
+		cursor: pointer;
+	}
+	.preset-row button:hover,
+	.preset-row button.active {
+		border-color: #5b9dff;
+		color: var(--foreground);
 	}
 	.webcam-shape-row {
 		display: grid;

@@ -360,7 +360,12 @@
 							? (micDevices.find((device) => device.deviceId === selectedMic)?.label ?? null)
 							: null,
 					},
-					{ frameRate: settings.frameRate, bitrate: settings.bitrateMbps * 1_000_000 },
+					{
+						frameRate: settings.frameRate,
+						bitrate: settings.bitrateMbps * 1_000_000,
+						captureCursor: settings.captureCursor,
+						excludeHud: settings.hideControlsFromCapture,
+					},
 				);
 				starting = false;
 				recording = true;
