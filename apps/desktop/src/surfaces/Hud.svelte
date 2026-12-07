@@ -537,6 +537,9 @@
 				void (async () => {
 					await stopWebcamRecorder();
 					if (!wasDiscarding && path) await saveWebcamSidecar(path);
+					if (!wasDiscarding && !event.payload.error) {
+						await openWindow("editor").catch(() => undefined);
+					}
 				})();
 				resetRecordingUi();
 			}).then((unlisten) => {
@@ -1029,10 +1032,8 @@
 		width: 224px;
 		aspect-ratio: 16 / 9;
 		object-fit: cover;
-		border: 1px solid rgb(255 255 255 / 18%);
-		border-radius: 12px;
-		background: #000;
-		box-shadow: 0 18px 44px rgb(0 0 0 / 45%);
+		background: transparent;
+		filter: drop-shadow(0 12px 28px rgb(0 0 0 / 45%));
 		pointer-events: auto;
 		cursor: grab;
 		touch-action: none;

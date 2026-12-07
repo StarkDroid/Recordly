@@ -653,12 +653,24 @@
 		tool = "scene";
 		settingsOpen = false;
 		cursorTrack = null;
-		if (entry.cursor) void loadCursor(entry);
+		if (entry.cursor) await loadCursor(entry);
+		let restored = false;
 		try {
 			const saved = isTauri() ? await loadProject(entry.path) : null;
-			if (saved) project = normalizeProject(saved, duration);
+			if (saved) {
+				project = normalizeProject(saved, duration);
+				restored = true;
+			}
 		} catch {
 			// Keep the default project when the sidecar is unreadable.
+		}
+		if (!restored && settings.autoZoom) {
+			const autoZooms = buildAutoZoomRegions();
+			if (autoZooms.length > 0) {
+				project = { ...project, zooms: autoZooms };
+				activeZoom = autoZooms[0]?.id ?? null;
+				scheduleSave();
+			}
 		}
 		if (entry.webcam) {
 			project = { ...project, webcam: { ...project.webcam, enabled: true } };
@@ -1119,27 +1131,23 @@
 		tool = "zoom";
 	}
 
-	function autoZoomFromClicks() {
-		if (!settings.autoZoom) {
-			toast = "Automatic zooms are turned off in Settings";
-			return;
-		}
+	function buildAutoZoomRegions(): ZoomRegion[] {
 		const samples = cursorTrack?.samples;
-		if (!samples?.length) {
-			toast = "No cursor telemetry for this recording";
-			return;
-		}
+		if (!samples?.length) return [];
+		const lower = project.trimEnd > project.trimStart ? project.trimStart : 0;
+		const upper =
+			project.trimEnd > project.trimStart ? project.trimEnd : Number.POSITIVE_INFINITY;
 		const regions: ZoomRegion[] = [];
 		let pressed = false;
 		for (const sample of samples) {
 			const down = (sample.buttons & 1) !== 0;
 			if (down && !pressed) {
 				const time = sample.t / 1000;
-				if (time >= project.trimStart && time <= project.trimEnd) {
+				if (time >= lower && time <= upper) {
 					regions.push({
 						id: crypto.randomUUID(),
-						start: Math.max(project.trimStart, time - 0.35),
-						end: Math.min(project.trimEnd, time + 1.6),
+						start: Math.max(lower, time - 0.35),
+						end: Math.min(upper, time + 1.6),
 						scale: 1.35,
 						x: sample.x,
 						y: sample.y,
@@ -1147,10 +1155,6 @@
 				}
 			}
 			pressed = down;
-		}
-		if (regions.length === 0) {
-			toast = "No clicks found to zoom into";
-			return;
 		}
 		regions.sort((a, b) => a.start - b.start);
 		const merged: ZoomRegion[] = [];
@@ -1161,6 +1165,23 @@
 			} else {
 				merged.push(region);
 			}
+		}
+		return merged;
+	}
+
+	function autoZoomFromClicks() {
+		if (!settings.autoZoom) {
+			toast = "Automatic zooms are turned off in Settings";
+			return;
+		}
+		if (!cursorTrack?.samples.length) {
+			toast = "No cursor telemetry for this recording";
+			return;
+		}
+		const merged = buildAutoZoomRegions();
+		if (merged.length === 0) {
+			toast = "No clicks found to zoom into";
+			return;
 		}
 		commit((next) => {
 			next.zooms = [...next.zooms, ...merged];
@@ -3848,9 +3869,8 @@
 		height: auto;
 		aspect-ratio: 16 / 9;
 		object-fit: cover;
-		border: 1px solid rgb(255 255 255 / 18%);
-		background: #000;
-		box-shadow: 0 14px 34px rgb(0 0 0 / 40%);
+		background: transparent;
+		filter: drop-shadow(0 10px 24px rgb(0 0 0 / 40%));
 		cursor: grab;
 	}
 	.annotation {
