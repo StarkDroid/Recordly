@@ -24,8 +24,8 @@ export interface AppSettings {
 	cameraName: string;
 	webcamShape: "squircle" | "circle" | "rectangle";
 	webcamRoundness: number;
-	webcamOffsetX: number;
-	webcamOffsetY: number;
+	webcamX: number;
+	webcamY: number;
 	frameRate: 30 | 60;
 	bitrateMbps: 8 | 12 | 20;
 	autoZoom: boolean;
@@ -55,8 +55,8 @@ const DEFAULTS: AppSettings = {
 	cameraName: "",
 	webcamShape: "squircle",
 	webcamRoundness: 69,
-	webcamOffsetX: 0,
-	webcamOffsetY: 0,
+	webcamX: 0.86,
+	webcamY: 0.82,
 	frameRate: 60,
 	bitrateMbps: 20,
 	autoZoom: true,
@@ -109,6 +109,8 @@ function sanitize(value: unknown): Partial<AppSettings> {
 	if (clean.webcamRoundness !== undefined) {
 		clean.webcamRoundness = Math.max(0, Math.min(100, clean.webcamRoundness));
 	}
+	if (clean.webcamX !== undefined) clean.webcamX = Math.max(0, Math.min(1, clean.webcamX));
+	if (clean.webcamY !== undefined) clean.webcamY = Math.max(0, Math.min(1, clean.webcamY));
 	return clean;
 }
 

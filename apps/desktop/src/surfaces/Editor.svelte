@@ -268,6 +268,10 @@
 	let timelineContent = $state<HTMLDivElement | null>(null);
 	let trackViewportWidth = $state(900);
 	let playing = $state(false);
+	let scrubbing = $state(false);
+	let scrubFrame = 0;
+	let pendingScrubTime = 0;
+	let resumeAfterScrub = false;
 	let currentTime = $state(0);
 	let duration = $state(0);
 	let videoWidth = $state(1920);
@@ -800,10 +804,55 @@
 		currentTime = next;
 	}
 
+	function scrubTime(event: PointerEvent) {
+		if (!timelineContent || duration <= 0) return;
+		const rect = timelineContent.getBoundingClientRect();
+		pendingScrubTime = Math.max(
+			0,
+			Math.min(duration, ((event.clientX - rect.left) / Math.max(1, rect.width)) * duration),
+		);
+		if (scrubFrame) return;
+		scrubFrame = requestAnimationFrame(() => {
+			scrubFrame = 0;
+			seekTo(pendingScrubTime);
+		});
+	}
+
+	function beginScrub(event: PointerEvent) {
+		if (event.button !== 0 || duration <= 0) return;
+		event.stopPropagation();
+		event.preventDefault();
+		scrubbing = true;
+		resumeAfterScrub = playing;
+		video?.pause();
+		webcamEl?.pause();
+		(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+		scrubTime(event);
+	}
+
+	function moveScrub(event: PointerEvent) {
+		if (scrubbing) scrubTime(event);
+	}
+
+	function finishScrub(event: PointerEvent) {
+		if (!scrubbing) return;
+		scrubbing = false;
+		if (scrubFrame) {
+			cancelAnimationFrame(scrubFrame);
+			scrubFrame = 0;
+		}
+		scrubTime(event);
+		if (resumeAfterScrub) {
+			resumeAfterScrub = false;
+			void video?.play().catch(() => undefined);
+			void webcamEl?.play().catch(() => undefined);
+		}
+	}
+
 	function onTimeUpdate() {
 		if (!video) return;
-		currentTime = video.currentTime;
-		if (webcamEl && Math.abs(webcamEl.currentTime - currentTime) > 0.35) {
+		if (!scrubbing) currentTime = video.currentTime;
+		if (!scrubbing && webcamEl && Math.abs(webcamEl.currentTime - currentTime) > 0.35) {
 			webcamEl.currentTime = currentTime;
 		}
 		if (!video.paused && currentTime >= project.trimEnd) {
@@ -2594,8 +2643,33 @@
 								{/each}
 							</div>
 						{/if}
-						<span class="playhead-line" style={`left:${playheadPct}%`}></span>
-						<span class="playhead-cap" style={`left:${playheadPct}%`}></span>
+						<span class="playhead-line" class:scrubbing style={`left:${playheadPct}%`}></span>
+						<span
+							class="playhead-cap"
+							class:scrubbing
+							style={`left:${playheadPct}%`}
+							role="slider"
+							tabindex="0"
+							aria-label="Playhead"
+							aria-valuemin="0"
+							aria-valuemax={Math.round(duration)}
+							aria-valuenow={Math.round(currentTime)}
+							onpointerdown={beginScrub}
+							onpointermove={moveScrub}
+							onpointerup={finishScrub}
+							onpointercancel={finishScrub}
+							onclick={(event) => event.stopPropagation()}
+							onkeydown={(event) => {
+								const step = event.shiftKey ? 1 : 1 / 30;
+								if (event.key === "ArrowLeft") {
+									event.preventDefault();
+									seekTo(currentTime - step);
+								} else if (event.key === "ArrowRight") {
+									event.preventDefault();
+									seekTo(currentTime + step);
+								}
+							}}
+						></span>
 					</div>
 				</div>
 			</div>
@@ -4652,13 +4726,23 @@
 	}
 	.playhead-cap {
 		position: absolute;
-		top: 20px;
-		width: 9px;
-		height: 9px;
+		top: 18px;
+		z-index: 6;
+		width: 13px;
+		height: 13px;
 		border-radius: 50%;
 		background: #ff3b30;
 		transform: translateX(-50%);
-		pointer-events: none;
+		cursor: ew-resize;
+		touch-action: none;
+	}
+	.playhead-cap.scrubbing,
+	.playhead-line.scrubbing {
+		background: #ff6259;
+	}
+	.playhead-cap:focus-visible {
+		outline: 2px solid #fff;
+		outline-offset: 2px;
 	}
 
 	/* Modals */

@@ -69,13 +69,8 @@
 	let webcamChunks: Blob[] = [];
 	let micLevel = $state(0);
 	let levelTimer: ReturnType<typeof setInterval> | null = null;
-	let webcamOffset = $state({ x: settings.webcamOffsetX, y: settings.webcamOffsetY });
-	let webcamDrag: {
-		startX: number;
-		startY: number;
-		originX: number;
-		originY: number;
-	} | null = null;
+	let webcamPosition = $state({ x: settings.webcamX, y: settings.webcamY });
+	let webcamDrag: { grabX: number; grabY: number } | null = null;
 
 	const timerText = $derived(
 		`${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`,
@@ -153,33 +148,24 @@
 		if (event.button !== 0) return;
 		event.stopPropagation();
 		webcamDrag = {
-			startX: event.clientX,
-			startY: event.clientY,
-			originX: webcamOffset.x,
-			originY: webcamOffset.y,
+			grabX: event.clientX - webcamPosition.x * window.innerWidth,
+			grabY: event.clientY - webcamPosition.y * window.innerHeight,
 		};
 		(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
 	}
 
 	function moveWebcamDrag(event: PointerEvent) {
 		if (!webcamDrag) return;
-		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		const baseLeft = window.innerWidth - 28 - rect.width;
-		const baseTop = window.innerHeight - 96 - rect.height;
-		const minX = 8 - baseLeft;
-		const maxX = window.innerWidth - rect.width - 8 - baseLeft;
-		const minY = 8 - baseTop;
-		const maxY = window.innerHeight - rect.height - 8 - baseTop;
-		webcamOffset = {
-			x: Math.max(minX, Math.min(maxX, webcamDrag.originX + event.clientX - webcamDrag.startX)),
-			y: Math.max(minY, Math.min(maxY, webcamDrag.originY + event.clientY - webcamDrag.startY)),
+		webcamPosition = {
+			x: Math.max(0.03, Math.min(0.97, (event.clientX - webcamDrag.grabX) / window.innerWidth)),
+			y: Math.max(0.05, Math.min(0.95, (event.clientY - webcamDrag.grabY) / window.innerHeight)),
 		};
 	}
 
 	function finishWebcamDrag() {
 		if (!webcamDrag) return;
 		webcamDrag = null;
-		updateSettings({ webcamOffsetX: webcamOffset.x, webcamOffsetY: webcamOffset.y });
+		updateSettings({ webcamX: webcamPosition.x, webcamY: webcamPosition.y });
 	}
 
 	function moveBar(event: PointerEvent) {
@@ -952,7 +938,7 @@
 				playsinline
 				data-hud-interactive
 				title="Drag to move the camera preview"
-				style={`aspect-ratio:${settings.webcamShape === "rectangle" ? "16 / 9" : "1"};transform:translate(${webcamOffset.x}px, ${webcamOffset.y}px) scaleX(-1);clip-path:${webcamClipPath(settings.webcamRoundness, 224, settings.webcamShape === "rectangle" ? 126 : 224, settings.webcamShape)};`}
+				style={`left:${webcamPosition.x * 100}%;top:${webcamPosition.y * 100}%;aspect-ratio:${settings.webcamShape === "rectangle" ? "16 / 9" : "1"};transform:translate(-50%,-50%) scaleX(-1);clip-path:${webcamClipPath(settings.webcamRoundness, 224, settings.webcamShape === "rectangle" ? 126 : 224, settings.webcamShape)};`}
 				onpointerdown={beginWebcamDrag}
 				onpointermove={moveWebcamDrag}
 				onpointerup={finishWebcamDrag}
@@ -1027,8 +1013,6 @@
 
 	.hud-webcam {
 		position: fixed;
-		right: 28px;
-		bottom: 96px;
 		width: 224px;
 		aspect-ratio: 16 / 9;
 		object-fit: cover;

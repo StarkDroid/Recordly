@@ -10,6 +10,16 @@ test("folders are created and survive a reload", async ({ page }) => {
 	await expect(page.getByText("Reference folder").first()).toBeVisible();
 });
 
+test("webcam shape controls persist from the HUD", async ({ page }) => {
+	await page.goto("/?windowType=hud-overlay");
+	await page.getByRole("button", { name: "Camera settings" }).click();
+	await page.getByRole("button", { name: "Circle" }).click();
+	await expect(page.getByRole("button", { name: "Circle" })).toHaveClass(/active/);
+	await page.reload();
+	await page.getByRole("button", { name: "Camera settings" }).click();
+	await expect(page.getByRole("button", { name: "Circle" })).toHaveClass(/active/);
+});
+
 test("appearance and motion settings apply and survive a reload", async ({ page }) => {
 	await page.goto("/?windowType=editor");
 	await page.getByRole("button", { name: "Settings" }).click();
