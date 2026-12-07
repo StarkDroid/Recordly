@@ -2052,7 +2052,7 @@
 										muted
 										playsinline
 										preload="auto"
-										style={`left:${project.webcam.x * 100}%;top:${project.webcam.y * 100}%;width:${project.webcam.size}%;clip-path:${webcamClipPath(project.webcam.radius, webcamBoxWidth, webcamBoxHeight, project.webcam.shape)};transform:translate(-50%,-50%)${project.webcam.mirror ? " scaleX(-1)" : ""};`}
+										style={`left:${project.webcam.x * 100}%;top:${project.webcam.y * 100}%;width:${project.webcam.size}%;aspect-ratio:${project.webcam.shape === "rectangle" ? "16 / 9" : "1"};clip-path:${webcamClipPath(project.webcam.radius, webcamBoxWidth, webcamBoxHeight, project.webcam.shape)};transform:translate(-50%,-50%)${project.webcam.mirror ? " scaleX(-1)" : ""};`}
 										onpointerdown={beginWebcamMove}
 										onloadedmetadata={() => {
 											if (webcamEl) webcamEl.currentTime = currentTime;

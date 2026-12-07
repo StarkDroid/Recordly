@@ -45,7 +45,11 @@ project relinking remain.
   - add, edit and time captions
   - burned into MP4 exports
   - SRT and VTT sidecar export
-- **Webcam**\n  - camera capture from the HUD with a floating preview\n  - editor PiP with size, position, mirror and radius\n  - MP4 export overlay\n- **Audio**
+- **Webcam**
+  - camera capture from the HUD with a floating, independently draggable preview
+  - editor PiP with size, position presets, mirror, mask shape and roundness
+  - MP4 export overlay with the same mask
+- **Audio**
   - volume, mute, fade-in and fade-out
   - applied to preview and exports
 - **Projects**

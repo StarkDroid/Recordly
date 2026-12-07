@@ -949,7 +949,7 @@
 				playsinline
 				data-hud-interactive
 				title="Drag to move the camera preview"
-				style={`transform:translate(${webcamOffset.x}px, ${webcamOffset.y}px) scaleX(-1);clip-path:${webcamClipPath(settings.webcamRoundness, 224, 126, settings.webcamShape)};`}
+				style={`aspect-ratio:${settings.webcamShape === "rectangle" ? "16 / 9" : "1"};transform:translate(${webcamOffset.x}px, ${webcamOffset.y}px) scaleX(-1);clip-path:${webcamClipPath(settings.webcamRoundness, 224, settings.webcamShape === "rectangle" ? 126 : 224, settings.webcamShape)};`}
 				onpointerdown={beginWebcamDrag}
 				onpointermove={moveWebcamDrag}
 				onpointerup={finishWebcamDrag}

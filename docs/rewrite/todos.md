@@ -108,7 +108,9 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
 - [x] **done** Export text, image, arrow and blur annotations.
 - [x] **done** Caption editing, styling and SRT/VTT export.\n- [ ] **next** Caption generation.
 - [x] **done** Audio volume, mute and fades.\n- [ ] **next** Multi-track audio.
-- [x] **done** Webcam size, position, mirror, radius and export overlay.
+- [x] **done** Webcam size, position, mirror, mask shape (squircle, circle,
+      rectangle), roundness and export overlay.
+- [x] **done** Independent camera preview drag in the HUD and the editor.
 - [x] **done** Colour and gradient backgrounds, blur, padding, shadow and radius.
 - [x] **done** Image wallpapers from the bundled reference library.
 - [x] **done** Video wallpapers in the preview and the export.

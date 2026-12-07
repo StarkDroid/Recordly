@@ -37,6 +37,12 @@ shared view of what is open and where the rewrite is going.
 - [x] ~~Image, arrow and blur annotations were preview-only.~~
       Fixed in `e39d8f04`.
 - [x] ~~Orphaned library sidecars had no cleanup path.~~ Fixed in `931f87b7`.
+- [x] ~~The camera preview could not be moved independently of the recording bar.~~
+      Fixed in `df756ef0` (live preview landed in `3805132c`).
+- [x] ~~Webcam mask shapes and roundness were missing.~~ Ported from the
+      original app in `df756ef0`.
+- [x] ~~Capture, caption and motion settings were visual only.~~ Fixed in
+      `63ec4c7f`.
 - [x] ~~No focus-visible or reduced-motion treatment.~~ Foundations landed in
       `931f87b7`; the full accessibility audit is still open.
 - [x] ~~Video scene wallpapers were not implemented.~~ Fixed in `e39d8f04`.

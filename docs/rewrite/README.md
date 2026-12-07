@@ -56,6 +56,10 @@ export with progress, cancel and diagnostics; ffmpeg/ffprobe bundle from
 - Aspect-ratio presets expanded; trim handles snap to timeline landmarks.
 - Library folders and orphaned-sidecar cleanup, plus focus-visible and
   reduced-motion foundations.
+- Webcam mask shapes (squircle, circle, rectangle), roundness, position
+  presets and an independently draggable camera preview in the HUD and editor.
+- Capture, caption and motion preferences now drive the recorder and preview
+  instead of only being stored.
 
 ### 2026-12-03
 

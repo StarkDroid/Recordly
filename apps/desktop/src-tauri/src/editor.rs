@@ -661,7 +661,11 @@ fn webcam_chain(
     base_label: &str,
 ) -> (String, String) {
     let target_width = even(width as f64 * webcam.size.clamp(5.0, 80.0) / 100.0).max(2);
-    let target_height = even(target_width as f64 * 9.0 / 16.0).max(2);
+    let target_height = if webcam.shape == "rectangle" {
+        even(target_width as f64 * 9.0 / 16.0).max(2)
+    } else {
+        target_width
+    };
     let short_edge = f64::from(target_width.min(target_height));
     let corner = if webcam.shape == "circle" {
         short_edge / 2.0
