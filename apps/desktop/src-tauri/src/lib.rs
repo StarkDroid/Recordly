@@ -179,6 +179,11 @@ async fn start_recording(
     audio: audio::AudioOptions,
     video: recorder::VideoOptions,
 ) -> Result<recorder::RecordingInfo, String> {
+    if let Ok(mut slot) = state.microphone_monitor.lock() {
+        if let Some(monitor) = slot.take() {
+            monitor.finish();
+        }
+    }
     let info = recorder::start(&app, &state, source_id, source_name, audio, video)?;
     state
         .recording
@@ -216,6 +221,32 @@ fn get_audio_level(state: State<AppState>) -> u32 {
     state
         .audio_level
         .load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[tauri::command]
+fn start_microphone_monitor(state: State<AppState>, microphone_name: Option<String>) {
+    if let Ok(mut slot) = state.microphone_monitor.lock() {
+        if let Some(monitor) = slot.take() {
+            monitor.finish();
+        }
+        *slot = Some(audio::start_monitor(
+            microphone_name,
+            state.audio_level.clone(),
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        ));
+    }
+}
+
+#[tauri::command]
+fn stop_microphone_monitor(state: State<AppState>) {
+    if let Ok(mut slot) = state.microphone_monitor.lock() {
+        if let Some(monitor) = slot.take() {
+            monitor.finish();
+        }
+    }
+    state
+        .audio_level
+        .store(0, std::sync::atomic::Ordering::SeqCst);
 }
 
 #[tauri::command]
@@ -422,6 +453,8 @@ pub fn run() {
             start_recording,
             list_audio_inputs,
             get_audio_level,
+            start_microphone_monitor,
+            stop_microphone_monitor,
             list_bundled_wallpapers,
             onboarding_media,
             get_launch_at_login,

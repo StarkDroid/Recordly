@@ -290,6 +290,14 @@ export function getAudioLevel(): Promise<number> {
 	return invoke<number>("get_audio_level");
 }
 
+export function startMicrophoneMonitor(microphoneName: string | null): Promise<void> {
+	return invoke<void>("start_microphone_monitor", { microphoneName });
+}
+
+export function stopMicrophoneMonitor(): Promise<void> {
+	return invoke<void>("stop_microphone_monitor");
+}
+
 export function listBundledWallpapers(): Promise<BundledWallpaper[]> {
 	return invoke<BundledWallpaper[]>("list_bundled_wallpapers");
 }

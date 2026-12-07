@@ -17,7 +17,9 @@
 		saveWebcam,
 		setHudInteractiveRegions,
 		setRecordingPaused,
+		startMicrophoneMonitor,
 		startRecording,
+		stopMicrophoneMonitor,
 		stopRecording as stopNativeRecording,
 		type HudRegion,
 		type SourceSelection,
@@ -83,15 +85,33 @@
 		popover = null;
 	}
 
-	function pollMicLevel() {
-		if (levelTimer) clearInterval(levelTimer);
+	function startLevelPolling() {
+		if (levelTimer) return;
 		levelTimer = setInterval(() => {
 			void getAudioLevel()
 				.then((value) => {
 					micLevel = value;
 				})
 				.catch(() => undefined);
-		}, 100);
+		}, 80);
+	}
+
+	function stopLevelPolling() {
+		if (levelTimer) clearInterval(levelTimer);
+		levelTimer = null;
+		micLevel = 0;
+	}
+
+	async function startMicMonitor() {
+		if (!isTauri()) return;
+		const name = micDevices.find((device) => device.deviceId === selectedMic)?.label ?? null;
+		await startMicrophoneMonitor(name).catch(() => undefined);
+		startLevelPolling();
+	}
+
+	async function stopMicMonitor() {
+		stopLevelPolling();
+		if (isTauri()) await stopMicrophoneMonitor().catch(() => undefined);
 	}
 
 	function loadBarOffset() {
@@ -167,7 +187,7 @@
 		}
 	}
 
-	async function loadCameras(requestLabels: boolean) {
+	async function loadCameras(requestLabels = false) {
 		camerasLoading = true;
 		try {
 			const devices = await listInputDevices("videoinput", requestLabels);
@@ -193,26 +213,24 @@
 		if (popover === "cam") void loadCameras(true);
 	}
 
-	async function startWebcamCapture() {
+	async function openWebcamStream() {
 		if (!webcamEnabled) return;
+		if (webcamStream) {
+			const currentId = webcamStream.getVideoTracks()[0]?.getSettings().deviceId;
+			if (!selectedCamera || selectedCamera === "default" || currentId === selectedCamera) {
+				return;
+			}
+			for (const track of webcamStream.getTracks()) track.stop();
+			webcamStream = null;
+		}
 		try {
-			const stream = await navigator.mediaDevices.getUserMedia({
+			webcamStream = await navigator.mediaDevices.getUserMedia({
 				video:
 					selectedCamera && selectedCamera !== "default"
 						? { deviceId: { exact: selectedCamera } }
 						: true,
 				audio: false,
 			});
-			webcamStream = stream;
-			const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
-				? "video/webm;codecs=vp9"
-				: "video/webm";
-			webcamChunks = [];
-			webcamRecorder = new MediaRecorder(stream, { mimeType: mime });
-			webcamRecorder.ondataavailable = (event) => {
-				if (event.data.size > 0) webcamChunks.push(event.data);
-			};
-			webcamRecorder.start(1000);
 		} catch (error) {
 			showRecordingError(
 				`Camera could not start: ${error instanceof Error ? error.message : String(error)}`,
@@ -220,7 +238,22 @@
 		}
 	}
 
-	async function stopWebcamCapture() {
+	async function startWebcamCapture() {
+		if (!webcamEnabled) return;
+		await openWebcamStream();
+		if (!webcamStream) return;
+		const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+			? "video/webm;codecs=vp9"
+			: "video/webm";
+		webcamChunks = [];
+		webcamRecorder = new MediaRecorder(webcamStream, { mimeType: mime });
+		webcamRecorder.ondataavailable = (event) => {
+			if (event.data.size > 0) webcamChunks.push(event.data);
+		};
+		webcamRecorder.start(1000);
+	}
+
+	async function stopWebcamRecorder() {
 		if (webcamRecorder && webcamRecorder.state !== "inactive") {
 			const recorder = webcamRecorder;
 			await new Promise<void>((resolve) => {
@@ -229,6 +262,10 @@
 			});
 		}
 		webcamRecorder = null;
+	}
+
+	async function releaseWebcam() {
+		await stopWebcamRecorder();
 		for (const track of webcamStream?.getTracks() ?? []) track.stop();
 		webcamStream = null;
 	}
@@ -270,6 +307,7 @@
 				return;
 			}
 			try {
+				await stopMicMonitor();
 				await startWebcamCapture();
 				await startRecording(
 					selectedSource!.id,
@@ -290,11 +328,12 @@
 				recordTimer = setInterval(() => {
 					if (!paused) elapsed += 1;
 				}, 1000);
-				if (microphoneEnabled) pollMicLevel();
+				if (microphoneEnabled) startLevelPolling();
 			} catch (error) {
 				starting = false;
 				recording = false;
-				void stopWebcamCapture();
+				void stopWebcamRecorder();
+				if (microphoneEnabled) void startMicMonitor();
 				console.error("Could not start recording", error);
 			}
 		};
@@ -351,12 +390,11 @@
 		paused = false;
 		finalizing = false;
 		discarding = false;
-		micLevel = 0;
+		stopLevelPolling();
 		if (recordTimer) clearInterval(recordTimer);
 		recordTimer = null;
-		if (levelTimer) clearInterval(levelTimer);
-		levelTimer = null;
 		elapsed = 0;
+		if (microphoneEnabled) void startMicMonitor();
 	}
 
 	function togglePause() {
@@ -451,7 +489,7 @@
 					showRecordingError(event.payload.error);
 				}
 				void (async () => {
-					await stopWebcamCapture();
+					await stopWebcamRecorder();
 					if (!wasDiscarding && path) await saveWebcamSidecar(path);
 				})();
 				resetRecordingUi();
@@ -460,11 +498,13 @@
 			});
 		}
 
-		void loadMicrophones();
-		void loadCameras(false);
+		void Promise.all([loadMicrophones(), loadCameras()]).then(() => {
+			if (microphoneEnabled) void startMicMonitor();
+			if (webcamEnabled) void openWebcamStream();
+		});
 		const onDeviceChange = () => {
 			void loadMicrophones();
-			void loadCameras(false);
+			void loadCameras();
 		};
 		navigator.mediaDevices?.addEventListener("devicechange", onDeviceChange);
 
@@ -482,6 +522,10 @@
 				microphoneEnabled = settings.microphone;
 				systemAudioEnabled = settings.systemAudio;
 				webcamEnabled = settings.camera;
+				if (microphoneEnabled) void startMicMonitor();
+				else void stopMicMonitor();
+				if (webcamEnabled) void openWebcamStream();
+				else void releaseWebcam();
 			}
 		};
 		window.addEventListener("storage", onStorage);
@@ -499,6 +543,8 @@
 			if (recordTimer) clearInterval(recordTimer);
 			if (levelTimer) clearInterval(levelTimer);
 			if (errorTimer) clearTimeout(errorTimer);
+			void stopMicMonitor();
+			void releaseWebcam();
 			navigator.mediaDevices?.removeEventListener("devicechange", onDeviceChange);
 			unlistenSource?.();
 			unlistenStop?.();
@@ -544,6 +590,9 @@
 					<span>Computer audio</span>
 				</button>
 				<div class="hud-label">Microphone</div>
+				{#if microphoneEnabled}
+					<div class="hud-meter" aria-hidden="true"><span style={`width:${micLevel}%`}></span></div>
+				{/if}
 				{#if !microphoneEnabled}
 					<p class="hud-note">Select a microphone to enable</p>
 				{/if}
@@ -557,11 +606,11 @@
 							selectedMic = device.deviceId;
 							updateSettings({ microphone: true, microphoneName: device.label });
 							popover = null;
+							void startMicMonitor();
 						}}
 					>
 						<Icon name="microphone" size={16} />
 						<span class="hud-device-label">{device.label}</span>
-						<span class="hud-level" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
 					</button>
 				{/each}
 				{#if microphoneEnabled}
@@ -572,6 +621,7 @@
 							microphoneEnabled = false;
 							updateSettings({ microphone: false });
 							popover = null;
+							void stopMicMonitor();
 						}}
 					>
 						<Icon name="close" size={16} />
@@ -600,12 +650,28 @@
 							selectedCamera = device.deviceId;
 							updateSettings({ camera: true, cameraName: device.label });
 							popover = null;
+							if (!recording) void openWebcamStream();
 						}}
 					>
 						<Icon name="videocamera" size={16} weight={webcamEnabled ? "fill" : "regular"} />
 						<span class="hud-device-label">{device.label}</span>
 					</button>
 				{/each}
+				{#if webcamEnabled}
+					<button
+						class="hud-row"
+						type="button"
+						onclick={() => {
+							webcamEnabled = false;
+							updateSettings({ camera: false });
+							popover = null;
+							void releaseWebcam();
+						}}
+					>
+						<Icon name="close" size={16} />
+						<span>Turn off webcam</span>
+					</button>
+				{/if}
 				{#if camerasLoading}
 					<p class="hud-note">Loading cameras…</p>
 				{:else if cameraDevices.length === 0}
@@ -679,11 +745,7 @@
 						{timerText.replace(/^0(?=\d:)/, "")}
 					</div>
 					{#if microphoneEnabled}
-						<span class="hud-mic-meter" aria-hidden="true" title="Microphone level">
-							{#each [20, 40, 60, 80, 100] as threshold}
-								<i class:lit={micLevel >= threshold}></i>
-							{/each}
-						</span>
+						<span class="hud-meter hud-meter-compact" aria-hidden="true" title="Microphone level"><span style={`width:${micLevel}%`}></span></span>
 					{/if}
 					<span class="hud-divider" aria-hidden="true"></span>
 					<button
@@ -746,6 +808,10 @@
 							weight={microphoneEnabled ? "fill" : "regular"}
 						/>
 					</button>
+
+					{#if microphoneEnabled}
+						<span class="hud-meter hud-meter-compact" aria-hidden="true" title="Microphone level"><span style={`width:${micLevel}%`}></span></span>
+					{/if}
 
 					<button
 						class="launch-icon-button hud-action"
@@ -816,7 +882,7 @@
 				</div>
 			{/if}
 		</div>
-		{#if webcamStream && recording}
+		{#if webcamStream}
 			<!-- svelte-ignore a11y_media_has_caption -->
 			<video class="hud-webcam" bind:this={webcamPreview} autoplay muted playsinline></video>
 		{/if}
@@ -999,40 +1065,26 @@
 		text-align: center;
 	}
 
-	.hud-mic-meter {
-		display: flex;
-		align-items: flex-end;
-		gap: 2px;
-		height: 18px;
-		padding-inline: 2px;
+	.hud-meter {
+		position: relative;
+		overflow: hidden;
+		width: 100%;
+		height: 4px;
+		margin: 2px 0 6px;
+		border-radius: 999px;
+		background: color-mix(in oklab, var(--muted) 22%, transparent);
 	}
-	.hud-mic-meter i {
+	.hud-meter > span {
 		display: block;
-		width: 3px;
-		height: 6px;
-		border-radius: 2px;
-		background: var(--muted);
-		opacity: 0.35;
-		transition: opacity 80ms linear;
+		height: 100%;
+		border-radius: inherit;
+		background: linear-gradient(90deg, var(--success), var(--warning) 80%, var(--danger));
+		transition: width 80ms linear;
 	}
-	.hud-mic-meter i:nth-child(2) {
-		height: 9px;
-	}
-	.hud-mic-meter i:nth-child(3) {
-		height: 12px;
-	}
-	.hud-mic-meter i:nth-child(4) {
-		height: 15px;
-	}
-	.hud-mic-meter i:nth-child(5) {
-		height: 18px;
-	}
-	.hud-mic-meter i.lit {
-		background: var(--success);
-		opacity: 1;
-	}
-	.hud-mic-meter i.lit:nth-child(5) {
-		background: var(--warning);
+	.hud-meter-compact {
+		width: 42px;
+		height: 4px;
+		margin: 0;
 	}
 
 	.hud-popover {
@@ -1151,35 +1203,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	.hud-level {
-		display: inline-flex;
-		flex-shrink: 0;
-		align-items: center;
-		gap: 2px;
-		height: 12px;
-	}
-
-	.hud-level i {
-		display: block;
-		width: 2px;
-		height: 4px;
-		border-radius: 1px;
-		background: currentColor;
-		opacity: 0.45;
-	}
-
-	.hud-level i:nth-child(2) {
-		height: 7px;
-	}
-
-	.hud-level i:nth-child(3) {
-		height: 10px;
-	}
-
-	.hud-level i:nth-child(4) {
-		height: 6px;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

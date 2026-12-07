@@ -33,6 +33,35 @@ pub struct AudioCapture {
     handles: Vec<JoinHandle<()>>,
 }
 
+/// A microphone capture session that only reports levels.
+pub struct Monitor {
+    stop: Arc<AtomicBool>,
+    handle: JoinHandle<()>,
+}
+
+impl Monitor {
+    pub fn finish(self) {
+        self.stop.store(true, Ordering::SeqCst);
+        let _ = self.handle.join();
+    }
+}
+
+/// Opens the selected microphone and continuously updates `level` (0-100)
+/// until the returned monitor is finished. Used for the HUD meter while idle.
+pub fn start_monitor(
+    microphone_name: Option<String>,
+    level: Arc<AtomicU32>,
+    stop: Arc<AtomicBool>,
+) -> Monitor {
+    let thread_stop = stop.clone();
+    let handle = std::thread::spawn(move || {
+        if let Err(error) = capture_loop(false, microphone_name, None, thread_stop, Some(level)) {
+            eprintln!("[audio] microphone monitor failed: {error}");
+        }
+    });
+    Monitor { stop, handle }
+}
+
 impl AudioCapture {
     /// Wait for the capture threads and return the WAV files that were written.
     pub fn finish(self) -> Vec<PathBuf> {
@@ -113,7 +142,7 @@ pub fn start(
         handles.push(spawn_source(
             false,
             options.microphone_name.clone(),
-            path,
+            Some(path),
             stop.clone(),
             Some(level),
         ));
@@ -121,7 +150,7 @@ pub fn start(
     if options.system_audio {
         let path = directory.join("system.wav");
         files.push(path.clone());
-        handles.push(spawn_source(true, None, path, stop, None));
+        handles.push(spawn_source(true, None, Some(path), stop, None));
     }
 
     Some(AudioCapture { files, handles })
@@ -130,16 +159,18 @@ pub fn start(
 fn spawn_source(
     loopback: bool,
     microphone_name: Option<String>,
-    path: PathBuf,
+    path: Option<PathBuf>,
     stop: Arc<AtomicBool>,
     level: Option<Arc<AtomicU32>>,
 ) -> JoinHandle<()> {
     std::thread::spawn(move || {
-        if let Err(error) = capture_loop(loopback, microphone_name, path.clone(), stop, level) {
-            eprintln!(
-                "[audio] {} capture failed: {error}",
-                path.file_stem().unwrap_or_default().to_string_lossy()
-            );
+        let label = path
+            .as_ref()
+            .and_then(|path| path.file_stem())
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| "monitor".to_string());
+        if let Err(error) = capture_loop(loopback, microphone_name, path, stop, level) {
+            eprintln!("[audio] {label} capture failed: {error}");
         }
     })
 }
@@ -148,7 +179,7 @@ fn spawn_source(
 fn capture_loop(
     loopback: bool,
     microphone_name: Option<String>,
-    path: PathBuf,
+    path: Option<PathBuf>,
     stop: Arc<AtomicBool>,
     level: Option<Arc<AtomicU32>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -203,7 +234,10 @@ fn capture_loop(
         bits_per_sample: 16,
         sample_format: hound::SampleFormat::Int,
     };
-    let mut writer = hound::WavWriter::create(&path, spec)?;
+    let mut writer = match &path {
+        Some(path) => Some(hound::WavWriter::create(path, spec)?),
+        None => None,
+    };
 
     while !stop.load(Ordering::SeqCst) {
         capture.read_from_device_to_deque(&mut bytes)?;
@@ -213,7 +247,9 @@ fn capture_loop(
             let high = bytes.pop_front().unwrap_or_default() as u16;
             let sample = i16::from_le_bytes([low as u8, high as u8]);
             peak = peak.max(sample.unsigned_abs());
-            writer.write_sample(sample)?;
+            if let Some(writer) = writer.as_mut() {
+                writer.write_sample(sample)?;
+            }
         }
         if let Some(level) = &level {
             let normalized = (f32::from(peak) / f32::from(i16::MAX)).sqrt().min(1.0);
@@ -229,7 +265,9 @@ fn capture_loop(
         level.store(0, Ordering::Relaxed);
     }
     client.stop_stream()?;
-    writer.finalize()?;
+    if let Some(writer) = writer {
+        writer.finalize()?;
+    }
     Ok(())
 }
 
@@ -237,9 +275,25 @@ fn capture_loop(
 fn capture_loop(
     _loopback: bool,
     _microphone_name: Option<String>,
-    _path: PathBuf,
+    _path: Option<PathBuf>,
     _stop: Arc<AtomicBool>,
     _level: Option<Arc<AtomicU32>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     Err("Audio capture is only available on Windows".into())
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires Windows audio hardware"]
+    fn lists_capture_devices() {
+        let devices = list_input_devices();
+        assert!(
+            !devices.is_empty(),
+            "expected at least one capture device"
+        );
+        assert!(devices.iter().any(|device| device.is_default) || devices.len() > 1);
+    }
 }

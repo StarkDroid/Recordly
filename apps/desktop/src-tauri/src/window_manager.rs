@@ -555,6 +555,15 @@ fn create_window_with_visibility(
         .position(placement.logical_x(), placement.logical_y())
         .inner_size(placement.logical_width(), placement.logical_height());
 
+    #[cfg(target_os = "windows")]
+    {
+        // Grant camera/microphone access without a native prompt and let the
+        // onboarding media autoplay. WebView2 otherwise denies both silently.
+        builder = builder.additional_browser_args(
+            "--use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+        );
+    }
+
     match kind {
         WindowKind::Editor => {
             builder = builder

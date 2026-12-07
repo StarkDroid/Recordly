@@ -48,6 +48,8 @@ pub struct AppState {
     pub recorder: Mutex<Option<crate::recorder::RecorderControl>>,
     /// Microphone peak level, 0-100, updated by the WASAPI capture thread.
     pub audio_level: Arc<AtomicU32>,
+    /// Microphone monitor used for the idle HUD level meter.
+    pub microphone_monitor: Mutex<Option<crate::audio::Monitor>>,
 }
 
 impl AppState {
