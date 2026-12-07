@@ -12,10 +12,6 @@ shared view of what is open and where the rewrite is going.
 
 <!-- Add new bugs here. One checkbox per item, with the screen or action. -->
 
-- [ ] Annotations only burn text into the export; arrows, blur and image
-      annotations are preview-only.
-- [ ] Video scene wallpapers are not implemented; image, colour and gradient
-      wallpapers export.
 - [ ] Release builds only bundle ffmpeg when `npm run prepare:media` finds it on
       `PATH`; CI images should provision it.
 
@@ -24,22 +20,30 @@ shared view of what is open and where the rewrite is going.
 <!-- Add new feature requests here. One checkbox per item. -->
 
 - [ ] Interruption recovery for recordings that end unexpectedly.
-- [ ] Microphone audio level meters in the HUD.
 - [ ] Webcam capture is implemented but still needs validation on real hardware.
-- [ ] Editor timeline: merge, reorder and snapping (zoom, pan, trim and split
-      are in).
+- [ ] Editor timeline: merge, reorder and multi-track clips (zoom, pan, trim,
+      split and snapping are in).
 - [ ] Animated zoom easing and auto-zoom heuristics beyond click clustering.
 - [ ] Live update payloads for the update-toast window.
-- [ ] Editor parity: video wallpapers, frame borders, generated captions,
-      multi-track audio and project relinking.
-- [ ] Export parity: image/arrow/blur annotation compositing and a CI-provisioned
-      ffmpeg bundle; MP4/GIF, burned captions, progress, cancel and diagnostics
-      are in.
+- [ ] Editor parity: frame borders, generated captions, multi-track audio and
+      project relinking.
+- [ ] Export parity: a CI-provisioned ffmpeg bundle; MP4/GIF, burned captions,
+      every annotation kind, progress, cancel and diagnostics are in.
 - [ ] macOS and Linux ports after Windows parity.
 - [ ] App signing and notarization once the port is complete.
 
 ## Resolved
 
+- [x] ~~Image, arrow and blur annotations were preview-only.~~
+      Fixed in `e39d8f04`.
+- [x] ~~Video scene wallpapers were not implemented.~~ Fixed in `e39d8f04`.
+- [x] ~~Microphone audio level meters were missing from the HUD.~~
+      Fixed in `e39d8f04`.
+- [x] ~~Library folders.~~ Fixed in `e39d8f04` (earlier folder work in
+      `d48936ae`).
+- [x] ~~Reference appearance previews, fonts, wallpapers, cursors and the
+      onboarding demo were not bundled.~~ Fixed in `e39d8f04`.
+- [x] ~~Settings toggles were visual only.~~ Fixed in `e39d8f04`.
 - [x] ~~Reference glass-shader logo reveal instead of the simple fade.~~
       Fixed in `c1d02043`.
 - [x] ~~Colored DWM border/corner pixels outside the source-selector radius.~~
@@ -128,7 +132,7 @@ Current phase: **Phase 3 — editor parity**.
 - [x] Cursor telemetry
 - [x] Thumbnails, finalizing and error UI
 - [x] Microphone device selection
-- [ ] Microphone level meters
+- [x] Microphone level meters
 - [x] Webcam capture and floating preview
 - [ ] Interruption recovery
 
@@ -139,11 +143,11 @@ Current phase: **Phase 3 — editor parity**.
 - [x] Project library with thumbnails, open, delete, reveal and import
 - [x] Timeline zoom and pan
 - [x] Timeline trim and split
-- [ ] Timeline merge, reorder and snapping
+- [ ] Timeline merge, reorder and multi-track clips (snapping is in)
 - [x] Undo and redo
 - [x] Auto zoom and manual zoom regions
 - [x] Text, arrow and blur annotations
-- [ ] Image annotations and exporting every annotation kind
+- [x] Image annotations and exporting every annotation kind
 - [x] Captions and SRT/VTT export
 - [ ] Generated captions
 - [x] Audio volume, mute and fades
@@ -151,13 +155,13 @@ Current phase: **Phase 3 — editor parity**.
 - [x] Webcam editing
 - [x] Colour and gradient backgrounds
 - [x] Image wallpapers
-- [ ] Video wallpapers
+- [x] Video wallpapers
 - [x] Frame aspect ratio and crop
 - [x] Cursor styling
 - [x] Save, autosave and `.bak` recovery
 - [ ] Project relink and save-as
 - [x] Library search, filters, sorting and import
-- [ ] Library folders and cleanup
+- [ ] Library cleanup of orphaned sidecars and missing files
 - [x] Settings and shortcuts
 - [ ] 14 locales
 - [ ] Accessibility
