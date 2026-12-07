@@ -22,6 +22,10 @@ export interface AppSettings {
 	hideControlsFromCapture: boolean;
 	microphoneName: string;
 	cameraName: string;
+	webcamShape: "squircle" | "circle" | "rectangle";
+	webcamRoundness: number;
+	webcamOffsetX: number;
+	webcamOffsetY: number;
 	frameRate: 30 | 60;
 	bitrateMbps: 8 | 12 | 20;
 	autoZoom: boolean;
@@ -49,6 +53,10 @@ const DEFAULTS: AppSettings = {
 	hideControlsFromCapture: true,
 	microphoneName: "",
 	cameraName: "",
+	webcamShape: "squircle",
+	webcamRoundness: 69,
+	webcamOffsetX: 0,
+	webcamOffsetY: 0,
 	frameRate: 60,
 	bitrateMbps: 20,
 	autoZoom: true,
@@ -91,6 +99,15 @@ function sanitize(value: unknown): Partial<AppSettings> {
 	if (clean.bitrateMbps && ![8, 12, 20].includes(clean.bitrateMbps)) clean.bitrateMbps = 20;
 	if (clean.motionPreset && !["default", "subtle", "dynamic"].includes(clean.motionPreset)) {
 		clean.motionPreset = "default";
+	}
+	if (
+		clean.webcamShape &&
+		!["squircle", "circle", "rectangle"].includes(clean.webcamShape)
+	) {
+		clean.webcamShape = "squircle";
+	}
+	if (clean.webcamRoundness !== undefined) {
+		clean.webcamRoundness = Math.max(0, Math.min(100, clean.webcamRoundness));
 	}
 	return clean;
 }

@@ -9,6 +9,7 @@
 	import Icon from "../lib/Icon.svelte";
 	import { listInputDevices, type InputDevice } from "../lib/devices";
 	import { applyTheme, settings, updateSettings } from "../lib/settings.svelte";
+	import { WEBCAM_SHAPES, webcamClipPath, type WebcamShape } from "../lib/webcam";
 	import {
 		cancelExport,
 		cleanupLibrary,
@@ -108,6 +109,7 @@
 		y: number;
 		mirror: boolean;
 		radius: number;
+		shape: WebcamShape;
 	}
 	interface CaptionStyle {
 		size: number;
@@ -249,6 +251,8 @@
 
 	let video = $state<HTMLVideoElement | null>(null);
 	let webcamEl = $state<HTMLVideoElement | null>(null);
+	let webcamBoxWidth = $state(200);
+	let webcamBoxHeight = $state(112);
 	let trackViewport = $state<HTMLDivElement | null>(null);
 	let timelineContent = $state<HTMLDivElement | null>(null);
 	let trackViewportWidth = $state(900);
@@ -270,7 +274,7 @@
 	let timelineZoom = $state(1);
 	let cursorTrack = $state<CursorTrack | null>(null);
 	let drag: {
-		kind: "trim-start" | "trim-end" | "annotation" | "resize";
+		kind: "trim-start" | "trim-end" | "annotation" | "resize" | "webcam";
 		id?: string;
 		offsetX: number;
 		offsetY: number;
@@ -407,7 +411,8 @@
 				x: 0.78,
 				y: 0.79,
 				mirror: true,
-				radius: 14,
+				radius: 69,
+				shape: "squircle",
 			},
 			captionStyle: { size: 24, color: "#ffffff", background: "#000000" },
 			zooms: [],
@@ -836,6 +841,13 @@
 		startSnapshot();
 	}
 
+	function beginWebcamMove(event: PointerEvent) {
+		if (event.button !== 0) return;
+		event.stopPropagation();
+		drag = { kind: "webcam", offsetX: event.clientX, offsetY: event.clientY };
+		startSnapshot();
+	}
+
 	function beginResize(annotation: Annotation, event: PointerEvent) {
 		event.stopPropagation();
 		drag = {
@@ -897,8 +909,6 @@
 			};
 			return;
 		}
-		const annotation = project.annotations.find((item) => item.id === drag?.id);
-		if (!annotation) return;
 		const canvas = document.querySelector(".preview-canvas");
 		const rect = canvas?.getBoundingClientRect();
 		if (!rect) return;
@@ -907,6 +917,21 @@
 		const innerWidth = rect.width * (scene.removeBackground ? 1 : 1 - (scene.padding * 2) / 100);
 		const innerHeight =
 			rect.height * (scene.removeBackground ? 1 : 1 - (scene.padding * 2) / 100);
+		if (drag.kind === "webcam") {
+			const x = (event.clientX - innerLeft) / Math.max(1, innerWidth);
+			const y = (event.clientY - innerTop) / Math.max(1, innerHeight);
+			project = {
+				...project,
+				webcam: {
+					...project.webcam,
+					x: Math.max(0.05, Math.min(0.95, x)),
+					y: Math.max(0.05, Math.min(0.95, y)),
+				},
+			};
+			return;
+		}
+		const annotation = project.annotations.find((item) => item.id === drag?.id);
+		if (!annotation) return;
 		if (drag.kind === "annotation") {
 			drag.offsetX = event.clientX;
 			drag.offsetY = event.clientY;
@@ -1146,6 +1171,8 @@
 		commit((next) => {
 			next.webcam = { ...next.webcam, ...patch };
 		});
+		if (patch.shape) updateSettings({ webcamShape: patch.shape });
+		if (patch.radius !== undefined) updateSettings({ webcamRoundness: patch.radius });
 	}
 
 	function setSpeed(value: number) {
@@ -1411,6 +1438,7 @@
 								y: project.webcam.y,
 								mirror: project.webcam.mirror,
 								radius: project.webcam.radius,
+								shape: project.webcam.shape,
 							}
 						: null,
 				...dimensions,
@@ -1995,11 +2023,14 @@
 									<video
 										class="webcam-preview"
 										bind:this={webcamEl}
+										bind:clientWidth={webcamBoxWidth}
+										bind:clientHeight={webcamBoxHeight}
 										src={assetUrl(selected.webcam)}
 										muted
 										playsinline
 										preload="auto"
-										style={`left:${project.webcam.x * 100}%;top:${project.webcam.y * 100}%;width:${project.webcam.size}%;border-radius:${project.webcam.radius}px;transform:translate(-50%,-50%)${project.webcam.mirror ? " scaleX(-1)" : ""};`}
+										style={`left:${project.webcam.x * 100}%;top:${project.webcam.y * 100}%;width:${project.webcam.size}%;clip-path:${webcamClipPath(project.webcam.radius, webcamBoxWidth, webcamBoxHeight, project.webcam.shape)};transform:translate(-50%,-50%)${project.webcam.mirror ? " scaleX(-1)" : ""};`}
+										onpointerdown={beginWebcamMove}
 										onloadedmetadata={() => {
 											if (webcamEl) webcamEl.currentTime = currentTime;
 										}}
@@ -2292,10 +2323,22 @@
 									<span>Vertical</span>
 									<input type="range" min="0.1" max="0.9" step="0.01" value={project.webcam.y} oninput={(event) => setWebcam({ y: Number(event.currentTarget.value) })} />
 								</label>
-								<label class="slider-row">
-									<span>Corner radius</span>
-									<input type="range" min="0" max="60" step="1" value={project.webcam.radius} oninput={(event) => setWebcam({ radius: Number(event.currentTarget.value) })} />
-								</label>
+								<div class="webcam-position-grid" aria-label="Camera position presets">
+									{#each [{ x: 0.15, y: 0.15, label: "Top left" }, { x: 0.5, y: 0.15, label: "Top centre" }, { x: 0.85, y: 0.15, label: "Top right" }, { x: 0.15, y: 0.5, label: "Middle left" }, { x: 0.5, y: 0.5, label: "Centre" }, { x: 0.85, y: 0.5, label: "Middle right" }, { x: 0.15, y: 0.85, label: "Bottom left" }, { x: 0.5, y: 0.85, label: "Bottom centre" }, { x: 0.85, y: 0.85, label: "Bottom right" }] as preset (preset.label)}
+										<button type="button" aria-label={preset.label} title={preset.label} class:active={Math.abs(project.webcam.x - preset.x) < 0.02 && Math.abs(project.webcam.y - preset.y) < 0.02} onclick={() => setWebcam({ x: preset.x, y: preset.y })}></button>
+									{/each}
+								</div>
+								<div class="webcam-shape-row">
+									{#each WEBCAM_SHAPES as item (item.id)}
+										<button class:active={project.webcam.shape === item.id} type="button" onclick={() => setWebcam({ shape: item.id })}>{item.label}</button>
+									{/each}
+								</div>
+								{#if project.webcam.shape !== "circle"}
+									<label class="slider-row">
+										<span>Roundness · {Math.round(project.webcam.radius)}%</span>
+										<input type="range" min="0" max="100" step="1" value={project.webcam.radius} oninput={(event) => setWebcam({ radius: Number(event.currentTarget.value) })} />
+									</label>
+								{/if}
 								<label class="switch-row compact">
 									<span>Mirror</span>
 									<input type="checkbox" checked={project.webcam.mirror} onchange={(event) => setWebcam({ mirror: event.currentTarget.checked })} />
@@ -3771,7 +3814,7 @@
 		border: 1px solid rgb(255 255 255 / 18%);
 		background: #000;
 		box-shadow: 0 14px 34px rgb(0 0 0 / 40%);
-		pointer-events: none;
+		cursor: grab;
 	}
 	.annotation {
 		position: absolute;
@@ -4172,6 +4215,46 @@
 	}
 	.click-effects button.active {
 		border-color: #5b9dff;
+		color: var(--foreground);
+	}
+	.webcam-position-grid {
+		display: grid;
+		width: 84px;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 4px;
+		margin: 4px 0 10px;
+	}
+	.webcam-position-grid button {
+		aspect-ratio: 1;
+		border: 1px solid var(--border);
+		border-radius: 4px;
+		background: transparent;
+		cursor: pointer;
+	}
+	.webcam-position-grid button:hover,
+	.webcam-position-grid button.active {
+		border-color: #5b9dff;
+		background: color-mix(in oklab, #5b9dff 22%, transparent);
+	}
+	.webcam-shape-row {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 6px;
+		margin: 8px 0 10px;
+	}
+	.webcam-shape-row button {
+		height: 30px;
+		border: 1px solid var(--border);
+		border-radius: 7px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 11px;
+		cursor: pointer;
+	}
+	.webcam-shape-row button.active {
+		border-color: #5b9dff;
+		background: color-mix(in oklab, #5b9dff 14%, transparent);
 		color: var(--foreground);
 	}
 	.panel-empty-copy {

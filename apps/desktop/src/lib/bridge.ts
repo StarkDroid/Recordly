@@ -183,6 +183,7 @@ export interface ExportOptions {
 		y: number;
 		mirror: boolean;
 		radius: number;
+		shape?: "squircle" | "circle" | "rectangle";
 	} | null;
 }
 

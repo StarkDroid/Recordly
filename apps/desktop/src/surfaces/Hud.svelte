@@ -3,6 +3,7 @@
 	import Icon from "../lib/Icon.svelte";
 	import { listInputDevices, type InputDevice } from "../lib/devices";
 	import { reloadSettings, settings, updateSettings } from "../lib/settings.svelte";
+	import { WEBCAM_SHAPES, webcamClipPath } from "../lib/webcam";
 	import {
 		getAudioLevel,
 		getSelectedSource,
@@ -68,6 +69,13 @@
 	let webcamChunks: Blob[] = [];
 	let micLevel = $state(0);
 	let levelTimer: ReturnType<typeof setInterval> | null = null;
+	let webcamOffset = $state({ x: settings.webcamOffsetX, y: settings.webcamOffsetY });
+	let webcamDrag: {
+		startX: number;
+		startY: number;
+		originX: number;
+		originY: number;
+	} | null = null;
 
 	const timerText = $derived(
 		`${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`,
@@ -139,6 +147,39 @@
 			offsetY: barOffset.y,
 		};
 		(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+	}
+
+	function beginWebcamDrag(event: PointerEvent) {
+		if (event.button !== 0) return;
+		event.stopPropagation();
+		webcamDrag = {
+			startX: event.clientX,
+			startY: event.clientY,
+			originX: webcamOffset.x,
+			originY: webcamOffset.y,
+		};
+		(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+	}
+
+	function moveWebcamDrag(event: PointerEvent) {
+		if (!webcamDrag) return;
+		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		const baseLeft = window.innerWidth - 28 - rect.width;
+		const baseTop = window.innerHeight - 96 - rect.height;
+		const minX = 8 - baseLeft;
+		const maxX = window.innerWidth - rect.width - 8 - baseLeft;
+		const minY = 8 - baseTop;
+		const maxY = window.innerHeight - rect.height - 8 - baseTop;
+		webcamOffset = {
+			x: Math.max(minX, Math.min(maxX, webcamDrag.originX + event.clientX - webcamDrag.startX)),
+			y: Math.max(minY, Math.min(maxY, webcamDrag.originY + event.clientY - webcamDrag.startY)),
+		};
+	}
+
+	function finishWebcamDrag() {
+		if (!webcamDrag) return;
+		webcamDrag = null;
+		updateSettings({ webcamOffsetX: webcamOffset.x, webcamOffsetY: webcamOffset.y });
 	}
 
 	function moveBar(event: PointerEvent) {
@@ -637,6 +678,17 @@
 		{:else if popover === "cam"}
 			<div class="hud-popover hud-popover-start" data-hud-interactive>
 				<div class="hud-label">Webcam</div>
+				<div class="hud-shape-row" data-hud-interactive>
+					{#each WEBCAM_SHAPES as item (item.id)}
+						<button class:active={settings.webcamShape === item.id} type="button" onclick={() => updateSettings({ webcamShape: item.id })}>{item.label}</button>
+					{/each}
+				</div>
+				{#if settings.webcamShape !== "circle"}
+					<label class="hud-roundness" data-hud-interactive>
+						<span>Roundness</span>
+						<input type="range" min="0" max="100" step="1" value={settings.webcamRoundness} oninput={(event) => updateSettings({ webcamRoundness: Number(event.currentTarget.value) })} />
+					</label>
+				{/if}
 				{#if !webcamEnabled}
 					<p class="hud-note">Select a webcam to enable</p>
 				{/if}
@@ -884,7 +936,20 @@
 		</div>
 		{#if webcamStream}
 			<!-- svelte-ignore a11y_media_has_caption -->
-			<video class="hud-webcam" bind:this={webcamPreview} autoplay muted playsinline></video>
+			<video
+				class="hud-webcam"
+				bind:this={webcamPreview}
+				autoplay
+				muted
+				playsinline
+				data-hud-interactive
+				title="Drag to move the camera preview"
+				style={`transform:translate(${webcamOffset.x}px, ${webcamOffset.y}px) scaleX(-1);clip-path:${webcamClipPath(settings.webcamRoundness, 224, 126, settings.webcamShape)};`}
+				onpointerdown={beginWebcamDrag}
+				onpointermove={moveWebcamDrag}
+				onpointerup={finishWebcamDrag}
+				onpointercancel={finishWebcamDrag}
+			></video>
 		{/if}
 	</div>
 </div>
@@ -963,8 +1028,12 @@
 		border-radius: 12px;
 		background: #000;
 		box-shadow: 0 18px 44px rgb(0 0 0 / 45%);
-		transform: scaleX(-1);
-		pointer-events: none;
+		pointer-events: auto;
+		cursor: grab;
+		touch-action: none;
+	}
+	.hud-webcam:active {
+		cursor: grabbing;
 	}
 
 	.hud-controls {
@@ -1153,6 +1222,41 @@
 		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
+	}
+
+	.hud-shape-row {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 4px;
+		padding: 2px 6px 6px;
+	}
+	.hud-shape-row button {
+		height: 26px;
+		border: 1px solid var(--separator);
+		border-radius: 7px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 10.5px;
+		cursor: pointer;
+	}
+	.hud-shape-row button.active {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+		color: var(--foreground);
+	}
+	.hud-roundness {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 0 10px 6px;
+		color: var(--muted);
+		font-size: 10.5px;
+	}
+	.hud-roundness input {
+		min-width: 0;
+		flex: 1;
+		accent-color: var(--accent);
 	}
 
 	.hud-note {

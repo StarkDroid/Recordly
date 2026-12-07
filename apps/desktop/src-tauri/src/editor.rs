@@ -244,6 +244,12 @@ pub struct WebcamExport {
     pub y: f64,
     pub mirror: bool,
     pub radius: f64,
+    #[serde(default = "default_webcam_shape")]
+    pub shape: String,
+}
+
+fn default_webcam_shape() -> String {
+    "squircle".to_string()
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -641,14 +647,23 @@ fn webcam_chain(
 ) -> (String, String) {
     let target_width = even(width as f64 * webcam.size.clamp(5.0, 80.0) / 100.0).max(2);
     let target_height = even(target_width as f64 * 9.0 / 16.0).max(2);
-    let radius = webcam.radius.max(0.0) * target_width as f64 / 500.0;
+    let short_edge = f64::from(target_width.min(target_height));
+    let corner = if webcam.shape == "circle" {
+        short_edge / 2.0
+    } else {
+        short_edge / 2.0 * webcam.radius.clamp(0.0, 100.0) / 100.0
+    };
     let flip = if webcam.mirror { "hflip," } else { "" };
     let mut prep = format!(
         "[{index}:v]scale={target_width}:{target_height}:force_original_aspect_ratio=increase,crop={target_width}:{target_height},{flip}format=rgba"
     );
-    if radius >= 1.0 {
+    if corner >= 0.5 {
         prep.push(',');
-        prep.push_str(&rounded_alpha(radius.min(target_height as f64 / 2.0)));
+        if webcam.shape == "squircle" {
+            prep.push_str(&squircle_alpha(corner, 2.4));
+        } else {
+            prep.push_str(&rounded_alpha(corner));
+        }
     }
     prep.push_str("[cam]");
     let x = (webcam.x.clamp(0.0, 1.0) * width as f64 - target_width as f64 / 2.0)
@@ -750,6 +765,14 @@ fn rounded_alpha(radius: f64) -> String {
     let r = radius.max(0.0).round() as u32;
     format!(
         "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte(hypot(X-clip(X,{r},W-{r}),Y-clip(Y,{r},H-{r})),{r}),255,0)'"
+    )
+}
+
+/// Superellipse alpha mask matching the squircle used in the renderer.
+fn squircle_alpha(radius: f64, exponent: f64) -> String {
+    let r = radius.max(0.0);
+    format!(
+        "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte(pow(abs(X-clip(X,{r:.2},W-{r:.2})),{exponent:.2})+pow(abs(Y-clip(Y,{r:.2},H-{r:.2})),{exponent:.2}),pow({r:.2},{exponent:.2})),255,0)'"
     )
 }
 
@@ -1733,6 +1756,7 @@ mod tests {
                 y: 0.8,
                 mirror: true,
                 radius: 18.0,
+                shape: "squircle".to_string(),
             }),
             annotations: Vec::new(),
         })
