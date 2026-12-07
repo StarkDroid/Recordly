@@ -1,5 +1,5 @@
-use std::sync::atomic::AtomicBool;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32};
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -46,6 +46,8 @@ pub struct AppState {
     pub hud_interactive: AtomicBool,
     pub hud_hidden_by_user: AtomicBool,
     pub recorder: Mutex<Option<crate::recorder::RecorderControl>>,
+    /// Microphone peak level, 0-100, updated by the WASAPI capture thread.
+    pub audio_level: Arc<AtomicU32>,
 }
 
 impl AppState {

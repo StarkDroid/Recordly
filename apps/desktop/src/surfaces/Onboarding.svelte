@@ -1,11 +1,54 @@
 <script lang="ts">
+	import { onMount, tick } from "svelte";
+	import { convertFileSrc } from "@tauri-apps/api/core";
 	import demo from "../assets/brand/recordly-demo.jpg";
 	import mark from "../assets/brand/recordly-mark.svg";
 	import Icon from "../lib/Icon.svelte";
-	import { closeWindow, isTauri, showWindow } from "../lib/bridge";
+	import { closeWindow, getOnboardingMedia, isTauri, showWindow } from "../lib/bridge";
 
 	let screenAllowed = $state(false);
 	let accessibilityAllowed = $state(false);
+	let videoEl = $state<HTMLVideoElement | null>(null);
+	let audioEl = $state<HTMLAudioElement | null>(null);
+	let demoUrl = $state<string | null>(null);
+	let soundtrackUrl = $state<string | null>(null);
+	let musicMuted = $state(false);
+
+	const STILL_DURATION_MS = 2500;
+
+	onMount(() => {
+		const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+		const timer = setTimeout(() => {
+			if (reducedMotion.matches || document.hidden) return;
+			if (!videoEl) return;
+			videoEl.muted = true;
+			void videoEl.play().catch(() => {
+				// Keep the poster visible when autoplay is unavailable.
+			});
+		}, STILL_DURATION_MS);
+		if (isTauri()) {
+			void getOnboardingMedia()
+				.then(async (media) => {
+					demoUrl = media.demo ? convertFileSrc(media.demo) : null;
+					soundtrackUrl = media.soundtrack ? convertFileSrc(media.soundtrack) : null;
+					await tick();
+					if (!audioEl || !soundtrackUrl) return;
+					audioEl.volume = 0.35;
+					void audioEl.play().catch(() => {
+						musicMuted = true;
+					});
+				})
+				.catch(() => undefined);
+		}
+		return () => clearTimeout(timer);
+	});
+
+	function toggleMusic() {
+		if (!audioEl) return;
+		if (audioEl.paused) void audioEl.play().catch(() => undefined);
+		musicMuted = !musicMuted;
+		audioEl.muted = musicMuted;
+	}
 
 	function close() {
 		if (isTauri()) {
@@ -28,8 +71,18 @@
 </script>
 
 <div class="onboarding-root launch-theme">
-	<div class="onboarding-artwork" aria-hidden="true">
-		<img src={demo} alt="" draggable="false" />
+	<div class="onboarding-artwork">
+		{#if demoUrl}
+			<video bind:this={videoEl} src={demoUrl} poster={demo} muted playsinline loop preload="auto" aria-hidden="true"></video>
+		{:else}
+			<img src={demo} alt="" draggable="false" aria-hidden="true" />
+		{/if}
+		{#if soundtrackUrl}
+			<audio bind:this={audioEl} src={soundtrackUrl} loop></audio>
+			<button class="onboarding-music" type="button" aria-label={musicMuted ? "Unmute music" : "Mute music"} onclick={toggleMusic}>
+				<Icon name="volumeLoud" size={14} />
+			</button>
+		{/if}
 		<div class="onboarding-artwork-fade"></div>
 	</div>
 
@@ -105,12 +158,31 @@
 		border-radius: 16px 16px 0 0;
 	}
 
-	.onboarding-artwork img {
+	.onboarding-artwork img,
+	.onboarding-artwork video {
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
 		filter: brightness(0.78) blur(0.4px);
 		user-select: none;
+	}
+	.onboarding-music {
+		position: absolute;
+		top: 10px;
+		left: 10px;
+		z-index: 2;
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border: 1px solid rgb(255 255 255 / 14%);
+		border-radius: 999px;
+		background: rgb(0 0 0 / 45%);
+		color: #fff;
+		cursor: pointer;
+	}
+	.onboarding-music:hover {
+		background: rgb(0 0 0 / 65%);
 	}
 
 	.onboarding-artwork-fade {

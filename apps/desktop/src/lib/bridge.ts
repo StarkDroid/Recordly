@@ -71,6 +71,27 @@ export interface AudioOptions {
 	microphoneName?: string | null;
 }
 
+export interface VideoOptions {
+	frameRate: 30 | 60;
+	bitrate: number;
+}
+
+export interface AudioInputDevice {
+	name: string;
+	isDefault: boolean;
+}
+
+export interface BundledWallpaper {
+	name: string;
+	path: string;
+	isVideo: boolean;
+}
+
+export interface OnboardingMedia {
+	demo: string | null;
+	soundtrack: string | null;
+}
+
 export interface RecordingFinished {
 	path: string | null;
 	error: string | null;
@@ -105,6 +126,19 @@ export interface ExportOptions {
 		text: string;
 		x: number;
 		y: number;
+		size: number;
+		color: string;
+	}>;
+	annotations?: Array<{
+		kind: string;
+		start: number;
+		end: number;
+		text: string;
+		src: string | null;
+		x: number;
+		y: number;
+		w: number;
+		h: number;
 		size: number;
 		color: string;
 	}>;
@@ -232,12 +266,38 @@ export function startRecording(
 	sourceId: string,
 	sourceName: string,
 	audio: AudioOptions,
+	video: VideoOptions,
 ): Promise<RecordingInfo> {
 	return invoke<RecordingInfo>("start_recording", {
 		sourceId,
 		sourceName,
 		audio,
+		video,
 	});
+}
+
+export function listAudioInputs(): Promise<AudioInputDevice[]> {
+	return invoke<AudioInputDevice[]>("list_audio_inputs");
+}
+
+export function getAudioLevel(): Promise<number> {
+	return invoke<number>("get_audio_level");
+}
+
+export function listBundledWallpapers(): Promise<BundledWallpaper[]> {
+	return invoke<BundledWallpaper[]>("list_bundled_wallpapers");
+}
+
+export function getOnboardingMedia(): Promise<OnboardingMedia> {
+	return invoke<OnboardingMedia>("onboarding_media");
+}
+
+export function getLaunchAtLogin(): Promise<boolean> {
+	return invoke<boolean>("get_launch_at_login");
+}
+
+export function setLaunchAtLogin(enabled: boolean): Promise<boolean> {
+	return invoke<boolean>("set_launch_at_login", { enabled });
 }
 
 export function stopRecording(discard = false): Promise<void> {

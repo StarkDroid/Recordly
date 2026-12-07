@@ -1,15 +1,18 @@
 mod audio;
+mod autostart;
 mod capture_sources;
 mod cursor;
 mod editor;
 mod geometry;
 mod hud_hit_test;
+mod media_assets;
 mod media_tools;
 mod permissions;
 mod recorder;
 mod recordings;
 mod state;
 mod tray;
+mod wallpapers;
 mod window_manager;
 
 use serde::Serialize;
@@ -174,12 +177,45 @@ async fn start_recording(
     source_id: String,
     source_name: Option<String>,
     audio: audio::AudioOptions,
+    video: recorder::VideoOptions,
 ) -> Result<recorder::RecordingInfo, String> {
-    let info = recorder::start(&app, &state, source_id, source_name, audio)?;
+    let info = recorder::start(&app, &state, source_id, source_name, audio, video)?;
     state
         .recording
         .store(true, std::sync::atomic::Ordering::SeqCst);
     Ok(info)
+}
+
+#[tauri::command]
+fn list_bundled_wallpapers(app: AppHandle) -> Vec<wallpapers::BundledWallpaper> {
+    wallpapers::list(&app)
+}
+
+#[tauri::command]
+fn onboarding_media(app: AppHandle) -> media_assets::OnboardingMedia {
+    media_assets::onboarding(&app)
+}
+
+#[tauri::command]
+fn get_launch_at_login() -> bool {
+    autostart::is_enabled()
+}
+
+#[tauri::command]
+fn set_launch_at_login(enabled: bool) -> Result<bool, String> {
+    autostart::set_enabled(enabled)
+}
+
+#[tauri::command]
+fn list_audio_inputs() -> Vec<audio::AudioInputDevice> {
+    audio::list_input_devices()
+}
+
+#[tauri::command]
+fn get_audio_level(state: State<AppState>) -> u32 {
+    state
+        .audio_level
+        .load(std::sync::atomic::Ordering::Relaxed)
 }
 
 #[tauri::command]
@@ -374,6 +410,12 @@ pub fn run() {
             get_selected_source,
             set_selected_source,
             start_recording,
+            list_audio_inputs,
+            get_audio_level,
+            list_bundled_wallpapers,
+            onboarding_media,
+            get_launch_at_login,
+            set_launch_at_login,
             stop_recording,
             set_recording_paused,
             accept_capture_area,

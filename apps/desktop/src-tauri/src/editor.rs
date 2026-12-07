@@ -115,6 +115,124 @@ pub struct ExportOptions {
     pub crop: CropSettings,
     #[serde(default)]
     pub webcam: Option<WebcamExport>,
+    #[serde(default)]
+    pub annotations: Vec<AnnotationExport>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnnotationExport {
+    pub kind: String,
+    pub start: f64,
+    pub end: f64,
+    #[serde(default)]
+    pub src: Option<String>,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    #[serde(default = "default_annotation_size")]
+    pub size: f64,
+    #[serde(default)]
+    pub color: String,
+}
+
+fn default_annotation_size() -> f64 {
+    24.0
+}
+
+/// ASS stores colours as `&HAABBGGRR&`.
+fn ass_color(color: &str) -> String {
+    let hex = color.trim().trim_start_matches('#').to_ascii_uppercase();
+    if hex.len() == 6 {
+        let red = &hex[0..2];
+        let green = &hex[2..4];
+        let blue = &hex[4..6];
+        format!("&H00{blue}{green}{red}&")
+    } else {
+        "&H00FFFFFF&".to_string()
+    }
+}
+
+fn arrow_overlay(
+    annotations: &[AnnotationExport],
+    start: f64,
+    duration: f64,
+    width: u32,
+    height: u32,
+) -> Option<(PathBuf, Vec<PathBuf>)> {
+    let arrows: Vec<&AnnotationExport> = annotations
+        .iter()
+        .filter(|annotation| annotation.kind == "arrow" && annotation.end > annotation.start)
+        .collect();
+    if arrows.is_empty() {
+        return None;
+    }
+    let mut script = String::from(
+        "[Script Info]\nScriptType: v4.00+\nWrapStyle: 2\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Arrow,Arial,20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n",
+    );
+    script = script.replace(
+        "WrapStyle: 2\n",
+        &format!("PlayResX: {width}\nPlayResY: {height}\nWrapStyle: 2\n"),
+    );
+    let mut written = false;
+    for annotation in arrows {
+        let from = ((annotation.start - start).max(0.0), (annotation.end - start).min(duration));
+        if from.1 <= from.0 {
+            continue;
+        }
+        let x1 = annotation.x.clamp(0.0, 1.0) * f64::from(width);
+        let y1 = (annotation.y + annotation.h).clamp(0.0, 1.0) * f64::from(height);
+        let x2 = (annotation.x + annotation.w).clamp(0.0, 1.0) * f64::from(width);
+        let y2 = annotation.y.clamp(0.0, 1.0) * f64::from(height);
+        let dx = x2 - x1;
+        let dy = y2 - y1;
+        let length = dx.hypot(dy).max(1.0);
+        let (ux, uy) = (dx / length, dy / length);
+        let thickness = (annotation.size * f64::from(height) / 1080.0 * 0.5).clamp(2.0, 24.0);
+        let head_length = thickness * 4.0;
+        let head_width = thickness * 3.0;
+        let shaft_end = (x2 - ux * head_length, y2 - uy * head_length);
+        let normal = (-uy, ux);
+        let points = [
+            (x1 + normal.0 * thickness / 2.0, y1 + normal.1 * thickness / 2.0),
+            (
+                shaft_end.0 + normal.0 * thickness / 2.0,
+                shaft_end.1 + normal.1 * thickness / 2.0,
+            ),
+            (
+                shaft_end.0 + normal.0 * head_width / 2.0,
+                shaft_end.1 + normal.1 * head_width / 2.0,
+            ),
+            (x2, y2),
+            (
+                shaft_end.0 - normal.0 * head_width / 2.0,
+                shaft_end.1 - normal.1 * head_width / 2.0,
+            ),
+            (
+                shaft_end.0 - normal.0 * thickness / 2.0,
+                shaft_end.1 - normal.1 * thickness / 2.0,
+            ),
+            (x1 - normal.0 * thickness / 2.0, y1 - normal.1 * thickness / 2.0),
+        ];
+        let mut path = format!("m {:.1} {:.1}", points[0].0, points[0].1);
+        for point in &points[1..] {
+            path.push_str(&format!(" l {:.1} {:.1}", point.0, point.1));
+        }
+        script.push_str(&format!(
+            "Dialogue: 2,{},{},Arrow,,0,0,0,,{{\\an7\\pos(0,0)\\p1\\bord0\\shad0\\1c{}}}{path}\n",
+            ass_time(from.0),
+            ass_time(from.1),
+            ass_color(&annotation.color)
+        ));
+        written = true;
+    }
+    if !written {
+        return None;
+    }
+    let path = std::env::temp_dir().join(format!("recordly-arrows-{}.ass", std::process::id()));
+    std::fs::write(&path, script).ok()?;
+    Some((path.clone(), vec![path]))
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -514,7 +632,13 @@ fn zoom_filter(zooms: &[ZoomExport], width: u32, height: u32, fps: u32) -> Optio
     ))
 }
 
-fn webcam_chain(webcam: &WebcamExport, index: usize, width: u32, height: u32) -> (String, String) {
+fn webcam_chain(
+    webcam: &WebcamExport,
+    index: usize,
+    width: u32,
+    height: u32,
+    base_label: &str,
+) -> (String, String) {
     let target_width = even(width as f64 * webcam.size.clamp(5.0, 80.0) / 100.0).max(2);
     let target_height = even(target_width as f64 * 9.0 / 16.0).max(2);
     let radius = webcam.radius.max(0.0) * target_width as f64 / 500.0;
@@ -531,7 +655,7 @@ fn webcam_chain(webcam: &WebcamExport, index: usize, width: u32, height: u32) ->
         .clamp(0.0, (width - target_width) as f64);
     let y = (webcam.y.clamp(0.0, 1.0) * height as f64 - target_height as f64 / 2.0)
         .clamp(0.0, (height - target_height) as f64);
-    let overlay = format!("[base][cam]overlay={x:.1}:{y:.1}:shortest=1");
+    let overlay = format!("[{base_label}][cam]overlay={x:.1}:{y:.1}:shortest=1");
     (prep, overlay)
 }
 
@@ -593,6 +717,17 @@ fn gradient_colors(css: &str) -> Option<(String, String)> {
 
 fn even(value: f64) -> u32 {
     ((value.round() as u32) / 2) * 2
+}
+
+fn is_video_path(path: &str) -> bool {
+    matches!(
+        Path::new(path)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .map(|extension| extension.to_ascii_lowercase())
+            .as_deref(),
+        Some("mp4" | "webm" | "mov" | "mkv" | "m4v" | "avi")
+    )
 }
 
 fn background_source(scene: &SceneSettings, width: u32, height: u32, fps: u32) -> String {
@@ -657,12 +792,20 @@ pub fn export_with_progress<F: FnMut(f64)>(
         .cursor
         .as_ref()
         .and_then(|cursor| cursor_overlay(cursor, start, duration, output_width, output_height));
-    let subtitle_filter = cursor_file
-        .as_ref()
-        .map(|(path, _)| format!(",subtitles=filename='{}'", ffmpeg_filter_path(path)))
-        .unwrap_or_default();
-    if let Some((_, files)) = &cursor_file {
-        overlay_files.extend(files.iter().cloned());
+    let arrow_file = arrow_overlay(
+        &options.annotations,
+        start,
+        duration,
+        output_width,
+        output_height,
+    );
+    let mut subtitle_filter = String::new();
+    for overlay in [&cursor_file, &arrow_file].into_iter().flatten() {
+        subtitle_filter.push_str(&format!(
+            ",subtitles=filename='{}'",
+            ffmpeg_filter_path(&overlay.0)
+        ));
+        overlay_files.extend(overlay.1.iter().cloned());
     }
     let adjusted_zooms: Vec<ZoomExport> = options
         .zooms
@@ -707,13 +850,14 @@ pub fn export_with_progress<F: FnMut(f64)>(
     command.args(["-ss", &format!("{start:.3}")]);
     command.arg("-i").arg(&input);
     if use_scene {
-        if let Some(path) = options
-            .scene
-            .wallpaper
-            .as_deref()
-            .and_then(|value| value.strip_prefix("file:"))
-        {
-            command.args(["-loop", "1", "-i"]).arg(path);
+        let wallpaper = options.scene.wallpaper.as_deref().unwrap_or_default();
+        let path = wallpaper.strip_prefix("file:").unwrap_or(wallpaper);
+        if Path::new(path).is_file() {
+            if is_video_path(path) {
+                command.args(["-stream_loop", "-1", "-i"]).arg(path);
+            } else {
+                command.args(["-loop", "1", "-i"]).arg(path);
+            }
         } else {
             command.args(["-f", "lavfi", "-i"]);
             command.arg(background_source(
@@ -738,6 +882,33 @@ pub fn export_with_progress<F: FnMut(f64)>(
     } else {
         None
     };
+    let mut next_input = 1 + usize::from(use_scene) + usize::from(webcam_input.is_some());
+    let mut image_inputs: Vec<(usize, AnnotationExport)> = Vec::new();
+    for annotation in options
+        .annotations
+        .iter()
+        .filter(|annotation| annotation.kind == "image" && annotation.end > annotation.start)
+    {
+        let Some(source) = annotation
+            .src
+            .as_deref()
+            .map(|value| value.strip_prefix("file:").unwrap_or(value))
+        else {
+            continue;
+        };
+        if !Path::new(source).is_file() {
+            continue;
+        }
+        command.arg("-loop").arg("1").arg("-i").arg(source);
+        image_inputs.push((next_input, annotation.clone()));
+        next_input += 1;
+    }
+    let blur_annotations: Vec<AnnotationExport> = options
+        .annotations
+        .iter()
+        .filter(|annotation| annotation.kind == "blur" && annotation.end > annotation.start)
+        .cloned()
+        .collect();
     command.args(["-t", &format!("{duration:.3}")]);
 
     if options.format == "gif" {
@@ -754,36 +925,98 @@ pub fn export_with_progress<F: FnMut(f64)>(
         } else {
             format!(",{}", overlay_filters.join(","))
         };
-        if use_scene {
-            let padding = options.scene.padding.clamp(0.0, 30.0) / 100.0;
-            let foreground_width = even(output_width as f64 * (1.0 - padding * 2.0)).max(2);
-            let foreground_height = even(output_height as f64 * (1.0 - padding * 2.0)).max(2);
-            let radius = options.scene.radius.max(0.0) * output_width as f64 / 1000.0;
-            let mut foreground = format!(
-                "[0:v]{video_prefix}scale={foreground_width}:{foreground_height}:force_original_aspect_ratio=decrease,format=rgba"
-            );
-            if radius >= 1.0 {
-                foreground.push(',');
-                foreground.push_str(&rounded_alpha(radius.min(foreground_height as f64 / 2.0)));
+        let has_post = !image_inputs.is_empty() || !blur_annotations.is_empty();
+        let use_graph = use_scene || webcam_input.is_some() || has_post;
+        if use_graph {
+            let mut parts: Vec<String> = Vec::new();
+            let mut label = "base0".to_string();
+            if use_scene {
+                let padding = options.scene.padding.clamp(0.0, 30.0) / 100.0;
+                let foreground_width = even(output_width as f64 * (1.0 - padding * 2.0)).max(2);
+                let foreground_height = even(output_height as f64 * (1.0 - padding * 2.0)).max(2);
+                let radius = options.scene.radius.max(0.0) * output_width as f64 / 1000.0;
+                let mut foreground = format!(
+                    "[0:v]{video_prefix}scale={foreground_width}:{foreground_height}:force_original_aspect_ratio=decrease,format=rgba"
+                );
+                if radius >= 1.0 {
+                    foreground.push(',');
+                    foreground
+                        .push_str(&rounded_alpha(radius.min(foreground_height as f64 / 2.0)));
+                }
+                parts.push(format!(
+                    "[1:v]scale={output_width}:{output_height}:force_original_aspect_ratio=increase,crop={output_width}:{output_height},format=rgba[bg]"
+                ));
+                parts.push(format!("{foreground}[fg]"));
+                parts.push(format!(
+                    "[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,fps={fps}{subtitle_filter}{drawtext}[base0]"
+                ));
+            } else {
+                let base = if let (Some(width), Some(height)) = (options.width, options.height) {
+                    format!(
+                        "[0:v]{video_prefix}scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}{subtitle_filter}{drawtext}"
+                    )
+                } else {
+                    format!("[0:v]{video_prefix}fps={fps}{subtitle_filter}{drawtext}")
+                };
+                parts.push(format!("{base}[base0]"));
             }
-            let background = format!(
-                "[1:v]scale={output_width}:{output_height}:force_original_aspect_ratio=increase,crop={output_width}:{output_height},format=rgba[bg]"
-            );
             if let Some((index, webcam)) = &webcam_input {
                 let (webcam_prep, webcam_overlay) =
-                    webcam_chain(webcam, *index, output_width, output_height);
-                let filter_complex = format!(
-                    "{background};{foreground}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,fps={fps}{subtitle_filter}{drawtext}[base];{webcam_prep};{webcam_overlay},format=yuv420p[v]"
-                );
-                command.args(["-filter_complex", &filter_complex]);
-                command.args(["-map", "[v]", "-map", "0:a?"]);
-            } else {
-                let filter_complex = format!(
-                    "{background};{foreground}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,fps={fps}{subtitle_filter}{drawtext},format=yuv420p[v]"
-                );
-                command.args(["-filter_complex", &filter_complex]);
-                command.args(["-map", "[v]", "-map", "0:a?"]);
+                    webcam_chain(webcam, *index, output_width, output_height, &label);
+                parts.push(webcam_prep);
+                parts.push(format!("{webcam_overlay}[withcam]"));
+                label = "withcam".to_string();
             }
+            for (position, blur) in blur_annotations.iter().enumerate() {
+                let x = (blur.x.clamp(0.0, 1.0) * f64::from(output_width)).round() as u32;
+                let y = (blur.y.clamp(0.0, 1.0) * f64::from(output_height)).round() as u32;
+                let width = (blur.w.clamp(0.01, 1.0) * f64::from(output_width))
+                    .round()
+                    .max(2.0) as u32;
+                let height = (blur.h.clamp(0.01, 1.0) * f64::from(output_height))
+                    .round()
+                    .max(2.0) as u32;
+                let width = width.min(output_width.saturating_sub(x)).max(2);
+                let height = height.min(output_height.saturating_sub(y)).max(2);
+                let from = (blur.start - start).max(0.0);
+                let to = (blur.end - start).min(duration);
+                if to <= from {
+                    continue;
+                }
+                parts.push(format!("[{label}]split[main{position}][region{position}]"));
+                parts.push(format!(
+                    "[region{position}]crop={width}:{height}:{x}:{y},boxblur=20:2[blurred{position}]"
+                ));
+                parts.push(format!(
+                    "[main{position}][blurred{position}]overlay={x}:{y}:enable='between(t,{from:.3},{to:.3})'[blurred-out{position}]"
+                ));
+                label = format!("blurred-out{position}");
+            }
+            for (position, (index, annotation)) in image_inputs.iter().enumerate() {
+                let x = (annotation.x.clamp(0.0, 1.0) * f64::from(output_width)).round() as u32;
+                let y = (annotation.y.clamp(0.0, 1.0) * f64::from(output_height)).round() as u32;
+                let width = (annotation.w.clamp(0.01, 1.0) * f64::from(output_width))
+                    .round()
+                    .max(2.0) as u32;
+                let height = (annotation.h.clamp(0.01, 1.0) * f64::from(output_height))
+                    .round()
+                    .max(2.0) as u32;
+                let from = (annotation.start - start).max(0.0);
+                let to = (annotation.end - start).min(duration);
+                if to <= from {
+                    continue;
+                }
+                parts.push(format!(
+                    "[{index}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,format=rgba[image{position}]"
+                ));
+                parts.push(format!(
+                    "[{label}][image{position}]overlay={x}:{y}:enable='between(t,{from:.3},{to:.3})'[image-out{position}]"
+                ));
+                label = format!("image-out{position}");
+            }
+            parts.push(format!("[{label}]format=yuv420p[v]"));
+            command.args(["-filter_complex", &parts.join(";")]);
+            command.args(["-map", "[v]", "-map", "0:a?"]);
         } else {
             let base = if let (Some(width), Some(height)) = (options.width, options.height) {
                 format!(
@@ -792,16 +1025,7 @@ pub fn export_with_progress<F: FnMut(f64)>(
             } else {
                 format!("{video_prefix}fps={fps}{subtitle_filter}{drawtext}")
             };
-            if let Some((index, webcam)) = &webcam_input {
-                let (webcam_prep, webcam_overlay) =
-                    webcam_chain(webcam, *index, output_width, output_height);
-                let filter_complex =
-                    format!("[0:v]{base}[base];{webcam_prep};{webcam_overlay},format=yuv420p[v]");
-                command.args(["-filter_complex", &filter_complex]);
-                command.args(["-map", "[v]", "-map", "0:a?"]);
-            } else {
-                command.args(["-vf", &base]);
-            }
+            command.args(["-vf", &base]);
         }
         command.args([
             "-c:v",
@@ -947,6 +1171,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn arrow_overlay_emits_a_timed_ass_event() {
+        let annotations = vec![AnnotationExport {
+            kind: "arrow".to_string(),
+            start: 1.0,
+            end: 3.0,
+            src: None,
+            x: 0.1,
+            y: 0.2,
+            w: 0.3,
+            h: 0.2,
+            size: 24.0,
+            color: "#ff0000".to_string(),
+        }];
+        let (path, files) = arrow_overlay(&annotations, 0.0, 5.0, 1920, 1080)
+            .expect("arrow annotations produce an ASS file");
+        let script = std::fs::read_to_string(&path).expect("ASS file is readable");
+        assert!(script.contains("PlayResX: 1920"));
+        assert!(script.contains("Dialogue: 2,0:00:01.00,0:00:03.00"));
+        assert!(script.contains("\\1c&H000000FF&"));
+        assert_eq!(files, vec![path.clone()]);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     #[ignore = "requires ffmpeg"]
     fn exports_a_trimmed_clip() {
         let directory = recordings_dir().join("test-probe");
@@ -989,6 +1237,7 @@ mod tests {
             fade_out: 0.0,
             crop: CropSettings::default(),
             webcam: None,
+            annotations: Vec::new(),
         })
         .expect("export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1059,6 +1308,7 @@ mod tests {
             fade_out: 0.0,
             crop: CropSettings::default(),
             webcam: None,
+            annotations: Vec::new(),
         })
         .expect("overlay export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1115,6 +1365,7 @@ mod tests {
             fade_out: 0.0,
             crop: CropSettings::default(),
             webcam: None,
+            annotations: Vec::new(),
         })
         .expect("scene export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1194,6 +1445,7 @@ mod tests {
             fade_out: 0.0,
             crop: CropSettings::default(),
             webcam: None,
+            annotations: Vec::new(),
         })
         .expect("cursor export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1249,6 +1501,7 @@ mod tests {
             fade_out: 0.0,
             crop: CropSettings::default(),
             webcam: None,
+            annotations: Vec::new(),
         })
         .expect("zoom export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1321,6 +1574,7 @@ mod tests {
             fade_out: 0.0,
             crop: CropSettings::default(),
             webcam: None,
+            annotations: Vec::new(),
         })
         .expect("wallpaper export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1375,6 +1629,7 @@ mod tests {
                 h: 0.8,
             },
             webcam: None,
+            annotations: Vec::new(),
         })
         .expect("crop export should succeed");
         assert!(std::path::Path::new(&exported).exists());
@@ -1479,8 +1734,80 @@ mod tests {
                 mirror: true,
                 radius: 18.0,
             }),
+            annotations: Vec::new(),
         })
         .expect("webcam export should succeed");
+        assert!(std::path::Path::new(&exported).exists());
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    #[ignore = "requires ffmpeg"]
+    fn burns_image_and_blur_annotations() {
+        let directory = recordings_dir().join("annotation-probe");
+        let _ = std::fs::create_dir_all(&directory);
+        let input = directory.join("input.mp4");
+        let sticker = directory.join("sticker.png");
+        let output = directory.join("output.mp4");
+        for (path, source, frames) in [
+            (&input, "testsrc=size=640x360:rate=30", "60"),
+            (&sticker, "color=c=red:s=120x80", "1"),
+        ] {
+            let status = Command::new("ffmpeg")
+                .args(["-y", "-nostdin", "-f", "lavfi", "-i", source])
+                .args(["-frames:v", frames, "-pix_fmt", "yuv420p"])
+                .arg(path)
+                .status()
+                .expect("ffmpeg should be available");
+            assert!(status.success());
+        }
+        let exported = export(ExportOptions {
+            input: input.to_string_lossy().to_string(),
+            output: output.to_string_lossy().to_string(),
+            trim_start: 0.0,
+            trim_end: 2.0,
+            format: "mp4".to_string(),
+            width: Some(640),
+            height: Some(360),
+            fps: Some(30),
+            overlays: Vec::new(),
+            scene: SceneSettings::default(),
+            cursor: None,
+            zooms: Vec::new(),
+            volume: 1.0,
+            muted: false,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            crop: CropSettings::default(),
+            webcam: None,
+            annotations: vec![
+                AnnotationExport {
+                    kind: "image".to_string(),
+                    start: 0.2,
+                    end: 1.4,
+                    src: Some(sticker.to_string_lossy().to_string()),
+                    x: 0.2,
+                    y: 0.2,
+                    w: 0.3,
+                    h: 0.3,
+                    size: 24.0,
+                    color: "#ffffff".to_string(),
+                },
+                AnnotationExport {
+                    kind: "blur".to_string(),
+                    start: 0.4,
+                    end: 1.6,
+                    src: None,
+                    x: 0.5,
+                    y: 0.5,
+                    w: 0.3,
+                    h: 0.3,
+                    size: 24.0,
+                    color: "#000000".to_string(),
+                },
+            ],
+        })
+        .expect("annotation export should succeed");
         assert!(std::path::Path::new(&exported).exists());
         let _ = std::fs::remove_dir_all(directory);
     }

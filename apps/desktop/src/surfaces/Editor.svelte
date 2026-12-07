@@ -3,23 +3,31 @@
 	import { convertFileSrc } from "@tauri-apps/api/core";
 	import { getCurrentWindow } from "@tauri-apps/api/window";
 	import { open, save } from "@tauri-apps/plugin-dialog";
+	import editorDarkPreview from "../assets/appearance/editor-dark.png";
+	import editorLightPreview from "../assets/appearance/editor-light.png";
 	import mark from "../assets/brand/recordly-mark.svg";
 	import Icon from "../lib/Icon.svelte";
 	import { listInputDevices, type InputDevice } from "../lib/devices";
+	import { applyTheme, settings, updateSettings } from "../lib/settings.svelte";
 	import {
 		cancelExport,
 		deleteRecording,
 		exportCaptions,
 		exportRecording,
+		getLaunchAtLogin,
 		importRecording,
 		importWallpaper,
 		isTauri,
+		listAudioInputs,
+		listBundledWallpapers,
 		listRecordings,
 		loadProject,
 		onExportProgress,
 		revealRecording,
 		saveProject,
+		setLaunchAtLogin,
 		showWindow,
+		type BundledWallpaper,
 		type RecordingEntry,
 	} from "../lib/bridge";
 	type Tool = "scene" | "zoom" | "annotations" | "captions";
@@ -149,6 +157,48 @@
 		"radial-gradient(circle at 70% 70%, #9333ea 0%, #0b1220 70%)",
 		"linear-gradient(160deg, #f8fafc 0%, #cbd5e1 100%)",
 	];
+	const wallpaperLabels: Record<string, string> = {
+		"golden-gate-day-no-vignette.png": "Golden Gate Day",
+		"windows-11-bloom.jpg": "Windows 11 Bloom",
+		"tahoe-light.jpg": "Tahoe Light",
+		"tahoe-dark.jpg": "Tahoe Dark",
+		"macos-hello-black.jpg": "macOS Hello Black",
+		"ipad-17-dark.jpg": "iPad 17 Dark",
+		"recordly-hero.png": "RecordlyBlue",
+		"sequoia-blue.jpg": "Sequoia Blue",
+		"sequoia-blue-orange.jpg": "Sequoia Blue Orange",
+		"ventura.jpg": "Ventura",
+		"sonoma-clouds.jpg": "Sonoma Clouds",
+		"sonoma-light.jpg": "Sonoma Light",
+		"sonoma-dark.jpg": "Sonoma Dark",
+		"glassmorphism-4.jpg": "Glassmorphism 4",
+		"energy-19.jpg": "Energy 19",
+		"wallpaper3.jpg": "Wallpaper 3",
+		"wallpaper4.jpg": "Wallpaper 4",
+		"levels.jpg": "Levels",
+		"wallpaper10.jpg": "Wallpaper 10",
+		"ventura-dark.jpg": "Ventura Dark",
+		"sonoma-evening.jpg": "Sonoma Evening",
+		"sonoma-horizon.jpg": "Sonoma Horizon",
+		"energy-17.jpg": "Energy 17",
+		"wispysky.mp4": "Wispy Sky",
+	};
+	let bundledWallpapers = $state<BundledWallpaper[]>([]);
+	const imageWallpapers = $derived(
+		bundledWallpapers
+			.filter((item) => !item.isVideo)
+			.map((item) => ({ name: wallpaperLabels[item.name] ?? item.name, path: item.path })),
+	);
+	const videoWallpapers = $derived(
+		bundledWallpapers
+			.filter((item) => item.isVideo)
+			.map((item) => ({ name: wallpaperLabels[item.name] ?? item.name, path: item.path })),
+	);
+
+	function isVideoWallpaper(value: string) {
+		return /\.(avi|m4v|mkv|mov|mp4|webm)$/i.test(value.split(/[?#]/)[0] ?? value);
+	}
+
 	const solidColors = [
 		"#0b1220",
 		"#111827",
@@ -230,8 +280,7 @@
 	let captionExporting = $state<"srt" | "vtt" | null>(null);
 	let settingsMics = $state<InputDevice[]>([]);
 	let settingsCameras = $state<InputDevice[]>([]);
-	let preferredMic = $state(localStorage.getItem("recordly.audio.microphoneName") ?? "");
-	let preferredCamera = $state(localStorage.getItem("recordly.video.cameraName") ?? "");
+	let launchAtLogin = $state(false);
 
 	const scene = $derived(project.scene);
 	const activeZh = $derived(project.zooms.find((region) => region.id === activeZoom) ?? null);
@@ -427,6 +476,7 @@
 				.catch(() => undefined);
 		}
 		void refresh();
+		void loadWallpapers();
 		void loadSettingsDevices();
 		if (isTauri()) {
 			void onExportProgress((progress) => {
@@ -467,16 +517,55 @@
 		}
 	}
 
+	async function loadWallpapers() {
+		try {
+			bundledWallpapers = isTauri() ? await listBundledWallpapers() : [];
+		} catch {
+			bundledWallpapers = [];
+		}
+	}
+
 	async function loadSettingsDevices() {
 		try {
-			const [mics, cameras] = await Promise.all([
-				listInputDevices("audioinput", true),
-				listInputDevices("videoinput", true),
+			const [nativeMics, cameras, autostart] = await Promise.all([
+				isTauri() ? listAudioInputs().catch(() => []) : Promise.resolve([]),
+				listInputDevices("videoinput", true).catch(() => []),
+				isTauri() ? getLaunchAtLogin().catch(() => false) : Promise.resolve(false),
 			]);
+			const mics: InputDevice[] =
+				nativeMics.length > 0
+					? nativeMics.map((device) => ({
+							deviceId: device.name,
+							label: device.name,
+							groupId: "",
+						}))
+					: await listInputDevices("audioinput", true).catch(() => []);
 			settingsMics = mics;
 			settingsCameras = cameras;
+			launchAtLogin = autostart;
 		} catch {
 			// Device labels are optional in the settings sheet.
+		}
+	}
+
+	function chooseTheme(theme: "system" | "dark" | "light") {
+		updateSettings({ theme });
+		applyTheme();
+	}
+
+	function toggleLaunchAtLogin(enabled: boolean) {
+		launchAtLogin = enabled;
+		updateSettings({ launchAtLogin: enabled });
+		if (isTauri()) {
+			void setLaunchAtLogin(enabled)
+				.then((value) => {
+					launchAtLogin = value;
+					updateSettings({ launchAtLogin: value });
+				})
+				.catch(() => {
+					launchAtLogin = false;
+					updateSettings({ launchAtLogin: false });
+				});
 		}
 	}
 
@@ -1192,7 +1281,7 @@
 		}
 		const overlays = [
 			...project.annotations
-				.filter((annotation) => annotation.kind === "text" || annotation.kind === "image")
+				.filter((annotation) => annotation.kind === "text")
 				.map((annotation) => ({
 					kind: "annotation",
 					start: annotation.start,
@@ -1223,6 +1312,21 @@
 				format: exportFormat,
 				fps: exportFps,
 				overlays,
+				annotations: project.annotations
+					.filter((annotation) => annotation.kind !== "text")
+					.map((annotation) => ({
+						kind: annotation.kind,
+						start: annotation.start,
+						end: annotation.end,
+						text: annotation.text,
+						src: annotation.src ?? null,
+						x: annotation.x,
+						y: annotation.y,
+						w: annotation.w,
+						h: annotation.h,
+						size: annotation.size,
+						color: annotation.color,
+					})),
 				scene: project.scene,
 				cursor:
 					project.cursor.show && selected.cursor
@@ -1325,11 +1429,17 @@
 		}
 	}
 
+	function wallpaperUrl(wallpaper: string) {
+		if (wallpaper.startsWith("file:")) return assetUrl(wallpaper.slice(5));
+		if (/^[a-zA-Z]:[\\/]/.test(wallpaper) || wallpaper.startsWith("/")) return assetUrl(wallpaper);
+		return wallpaper;
+	}
+
 	function wallpaperCss() {
 		const wallpaper = scene.wallpaper;
-		if (!wallpaper) return "";
-		if (wallpaper.startsWith("file:")) {
-			return `background-image:url("${assetUrl(wallpaper.slice(5))}");background-size:cover;background-position:center;`;
+		if (!wallpaper || isVideoWallpaper(wallpaper)) return "";
+		if (wallpaper.startsWith("file:") || /^[a-zA-Z]:[\\/]/.test(wallpaper)) {
+			return `background-image:url("${wallpaperUrl(wallpaper)}");background-size:cover;background-position:center;`;
 		}
 		return `background:${wallpaper};`;
 	}
@@ -1784,7 +1894,9 @@
 						class:no-background={scene.removeBackground}
 						style={`--ar:${aspectRatio};${previewStyle()}`}
 					>
-						{#if !scene.removeBackground && scene.blur > 0}
+						{#if !scene.removeBackground && scene.wallpaper && isVideoWallpaper(scene.wallpaper)}
+							<video class="scene-wallpaper scene-wallpaper-video" src={wallpaperUrl(scene.wallpaper)} autoplay muted loop playsinline style={`filter:blur(${scene.blur}px);`}></video>
+						{:else if !scene.removeBackground && scene.blur > 0}
 							<div class="scene-wallpaper" style={`filter:blur(${scene.blur}px);${wallpaperCss()}`}></div>
 						{/if}
 						<div
@@ -1996,8 +2108,12 @@
 								{/each}
 							</div>
 						{:else if sceneTab === "video"}
-							<div class="panel-empty">
-								<p>Video wallpapers land with the media importer. Gradient and colour backgrounds export today.</p>
+							<div class="wallpaper-grid">
+								{#each videoWallpapers as item (item.path)}
+									<button class:active={scene.wallpaper === item.path} class="wallpaper video-wallpaper" type="button" aria-label={item.name} title={item.name} onclick={() => setScene({ wallpaper: item.path })}>
+										<video src={wallpaperUrl(item.path)} muted loop preload="metadata" onmouseenter={(event) => void event.currentTarget.play().catch(() => undefined)} onmouseleave={(event) => event.currentTarget.pause()}></video>
+									</button>
+								{/each}
 							</div>
 						{:else}
 							<div class="wallpaper-grid">
@@ -2007,8 +2123,11 @@
 								{#if scene.wallpaper?.startsWith("file:")}
 									<button class="wallpaper active" type="button" style={wallpaperCss()} aria-label="Current wallpaper" title="Current wallpaper"></button>
 								{/if}
+								{#each imageWallpapers as item (item.path)}
+									<button class:active={scene.wallpaper === item.path} class="wallpaper" style={`background-image:url("${wallpaperUrl(item.path)}");background-size:cover;background-position:center;`} type="button" aria-label={item.name} title={item.name} onclick={() => setScene({ wallpaper: item.path })}></button>
+								{/each}
 								{#each wallpapers as wallpaper, index (wallpaper)}
-									<button class:active={scene.wallpaper === wallpaper} class="wallpaper" style={`background:${wallpaper}`} type="button" aria-label={`Wallpaper ${index + 1}`} onclick={() => setScene({ wallpaper })}></button>
+									<button class:active={scene.wallpaper === wallpaper} class="wallpaper" style={`background:${wallpaper}`} type="button" aria-label={`Gradient ${index + 1}`} onclick={() => setScene({ wallpaper })}></button>
 								{/each}
 							</div>
 						{/if}
@@ -2354,20 +2473,28 @@
 					<div class="settings-card">
 						<div class="settings-card-head"><span>Appearance</span></div>
 						<div class="appearance-options">
-							<button class="appearance-tile" type="button"><span class="appearance-preview light"></span>Light</button>
-							<button class="appearance-tile active" type="button"><span class="appearance-preview dark"></span>Dark</button>
-							<button class="appearance-tile" type="button"><span class="appearance-preview system"></span>System</button>
+							<button class="appearance-tile" class:active={settings.theme === "light"} type="button" onclick={() => chooseTheme("light")}>
+								<span class="appearance-preview"><img src={editorLightPreview} alt="" draggable="false" /></span>Light
+							</button>
+							<button class="appearance-tile" class:active={settings.theme === "dark"} type="button" onclick={() => chooseTheme("dark")}>
+								<span class="appearance-preview"><img src={editorDarkPreview} alt="" draggable="false" /></span>Dark
+							</button>
+							<button class="appearance-tile" class:active={settings.theme === "system"} type="button" onclick={() => chooseTheme("system")}>
+								<span class="appearance-preview system">
+									<img class="system-light" src={editorLightPreview} alt="" draggable="false" />
+									<img class="system-dark" src={editorDarkPreview} alt="" draggable="false" />
+								</span>System
+							</button>
 						</div>
 					</div>
 					<div class="settings-card row-card">
 						<div><strong>Language</strong><span>Choose the language used throughout Recordly.</span></div>
-						<select aria-label="Language"><option>English</option></select>
+						<select aria-label="Language" value={settings.language} onchange={(event) => updateSettings({ language: event.currentTarget.value })}><option value="en">English</option></select>
 					</div>
 					<h3>App behavior</h3>
 					<div class="settings-card list-card">
-						<label class="settings-row"><span><strong>Show Recordly in the Dock</strong><em>Keep Recordly available while the app is open.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Hide from Dock while recording</strong><em>Recording controls stay available in the HUD.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Launch at login</strong><em>Open Recordly automatically when you sign in.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Launch at login</strong><em>Open Recordly automatically when you sign in.</em></span><input type="checkbox" checked={launchAtLogin} onchange={(event) => toggleLaunchAtLogin(event.currentTarget.checked)} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Reduce motion</strong><em>Minimise interface animation.</em></span><input type="checkbox" checked={settings.reduceMotion} onchange={(event) => updateSettings({ reduceMotion: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
 					</div>
 					<h3>Storage</h3>
 					<div class="settings-card row-card">
@@ -2386,44 +2513,51 @@
 					<h2>Recording</h2>
 					<p class="settings-lead">These preferences apply to new recordings.</p>
 					<div class="settings-card list-card">
-						<label class="settings-row"><span><strong>Countdown</strong><em>Wait three seconds before recording starts.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>System audio</strong><em>Include desktop audio in new recordings.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Microphone</strong><em>Include a microphone in new recordings.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Camera</strong><em>Include the webcam in new recordings.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Capture cursor</strong><em>Store cursor telemetry for cursor styling.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Hide controls from captured video</strong><em>The HUD stays visible on your desktop.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>System audio</strong><em>Include desktop audio in new recordings.</em></span><input type="checkbox" checked={settings.systemAudio} onchange={(event) => updateSettings({ systemAudio: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Microphone</strong><em>Include a microphone in new recordings.</em></span><input type="checkbox" checked={settings.microphone} onchange={(event) => updateSettings({ microphone: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Camera</strong><em>Include the webcam in new recordings.</em></span><input type="checkbox" checked={settings.camera} onchange={(event) => updateSettings({ camera: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Capture cursor</strong><em>Store cursor telemetry for cursor styling.</em></span><input type="checkbox" checked={settings.captureCursor} onchange={(event) => updateSettings({ captureCursor: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Hide controls from captured video</strong><em>The HUD stays visible on your desktop.</em></span><input type="checkbox" checked={settings.hideControlsFromCapture} onchange={(event) => updateSettings({ hideControlsFromCapture: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+					</div>
+					<div class="settings-card row-card"><div><strong>Countdown</strong><span>Wait before a recording starts.</span></div>
+						<select aria-label="Countdown" value={String(settings.countdown)} onchange={(event) => updateSettings({ countdown: Number(event.currentTarget.value) })}>
+							<option value="0">Off</option>
+							<option value="3">3 seconds</option>
+							<option value="5">5 seconds</option>
+							<option value="10">10 seconds</option>
+						</select>
 					</div>
 					<h3>Devices</h3>
 					<div class="settings-card row-card"><div><strong>Microphone</strong><span>Used when microphone capture is enabled.</span></div>
-						<select aria-label="Microphone device" value={preferredMic} onchange={(event) => { preferredMic = event.currentTarget.value; if (preferredMic) localStorage.setItem("recordly.audio.microphoneName", preferredMic); else localStorage.removeItem("recordly.audio.microphoneName"); }}>
+						<select aria-label="Microphone device" value={settings.microphoneName} onchange={(event) => updateSettings({ microphoneName: event.currentTarget.value })}>
 							<option value="">System default</option>
 							{#each settingsMics as device (device.deviceId)}<option value={device.label}>{device.label}</option>{/each}
 						</select>
 					</div>
 					<div class="settings-card row-card"><div><strong>Camera</strong><span>Used when the floating camera preview is enabled.</span></div>
-						<select aria-label="Camera device" value={preferredCamera} onchange={(event) => { preferredCamera = event.currentTarget.value; if (preferredCamera) localStorage.setItem("recordly.video.cameraName", preferredCamera); else localStorage.removeItem("recordly.video.cameraName"); }}>
+						<select aria-label="Camera device" value={settings.cameraName} onchange={(event) => updateSettings({ cameraName: event.currentTarget.value })}>
 							<option value="">System default</option>
 							{#each settingsCameras as device (device.deviceId)}<option value={device.label}>{device.label}</option>{/each}
 						</select>
 					</div>
 					<h3>Quality</h3>
-					<div class="settings-card row-card"><div><strong>Frame rate</strong><span>Recordings capture at 60 fps.</span></div><select aria-label="Recording frame rate"><option>60 fps</option><option>30 fps</option></select></div>
-					<div class="settings-card row-card"><div><strong>Bitrate</strong><span>H.264 at 20 Mbps, source resolution.</span></div><select aria-label="Recording bitrate"><option>20 Mbps</option><option>12 Mbps</option><option>8 Mbps</option></select></div>
+					<div class="settings-card row-card"><div><strong>Frame rate</strong><span>Recordings capture at {settings.frameRate} fps.</span></div><select aria-label="Recording frame rate" value={String(settings.frameRate)} onchange={(event) => updateSettings({ frameRate: Number(event.currentTarget.value) === 30 ? 30 : 60 })}><option value="60">60 fps</option><option value="30">30 fps</option></select></div>
+					<div class="settings-card row-card"><div><strong>Bitrate</strong><span>H.264 at {settings.bitrateMbps} Mbps, source resolution.</span></div><select aria-label="Recording bitrate" value={String(settings.bitrateMbps)} onchange={(event) => { const value = Number(event.currentTarget.value); updateSettings({ bitrateMbps: value === 8 ? 8 : value === 12 ? 12 : 20 }); }}><option value="20">20 Mbps</option><option value="12">12 Mbps</option><option value="8">8 Mbps</option></select></div>
 				{:else if settingsSection === "motion"}
 					<h2>Motion</h2>
 					<p class="settings-lead">Changes affect this project and are remembered for new projects.</p>
 					<div class="settings-card list-card">
-						<label class="settings-row"><span><strong>Reduce motion</strong><em>Minimise interface animation.</em></span><input type="checkbox" /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Automatically add zooms</strong><em>Add zooms to new recordings as they are captured.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Connect neighbouring zooms</strong><em>Smooth consecutive zoom regions into a continuous move.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Animated zoom</strong><em>Ease zoom regions in and out.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Cursor smoothing</strong><em>Smooth cursor movement in the preview.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Reduce motion</strong><em>Minimise interface animation.</em></span><input type="checkbox" checked={settings.reduceMotion} onchange={(event) => updateSettings({ reduceMotion: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Automatically add zooms</strong><em>Add zooms to new recordings as they are captured.</em></span><input type="checkbox" checked={settings.autoZoom} onchange={(event) => updateSettings({ autoZoom: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Connect neighbouring zooms</strong><em>Smooth consecutive zoom regions into a continuous move.</em></span><input type="checkbox" checked={settings.connectZooms} onchange={(event) => updateSettings({ connectZooms: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Animated zoom</strong><em>Ease zoom regions in and out.</em></span><input type="checkbox" checked={settings.animatedZoom} onchange={(event) => updateSettings({ animatedZoom: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Cursor smoothing</strong><em>Smooth cursor movement in the preview.</em></span><input type="checkbox" checked={settings.cursorSmoothing} onchange={(event) => updateSettings({ cursorSmoothing: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
 					</div>
 					<h3>Presets</h3>
 					<div class="motion-preset-grid">
-						<button type="button" class="active"><strong>Default</strong><span>Balanced zooms and cursor smoothing</span></button>
-						<button type="button"><strong>Subtle</strong><span>Gentle camera moves</span></button>
-						<button type="button"><strong>Dynamic</strong><span>Faster zooms and bounce</span></button>
+						<button type="button" class:active={settings.motionPreset === "default"} onclick={() => updateSettings({ motionPreset: "default" })}><strong>Default</strong><span>Balanced zooms and cursor smoothing</span></button>
+						<button type="button" class:active={settings.motionPreset === "subtle"} onclick={() => updateSettings({ motionPreset: "subtle" })}><strong>Subtle</strong><span>Gentle camera moves</span></button>
+						<button type="button" class:active={settings.motionPreset === "dynamic"} onclick={() => updateSettings({ motionPreset: "dynamic" })}><strong>Dynamic</strong><span>Faster zooms and bounce</span></button>
 					</div>
 				{:else if settingsSection === "files"}
 					<h2>Files</h2>
@@ -2435,8 +2569,8 @@
 				{:else if settingsSection === "advanced"}
 					<h2>Advanced</h2>
 					<div class="settings-card list-card">
-						<label class="settings-row"><span><strong>Hardware acceleration</strong><em>Use the Windows Graphics Capture encoder.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Diagnostics</strong><em>Write ffmpeg diagnostics when an export fails.</em></span><input type="checkbox" checked /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Hardware acceleration</strong><em>Use the Windows Graphics Capture encoder.</em></span><input type="checkbox" checked={settings.hardwareAcceleration} onchange={(event) => updateSettings({ hardwareAcceleration: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Diagnostics</strong><em>Write ffmpeg diagnostics when an export fails.</em></span><input type="checkbox" checked={settings.diagnostics} onchange={(event) => updateSettings({ diagnostics: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
 					</div>
 					<h3>Maintenance</h3>
 					<div class="settings-card row-card"><div><strong>Recording HUD</strong><span>Restore the floating bar to the bottom centre.</span></div><button type="button" onclick={resetHudPosition}>Reset position</button></div>
@@ -3533,6 +3667,11 @@
 		position: absolute;
 		inset: -30px;
 	}
+	.scene-wallpaper-video {
+		width: calc(100% + 60px);
+		height: calc(100% + 60px);
+		object-fit: cover;
+	}
 	.scene-content {
 		position: absolute;
 		inset: 0;
@@ -3850,6 +3989,17 @@
 	.wallpaper.active {
 		border-color: #5b9dff;
 	}
+	.video-wallpaper {
+		overflow: hidden;
+		padding: 0;
+		background: #000;
+	}
+	.video-wallpaper video {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
 	.add-wallpaper {
 		display: grid;
 		place-items: center;
@@ -3960,21 +4110,11 @@
 		border-color: #5b9dff;
 		color: var(--foreground);
 	}
-	.panel-empty {
-		margin-top: 12px;
-		padding: 18px;
-		border: 1px dashed var(--border);
-		border-radius: 10px;
-	}
-	.panel-empty p,
 	.panel-empty-copy {
-		margin: 0;
+		margin: 12px 0 0;
 		color: var(--muted);
 		font-size: 11px;
 		line-height: 1.55;
-	}
-	.panel-empty-copy {
-		margin-top: 12px;
 	}
 	.primary-wide {
 		width: 100%;
@@ -4491,22 +4631,28 @@
 		color: var(--foreground);
 	}
 	.appearance-preview {
-		width: 70px;
-		height: 44px;
+		position: relative;
+		display: block;
+		width: 84px;
+		height: 56px;
+		overflow: hidden;
 		border: 2px solid transparent;
-		border-radius: 7px;
+		border-radius: 8px;
+		background: var(--surface);
+	}
+	.appearance-preview img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.appearance-preview.system .system-light {
+		position: absolute;
+		inset: 0;
+		clip-path: inset(0 50% 0 0);
 	}
 	.appearance-tile.active .appearance-preview {
 		border-color: #0a84ff;
-	}
-	.appearance-preview.light {
-		background: linear-gradient(135deg, #f8fafc, #cbd5e1);
-	}
-	.appearance-preview.dark {
-		background: linear-gradient(135deg, #0a0a0a, #1e3a8a);
-	}
-	.appearance-preview.system {
-		background: linear-gradient(110deg, #f8fafc 50%, #0a0a0a 50%);
 	}
 	.row-card {
 		display: flex;

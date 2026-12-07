@@ -6,11 +6,11 @@
 //! is still being brought up.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,6 +19,13 @@ pub struct AudioOptions {
     pub system_audio: bool,
     #[serde(default)]
     pub microphone_name: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioInputDevice {
+    pub name: String,
+    pub is_default: bool,
 }
 
 pub struct AudioCapture {
@@ -36,7 +43,54 @@ impl AudioCapture {
     }
 }
 
-pub fn start(options: AudioOptions, stop: Arc<AtomicBool>) -> Option<AudioCapture> {
+/// Capture-capable devices with their WASAPI friendly names. The HUD uses
+/// these names directly so the selected device always matches the capture
+/// backend, independent of browser device labels.
+#[cfg(target_os = "windows")]
+pub fn list_input_devices() -> Vec<AudioInputDevice> {
+    use wasapi::{initialize_mta, DeviceEnumerator, Direction};
+
+    let _ = initialize_mta();
+    let Ok(enumerator) = DeviceEnumerator::new() else {
+        return Vec::new();
+    };
+    let default_name = enumerator
+        .get_default_device(&Direction::Capture)
+        .ok()
+        .and_then(|device| device.get_friendlyname().ok());
+    let Ok(collection) = enumerator.get_device_collection(&Direction::Capture) else {
+        return Vec::new();
+    };
+    let count = collection.get_nbr_devices().unwrap_or(0);
+    let mut devices = Vec::with_capacity(count as usize);
+    for index in 0..count {
+        let Ok(device) = collection.get_device_at_index(index) else {
+            continue;
+        };
+        let Ok(name) = device.get_friendlyname() else {
+            continue;
+        };
+        if name.trim().is_empty() {
+            continue;
+        }
+        devices.push(AudioInputDevice {
+            is_default: default_name.as_deref() == Some(name.as_str()),
+            name,
+        });
+    }
+    devices
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn list_input_devices() -> Vec<AudioInputDevice> {
+    Vec::new()
+}
+
+pub fn start(
+    options: AudioOptions,
+    stop: Arc<AtomicBool>,
+    level: Arc<AtomicU32>,
+) -> Option<AudioCapture> {
     if !options.microphone && !options.system_audio {
         return None;
     }
@@ -61,12 +115,13 @@ pub fn start(options: AudioOptions, stop: Arc<AtomicBool>) -> Option<AudioCaptur
             options.microphone_name.clone(),
             path,
             stop.clone(),
+            Some(level),
         ));
     }
     if options.system_audio {
         let path = directory.join("system.wav");
         files.push(path.clone());
-        handles.push(spawn_source(true, None, path, stop));
+        handles.push(spawn_source(true, None, path, stop, None));
     }
 
     Some(AudioCapture { files, handles })
@@ -77,9 +132,10 @@ fn spawn_source(
     microphone_name: Option<String>,
     path: PathBuf,
     stop: Arc<AtomicBool>,
+    level: Option<Arc<AtomicU32>>,
 ) -> JoinHandle<()> {
     std::thread::spawn(move || {
-        if let Err(error) = capture_loop(loopback, microphone_name, path.clone(), stop) {
+        if let Err(error) = capture_loop(loopback, microphone_name, path.clone(), stop, level) {
             eprintln!(
                 "[audio] {} capture failed: {error}",
                 path.file_stem().unwrap_or_default().to_string_lossy()
@@ -94,6 +150,7 @@ fn capture_loop(
     microphone_name: Option<String>,
     path: PathBuf,
     stop: Arc<AtomicBool>,
+    level: Option<Arc<AtomicU32>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     use wasapi::{initialize_mta, DeviceEnumerator, Direction, SampleType, StreamMode, WaveFormat};
 
@@ -150,14 +207,27 @@ fn capture_loop(
 
     while !stop.load(Ordering::SeqCst) {
         capture.read_from_device_to_deque(&mut bytes)?;
+        let mut peak = 0u16;
         while bytes.len() >= 2 {
             let low = bytes.pop_front().unwrap_or_default() as u16;
             let high = bytes.pop_front().unwrap_or_default() as u16;
-            writer.write_sample(i16::from_le_bytes([low as u8, high as u8]))?;
+            let sample = i16::from_le_bytes([low as u8, high as u8]);
+            peak = peak.max(sample.unsigned_abs());
+            writer.write_sample(sample)?;
+        }
+        if let Some(level) = &level {
+            let normalized = (f32::from(peak) / f32::from(i16::MAX)).sqrt().min(1.0);
+            let target = (normalized * 100.0).round() as u32;
+            let current = level.load(Ordering::Relaxed);
+            // Rise instantly, fall gradually so the meter stays readable.
+            level.store(target.max(current.saturating_sub(3)), Ordering::Relaxed);
         }
         let _ = event.wait_for_event(200);
     }
 
+    if let Some(level) = &level {
+        level.store(0, Ordering::Relaxed);
+    }
     client.stop_stream()?;
     writer.finalize()?;
     Ok(())
@@ -169,6 +239,7 @@ fn capture_loop(
     _microphone_name: Option<String>,
     _path: PathBuf,
     _stop: Arc<AtomicBool>,
+    _level: Option<Arc<AtomicU32>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     Err("Audio capture is only available on Windows".into())
 }

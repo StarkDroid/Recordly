@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from "svelte";
+	import { startThemeSync } from "./lib/settings.svelte";
 	import { getWindowType } from "./lib/windowType";
 	import CapturePicker from "./surfaces/CapturePicker.svelte";
 	import Countdown from "./surfaces/Countdown.svelte";
@@ -20,6 +22,8 @@
 	};
 
 	const title = titles[windowType] ?? "Recordly";
+
+	onMount(() => startThemeSync());
 </script>
 
 <svelte:head>

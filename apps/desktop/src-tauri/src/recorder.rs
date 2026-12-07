@@ -8,12 +8,38 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::audio::{self, AudioOptions};
 use crate::cursor::{self, SourceBounds};
 use crate::state::AppState;
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoOptions {
+    #[serde(default = "default_frame_rate")]
+    pub frame_rate: u32,
+    #[serde(default = "default_bitrate")]
+    pub bitrate: u32,
+}
+
+fn default_frame_rate() -> u32 {
+    60
+}
+
+fn default_bitrate() -> u32 {
+    20_000_000
+}
+
+impl Default for VideoOptions {
+    fn default() -> Self {
+        Self {
+            frame_rate: default_frame_rate(),
+            bitrate: default_bitrate(),
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct RecorderControl {
@@ -24,6 +50,7 @@ pub struct RecorderControl {
     pub source_id: String,
     pub source_name: String,
     pub started: Instant,
+    pub video: VideoOptions,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -50,6 +77,7 @@ pub fn start(
     source_id: String,
     source_name: Option<String>,
     audio_options: AudioOptions,
+    video_options: VideoOptions,
 ) -> Result<RecordingInfo, String> {
     if state
         .recorder
@@ -69,8 +97,13 @@ pub fn start(
         source_id: source_id.clone(),
         source_name: source_name.clone().unwrap_or_else(|| "Display".to_string()),
         started: Instant::now(),
+        video: video_options,
     };
-    let audio_capture = audio::start(audio_options, control.stop.clone());
+    let audio_capture = audio::start(
+        audio_options,
+        control.stop.clone(),
+        state.audio_level.clone(),
+    );
     let cursor_capture = source_bounds(app, &source_id)
         .map(|bounds| cursor::start(source_id.clone(), bounds, control.stop.clone(), &path));
 
@@ -229,6 +262,7 @@ fn run_capture(control: &RecorderControl) -> Result<(), String> {
         stop: control.stop.clone(),
         paused: control.paused.clone(),
         path: control.path.clone(),
+        video: control.video,
     };
 
     if let Some(index) = control.source_id.strip_prefix("screen:") {
@@ -285,6 +319,7 @@ struct CaptureFlags {
     stop: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
     path: PathBuf,
+    video: VideoOptions,
 }
 
 #[cfg(target_os = "windows")]
@@ -293,6 +328,7 @@ struct Capture {
     stop: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
     path: PathBuf,
+    video: VideoOptions,
 }
 
 #[cfg(target_os = "windows")]
@@ -306,6 +342,7 @@ impl windows_capture::capture::GraphicsCaptureApiHandler for Capture {
             stop: ctx.flags.stop,
             paused: ctx.flags.paused,
             path: ctx.flags.path,
+            video: ctx.flags.video,
         })
     }
 
@@ -328,8 +365,8 @@ impl windows_capture::capture::GraphicsCaptureApiHandler for Capture {
             self.encoder = Some(windows_capture::encoder::VideoEncoder::new(
                 windows_capture::encoder::VideoSettingsBuilder::new(frame.width(), frame.height())
                     .sub_type(windows_capture::encoder::VideoSettingsSubType::H264)
-                    .frame_rate(60)
-                    .bitrate(20_000_000),
+                    .frame_rate(self.video.frame_rate)
+                    .bitrate(self.video.bitrate),
                 windows_capture::encoder::AudioSettingsBuilder::default().disabled(true),
                 windows_capture::encoder::ContainerSettingsBuilder::default(),
                 &self.path,
@@ -536,6 +573,7 @@ mod tests {
             source_id: "screen:0".to_string(),
             source_name: "Built-in Display".to_string(),
             started: Instant::now(),
+            video: VideoOptions::default(),
         };
         let stop = control.stop.clone();
         std::thread::spawn(move || {
@@ -566,6 +604,7 @@ mod tests {
             source_id: "screen:0".to_string(),
             source_name: "Built-in Display".to_string(),
             started: Instant::now(),
+            video: VideoOptions::default(),
         };
         let audio = audio::start(
             AudioOptions {
@@ -574,6 +613,7 @@ mod tests {
                 microphone_name: None,
             },
             control.stop.clone(),
+            Arc::new(std::sync::atomic::AtomicU32::new(0)),
         )
         .expect("system audio queues");
         let stop = control.stop.clone();

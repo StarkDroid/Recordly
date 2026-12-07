@@ -2,10 +2,13 @@
 	import { onMount } from "svelte";
 	import Icon from "../lib/Icon.svelte";
 	import { listInputDevices, type InputDevice } from "../lib/devices";
+	import { settings, updateSettings } from "../lib/settings.svelte";
 	import {
+		getAudioLevel,
 		getSelectedSource,
 		hideWindow,
 		isTauri,
+		listAudioInputs,
 		onCountdownCancelled,
 		onRecordingFinished,
 		onSelectedSource,
@@ -28,12 +31,10 @@
 
 	let popover = $state<Popover>(null);
 	let selectedSource = $state<SourceSelection | null>(null);
-	let microphoneEnabled = $state(false);
-	let systemAudioEnabled = $state(false);
-	let webcamEnabled = $state(false);
-	let countdownDelay = $state(
-		Number.parseInt(localStorage.getItem("recordly.launch.countdown") ?? "0", 10) || 0,
-	);
+	let microphoneEnabled = $state(settings.microphone);
+	let systemAudioEnabled = $state(settings.systemAudio);
+	let webcamEnabled = $state(settings.camera);
+	const countdownDelay = $derived(settings.countdown);
 	let micDevices = $state<InputDevice[]>(DEVICE_FALLBACK);
 	let cameraDevices = $state<InputDevice[]>(CAMERA_FALLBACK);
 	let microphonesLoading = $state(false);
@@ -63,6 +64,8 @@
 	let webcamPreview = $state<HTMLVideoElement | null>(null);
 	let webcamRecorder: MediaRecorder | null = null;
 	let webcamChunks: Blob[] = [];
+	let micLevel = $state(0);
+	let levelTimer: ReturnType<typeof setInterval> | null = null;
 
 	const timerText = $derived(
 		`${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`,
@@ -76,9 +79,19 @@
 	);
 
 	function setDelay(value: number) {
-		countdownDelay = value;
-		localStorage.setItem("recordly.launch.countdown", String(value));
+		updateSettings({ countdown: value });
 		popover = null;
+	}
+
+	function pollMicLevel() {
+		if (levelTimer) clearInterval(levelTimer);
+		levelTimer = setInterval(() => {
+			void getAudioLevel()
+				.then((value) => {
+					micLevel = value;
+				})
+				.catch(() => undefined);
+		}, 100);
 	}
 
 	function loadBarOffset() {
@@ -125,13 +138,22 @@
 		localStorage.setItem("recordly.hud.offset", JSON.stringify(barOffset));
 	}
 
-	async function loadMicrophones(requestLabels: boolean) {
+	async function loadMicrophones() {
 		microphonesLoading = true;
 		try {
-			const devices = await listInputDevices("audioinput", requestLabels);
+			let devices: InputDevice[] = [];
+			if (isTauri()) {
+				const native = await listAudioInputs().catch(() => []);
+				devices = native.map((device) => ({
+					deviceId: device.name,
+					label: device.name,
+					groupId: "",
+				}));
+			}
+			if (devices.length === 0) devices = await listInputDevices("audioinput", false);
 			if (devices.length > 0) {
 				micDevices = devices;
-				const preferred = localStorage.getItem("recordly.audio.microphoneName");
+				const preferred = settings.microphoneName;
 				const match = preferred
 					? devices.find((device) => device.label === preferred)
 					: undefined;
@@ -151,7 +173,7 @@
 			const devices = await listInputDevices("videoinput", requestLabels);
 			if (devices.length > 0) {
 				cameraDevices = devices;
-				const preferred = localStorage.getItem("recordly.video.cameraName");
+				const preferred = settings.cameraName;
 				const match = preferred
 					? devices.find((device) => device.label === preferred)
 					: undefined;
@@ -167,7 +189,7 @@
 
 	function togglePopover(next: Exclude<Popover, null>) {
 		popover = popover === next ? null : next;
-		if (popover === "mic") void loadMicrophones(true);
+		if (popover === "mic") void loadMicrophones();
 		if (popover === "cam") void loadCameras(true);
 	}
 
@@ -249,13 +271,18 @@
 			}
 			try {
 				await startWebcamCapture();
-				await startRecording(selectedSource!.id, selectedSource!.name, {
-					microphone: microphoneEnabled,
-					systemAudio: systemAudioEnabled,
-					microphoneName: microphoneEnabled
-						? (micDevices.find((device) => device.deviceId === selectedMic)?.label ?? null)
-						: null,
-				});
+				await startRecording(
+					selectedSource!.id,
+					selectedSource!.name,
+					{
+						microphone: microphoneEnabled,
+						systemAudio: systemAudioEnabled,
+						microphoneName: microphoneEnabled
+							? (micDevices.find((device) => device.deviceId === selectedMic)?.label ?? null)
+							: null,
+					},
+					{ frameRate: settings.frameRate, bitrate: settings.bitrateMbps * 1_000_000 },
+				);
 				starting = false;
 				recording = true;
 				paused = false;
@@ -263,6 +290,7 @@
 				recordTimer = setInterval(() => {
 					if (!paused) elapsed += 1;
 				}, 1000);
+				if (microphoneEnabled) pollMicLevel();
 			} catch (error) {
 				starting = false;
 				recording = false;
@@ -323,8 +351,11 @@
 		paused = false;
 		finalizing = false;
 		discarding = false;
+		micLevel = 0;
 		if (recordTimer) clearInterval(recordTimer);
 		recordTimer = null;
+		if (levelTimer) clearInterval(levelTimer);
+		levelTimer = null;
 		elapsed = 0;
 	}
 
@@ -429,10 +460,10 @@
 			});
 		}
 
-		void loadMicrophones(false);
+		void loadMicrophones();
 		void loadCameras(false);
 		const onDeviceChange = () => {
-			void loadMicrophones(false);
+			void loadMicrophones();
 			void loadCameras(false);
 		};
 		navigator.mediaDevices?.addEventListener("devicechange", onDeviceChange);
@@ -460,6 +491,7 @@
 			clearInterval(regionTimer);
 			if (startTimer) clearTimeout(startTimer);
 			if (recordTimer) clearInterval(recordTimer);
+			if (levelTimer) clearInterval(levelTimer);
 			if (errorTimer) clearTimeout(errorTimer);
 			navigator.mediaDevices?.removeEventListener("devicechange", onDeviceChange);
 			unlistenSource?.();
@@ -497,7 +529,10 @@
 					class="hud-row"
 					type="button"
 					data-selected={systemAudioEnabled}
-					onclick={() => (systemAudioEnabled = !systemAudioEnabled)}
+					onclick={() => {
+						systemAudioEnabled = !systemAudioEnabled;
+						updateSettings({ systemAudio: systemAudioEnabled });
+					}}
 				>
 					<Icon name="volumeLoud" size={16} weight={systemAudioEnabled ? "fill" : "regular"} />
 					<span>Computer audio</span>
@@ -514,7 +549,7 @@
 						onclick={() => {
 							microphoneEnabled = true;
 							selectedMic = device.deviceId;
-							localStorage.setItem("recordly.audio.microphoneName", device.label);
+							updateSettings({ microphone: true, microphoneName: device.label });
 							popover = null;
 						}}
 					>
@@ -529,6 +564,7 @@
 						type="button"
 						onclick={() => {
 							microphoneEnabled = false;
+							updateSettings({ microphone: false });
 							popover = null;
 						}}
 					>
@@ -556,7 +592,7 @@
 						onclick={() => {
 							webcamEnabled = true;
 							selectedCamera = device.deviceId;
-							localStorage.setItem("recordly.video.cameraName", device.label);
+							updateSettings({ camera: true, cameraName: device.label });
 							popover = null;
 						}}
 					>
@@ -636,6 +672,13 @@
 					<div class="hud-timer" role="timer" aria-live="off">
 						{timerText.replace(/^0(?=\d:)/, "")}
 					</div>
+					{#if microphoneEnabled}
+						<span class="hud-mic-meter" aria-hidden="true" title="Microphone level">
+							{#each [20, 40, 60, 80, 100] as threshold}
+								<i class:lit={micLevel >= threshold}></i>
+							{/each}
+						</span>
+					{/if}
 					<span class="hud-divider" aria-hidden="true"></span>
 					<button
 						class="launch-icon-button hud-action"
@@ -948,6 +991,42 @@
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 		text-align: center;
+	}
+
+	.hud-mic-meter {
+		display: flex;
+		align-items: flex-end;
+		gap: 2px;
+		height: 18px;
+		padding-inline: 2px;
+	}
+	.hud-mic-meter i {
+		display: block;
+		width: 3px;
+		height: 6px;
+		border-radius: 2px;
+		background: var(--muted);
+		opacity: 0.35;
+		transition: opacity 80ms linear;
+	}
+	.hud-mic-meter i:nth-child(2) {
+		height: 9px;
+	}
+	.hud-mic-meter i:nth-child(3) {
+		height: 12px;
+	}
+	.hud-mic-meter i:nth-child(4) {
+		height: 15px;
+	}
+	.hud-mic-meter i:nth-child(5) {
+		height: 18px;
+	}
+	.hud-mic-meter i.lit {
+		background: var(--success);
+		opacity: 1;
+	}
+	.hud-mic-meter i.lit:nth-child(5) {
+		background: var(--warning);
 	}
 
 	.hud-popover {
