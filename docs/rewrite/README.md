@@ -30,15 +30,32 @@ recording, editing and export pipelines are still Phase 2 to Phase 4 work.
 
 Phase 0 is complete except for recorded reference clips. Phase 1 is complete
 except for the capture-protection toggle and live update payloads. Phase 2 has
-display/window recording, WASAPI audio, microphone selection, cursor telemetry,
-thumbnails and the finalizing UI; webcam and interruption recovery remain. Phase
-3 has the editor shell, library, scene/frame styling, timeline editing,
-annotations, captions, cursor styling, zoom, crop, autosave and export; generated
-captions, video wallpapers, webcam hardware validation and relinking remain. Phase 4 has
-MP4/GIF export with progress, cancel and diagnostics; ffmpeg/ffprobe bundle
-from `resources/` when provisioned before a release build.
+display/window recording, WASAPI audio, native microphone selection and level
+metering, cursor telemetry, thumbnails, webcam capture and the finalizing UI;
+interruption recovery remains. Phase 3 has the editor shell, library and
+folders, scene/frame styling with the bundled image and video wallpapers,
+timeline editing with snapping, annotations with full export, captions, cursor
+styling, zoom, crop, shared settings, autosave, library cleanup and export;
+generated captions, multi-track audio, timeline merge/reorder, presets,
+relinking, 14 locales and a full accessibility pass remain. Phase 4 has MP4/GIF
+export with progress, cancel and diagnostics; ffmpeg/ffprobe bundle from
+`resources/` when provisioned before a release build.
 
 ## Progress log
+
+### 2026-12-08
+
+- Bundled the reference fonts, appearance previews, wallpaper library, cursor
+  set, aspect-ratio artwork and onboarding demo.
+- Added one typed settings store shared by the editor and HUD, with light,
+  dark and system themes, device selection, quality and motion controls.
+- Microphone selection now uses native WASAPI names, with a live level meter
+  driven by the capture thread.
+- Export now composites image, arrow and blur annotations; video wallpapers
+  work in the preview and the export.
+- Aspect-ratio presets expanded; trim handles snap to timeline landmarks.
+- Library folders and orphaned-sidecar cleanup, plus focus-visible and
+  reduced-motion foundations.
 
 ### 2026-12-03
 
