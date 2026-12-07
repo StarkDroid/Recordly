@@ -36,6 +36,9 @@ shared view of what is open and where the rewrite is going.
 
 - [x] ~~Image, arrow and blur annotations were preview-only.~~
       Fixed in `e39d8f04`.
+- [x] ~~Orphaned library sidecars had no cleanup path.~~ Fixed in `931f87b7`.
+- [x] ~~No focus-visible or reduced-motion treatment.~~ Foundations landed in
+      `931f87b7`; the full accessibility audit is still open.
 - [x] ~~Video scene wallpapers were not implemented.~~ Fixed in `e39d8f04`.
 - [x] ~~Microphone audio level meters were missing from the HUD.~~
       Fixed in `e39d8f04`.
@@ -161,7 +164,7 @@ Current phase: **Phase 3 — editor parity**.
 - [x] Save, autosave and `.bak` recovery
 - [ ] Project relink and save-as
 - [x] Library search, filters, sorting and import
-- [ ] Library cleanup of orphaned sidecars and missing files
+- [x] Library cleanup of orphaned sidecars
 - [x] Settings and shortcuts
 - [ ] 14 locales
 - [ ] Accessibility

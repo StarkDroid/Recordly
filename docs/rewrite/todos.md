@@ -117,7 +117,8 @@ Status keys: **done**, **doing**, **next**, **later**, **blocked**.
 - [x] **done** Save, autosave and `.bak` recovery.\n- [ ] **next** Save as and relink.
 - [x] **done** Library search, filters, sorting, import, delete and reveal.
 - [x] **done** Library folders: create, delete, assign and filter projects.
-- [ ] **next** Library cleanup of orphaned sidecars and missing files.
+- [x] **done** Library cleanup of orphaned sidecars, with a health summary in
+      Settings.
 - [ ] **next** Presets for motion, captions and backgrounds.
 - [x] **done** Settings and shortcut reference UI.
 - [x] **done** Shared typed settings store wired across the editor and HUD,

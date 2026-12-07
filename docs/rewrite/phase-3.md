@@ -52,6 +52,7 @@ project relinking remain.
   - autosave to `<recording>.recordly.json`
   - previous project kept as `.bak` and restored if the JSON is broken
   - local folders with create, delete, assignment and filtering
+  - library cleanup for orphaned sidecars, reported in Settings
 - **Preferences**
   - one typed store shared by the editor and HUD
   - light, dark and system themes with the reference appearance previews
@@ -80,7 +81,7 @@ project relinking remain.
 - Generated captions and caption/background presets.
 - Multi-track audio and per-clip gain.
 - Webcam capture needs validation on real hardware.
-- Project relink/save-as and library cleanup.
+- Project relink/save-as.
 - Timeline merge, reorder and multi-track clips.
 - 14 locales and a full accessibility pass.
 - The light theme uses the reference tokens but still needs a full visual
