@@ -110,6 +110,8 @@
 		mirror: boolean;
 		radius: number;
 		shape: WebcamShape;
+		previewFrame: "standard" | "soft-blur";
+		reactToZoom: boolean;
 	}
 	interface CaptionStyle {
 		size: number;
@@ -428,6 +430,8 @@
 				mirror: true,
 				radius: 69,
 				shape: "squircle",
+				previewFrame: "soft-blur",
+				reactToZoom: true,
 			},
 			captionStyle: { size: 24, color: "#ffffff", background: "#000000" },
 			zooms: [],
@@ -2115,6 +2119,7 @@
 									<!-- svelte-ignore a11y_media_has_caption -->
 									<video
 										class="webcam-preview"
+										class:soft-blur={project.webcam.previewFrame === "soft-blur"}
 										bind:this={webcamEl}
 										bind:clientWidth={webcamBoxWidth}
 										bind:clientHeight={webcamBoxHeight}
@@ -2122,7 +2127,7 @@
 										muted
 										playsinline
 										preload="auto"
-										style={`left:${project.webcam.x * 100}%;top:${project.webcam.y * 100}%;width:${project.webcam.size}%;aspect-ratio:${project.webcam.shape === "rectangle" ? "16 / 9" : "1"};clip-path:${webcamClipPath(project.webcam.radius, webcamBoxWidth, webcamBoxHeight, project.webcam.shape)};transform:translate(-50%,-50%)${project.webcam.mirror ? " scaleX(-1)" : ""};`}
+										style={`left:${project.webcam.x * 100}%;top:${project.webcam.y * 100}%;width:${project.webcam.size}%;aspect-ratio:${project.webcam.shape === "rectangle" ? "16 / 9" : "1"};clip-path:${webcamClipPath(project.webcam.radius, webcamBoxWidth, webcamBoxHeight, project.webcam.shape)};transform:translate(-50%,-50%) scale(${zoomRegion && !project.webcam.reactToZoom ? 1 / zoomRegion.scale : 1})${project.webcam.mirror ? " scaleX(-1)" : ""};`}
 										onpointerdown={beginWebcamMove}
 										onloadedmetadata={() => {
 											if (webcamEl) webcamEl.currentTime = currentTime;
@@ -2197,9 +2202,10 @@
 									{/if}
 								{/each}
 
-								{#if cursorVisible && cursorPosition}
+								{#if cursorPosition}
 									<div
 										class="cursor-overlay"
+										class:invisible={!cursorVisible}
 										style={`left:${cursorPosition.x * 100}%;top:${cursorPosition.y * 100}%;${activeCursorStyle()}`}
 									>
 										{#if project.cursor.style === "circle" || project.cursor.style === "dot"}
@@ -2440,6 +2446,16 @@
 								<label class="switch-row compact">
 									<span>Mirror</span>
 									<input type="checkbox" checked={project.webcam.mirror} onchange={(event) => setWebcam({ mirror: event.currentTarget.checked })} />
+									<span class="toggle-track"></span>
+								</label>
+								<label class="switch-row compact">
+									<span>Soft blur frame</span>
+									<input type="checkbox" checked={project.webcam.previewFrame === "soft-blur"} onchange={(event) => setWebcam({ previewFrame: event.currentTarget.checked ? "soft-blur" : "standard" })} />
+									<span class="toggle-track"></span>
+								</label>
+								<label class="switch-row compact">
+									<span>React to zoom</span>
+									<input type="checkbox" checked={project.webcam.reactToZoom} onchange={(event) => setWebcam({ reactToZoom: event.currentTarget.checked })} />
 									<span class="toggle-track"></span>
 								</label>
 							</div>
@@ -3947,6 +3963,9 @@
 		filter: drop-shadow(0 10px 24px rgb(0 0 0 / 40%));
 		cursor: grab;
 	}
+	.webcam-preview.soft-blur {
+		filter: drop-shadow(0 18px 44px rgb(0 0 0 / 55%)) saturate(1.04);
+	}
 	.annotation {
 		position: absolute;
 		display: grid;
@@ -4006,7 +4025,11 @@
 		z-index: 12;
 		transform: translate(-50%, -50%);
 		pointer-events: none;
+		contain: layout paint;
 		transition: transform 80ms ease;
+	}
+	.cursor-overlay.invisible {
+		visibility: hidden;
 	}
 	.cursor-overlay svg {
 		display: block;
