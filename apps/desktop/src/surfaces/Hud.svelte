@@ -142,6 +142,7 @@
 			offsetY: barOffset.y,
 		};
 		(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+		reportRegions();
 	}
 
 	function beginWebcamDrag(event: PointerEvent) {
@@ -152,6 +153,7 @@
 			grabY: event.clientY - webcamPosition.y * window.innerHeight,
 		};
 		(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+		reportRegions();
 	}
 
 	function moveWebcamDrag(event: PointerEvent) {
@@ -166,6 +168,7 @@
 		if (!webcamDrag) return;
 		webcamDrag = null;
 		updateSettings({ webcamX: webcamPosition.x, webcamY: webcamPosition.y });
+		reportRegions();
 	}
 
 	function moveBar(event: PointerEvent) {
@@ -183,6 +186,7 @@
 		if (!barDrag) return;
 		barDrag = null;
 		localStorage.setItem("recordly.hud.offset", JSON.stringify(barOffset));
+		reportRegions();
 	}
 
 	async function loadMicrophones() {
@@ -468,9 +472,9 @@
 	function reportRegions() {
 		if (!isTauri()) return;
 		const regions: HudRegion[] = [];
-		if (popover) {
-			// While a device or delay popover is open, take clicks across the
-			// overlay so every row is reachable even after the HUD is dragged.
+		// Popovers and active drags need the whole overlay interactive, otherwise
+		// the click-through region cuts the pointer off mid-drag.
+		if (popover || barDrag || webcamDrag) {
 			regions.push({
 				x: 0,
 				y: 0,

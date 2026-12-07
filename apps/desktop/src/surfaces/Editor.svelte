@@ -39,7 +39,7 @@
 		type LibraryHealth,
 		type RecordingEntry,
 	} from "../lib/bridge";
-	type Tool = "scene" | "zoom" | "annotations" | "captions";
+	type Tool = "scene" | "zoom" | "annotations" | "cursor" | "webcam" | "captions";
 	type AnnotationKind = "text" | "image" | "arrow" | "blur";
 	type Align = "left" | "center" | "right";
 
@@ -164,21 +164,20 @@
 	})();
 
 	const wallpapers = [
-		"linear-gradient(135deg, #4c1d95 0%, #1e3a8a 100%)",
-		"linear-gradient(135deg, #0f766e 0%, #0b1220 100%)",
-		"linear-gradient(135deg, #b91c1c 0%, #7c2d12 100%)",
-		"linear-gradient(135deg, #4338ca 0%, #0e7490 100%)",
-		"linear-gradient(135deg, #be185d 0%, #4c1d95 100%)",
-		"linear-gradient(135deg, #f59e0b 0%, #b91c1c 100%)",
-		"linear-gradient(135deg, #065f46 0%, #1e40af 100%)",
-		"linear-gradient(135deg, #111827 0%, #334155 100%)",
-		"linear-gradient(135deg, #7c3aed 0%, #db2777 100%)",
-		"linear-gradient(135deg, #0891b2 0%, #4f46e5 100%)",
-		"linear-gradient(135deg, #ca8a04 0%, #166534 100%)",
-		"linear-gradient(135deg, #1e293b 0%, #0f172a 100%)",
-		"radial-gradient(circle at 30% 20%, #2563eb 0%, #0b1220 70%)",
-		"radial-gradient(circle at 70% 70%, #9333ea 0%, #0b1220 70%)",
-		"linear-gradient(160deg, #f8fafc 0%, #cbd5e1 100%)",
+		"linear-gradient(135deg, #dbeafe 0%, #a5b4fc 100%)",
+		"linear-gradient(135deg, #e0e7ff 0%, #c4b5fd 100%)",
+		"linear-gradient(135deg, #f3e8ff 0%, #fbcfe8 100%)",
+		"linear-gradient(135deg, #ffe4e6 0%, #fed7aa 100%)",
+		"linear-gradient(135deg, #ffedd5 0%, #fde68a 100%)",
+		"linear-gradient(135deg, #d1fae5 0%, #a5f3fc 100%)",
+		"linear-gradient(135deg, #cffafe 0%, #93c5fd 100%)",
+		"linear-gradient(135deg, #e2e8f0 0%, #94a3b8 100%)",
+		"linear-gradient(135deg, #64748b 0%, #1e293b 100%)",
+		"linear-gradient(135deg, #312e81 0%, #6366f1 100%)",
+		"linear-gradient(135deg, #0f172a 0%, #155e75 100%)",
+		"linear-gradient(135deg, #134e4a 0%, #5eead4 100%)",
+		"linear-gradient(135deg, #7c3aed 0%, #c084fc 100%)",
+		"linear-gradient(135deg, #be185d 0%, #fb7185 100%)",
 	];
 	const wallpaperLabels: Record<string, string> = {
 		"golden-gate-day-no-vignette.png": "Golden Gate Day",
@@ -223,18 +222,16 @@
 	}
 
 	const solidColors = [
-		"#0b1220",
-		"#111827",
-		"#1e3a8a",
-		"#0f766e",
-		"#7c2d12",
-		"#4c1d95",
-		"#be123c",
-		"#ca8a04",
-		"#166534",
-		"#0e7490",
-		"#312e81",
-		"#f8fafc",
+		"#FFFFFF",
+		"#E2E8F0",
+		"#94A3B8",
+		"#334155",
+		"#000000",
+		"#BFDBFE",
+		"#C4B5FD",
+		"#FBCFE8",
+		"#FED7AA",
+		"#A7F3D0",
 	];
 	const cursorStyles = ["default", "pointer", "crosshair", "circle", "outline", "dot", "hand", "text"];
 	const clickEffects = ["none", "ripple", "dot", "ring", "burst"];
@@ -323,6 +320,7 @@
 	let launchAtLogin = $state(false);
 	let libraryStatus = $state<LibraryHealth | null>(null);
 	let libraryCleaning = $state(false);
+	let defaultWallpaperPath = $state<string | null>(null);
 
 	const scene = $derived(project.scene);
 	const activeZh = $derived(project.zooms.find((region) => region.id === activeZoom) ?? null);
@@ -400,7 +398,7 @@
 
 	function emptyScene(): SceneState {
 		return {
-			wallpaper: wallpapers[0],
+			wallpaper: null,
 			padding: 6,
 			radius: 22,
 			shadow: 40,
@@ -567,6 +565,8 @@
 		} catch {
 			bundledWallpapers = [];
 		}
+		defaultWallpaperPath =
+			bundledWallpapers.find((item) => item.name.startsWith("tahoe-light"))?.path ?? null;
 	}
 
 	async function loadSettingsDevices() {
@@ -690,6 +690,9 @@
 			}
 		} catch {
 			// Keep the default project when the sidecar is unreadable.
+		}
+		if (!restored && defaultWallpaperPath) {
+			project = { ...project, scene: { ...project.scene, wallpaper: defaultWallpaperPath } };
 		}
 		if (!restored && settings.autoZoom) {
 			const autoZooms = buildAutoZoomRegions();
@@ -1675,22 +1678,6 @@
 		return cursorArrow;
 	}
 
-	function cursorSvgPath(style: string) {
-		if (style === "pointer" || style === "hand") {
-			return "M8 3.5a1.5 1.5 0 0 1 1.5 1.5v5.2l1.2-.4a2 2 0 0 1 2.6 1.9v1.1a5 5 0 0 1-5 5h-.9a4 4 0 0 1-3.3-1.7L2.2 13a1.5 1.5 0 0 1 2.4-1.8l1.4 1.5V5A1.5 1.5 0 0 1 8 3.5Z";
-		}
-		if (style === "crosshair") {
-			return "M8 1v4M8 11v4M1 8h4M11 8h4";
-		}
-		if (style === "circle" || style === "dot") {
-			return "M8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3Z";
-		}
-		if (style === "text") {
-			return "M4 3h8M8 3v10M5 13h6";
-		}
-		return "M3 1.5 12.5 8 8.6 9.1 11 14l-2 .9-2.4-4.9L3 13.4V1.5Z";
-	}
-
 	function cropStyle() {
 		const crop = project.frame.crop;
 		return `left:${(-crop.x / crop.w) * 100}%;top:${(-crop.y / crop.h) * 100}%;width:${100 / crop.w}%;height:${100 / crop.h}%;`;
@@ -2039,14 +2026,18 @@
 
 		<div class="editor-body">
 			<nav class="tool-rail" aria-label="Editor tools">
-				{#each [{ id: "scene", label: "Scene", icon: "scene" }, { id: "zoom", label: "Zoom", icon: "zoom" }, { id: "annotations", label: "Annotations", icon: "annotation" }, { id: "captions", label: "Captions", icon: "captions" }] as item (item.id)}
+				{#each [{ id: "scene", label: "Scene", icon: "scene" }, { id: "zoom", label: "Zoom", icon: "zoom" }, { id: "annotations", label: "Annotations", icon: "annotation" }, { id: "cursor", label: "Cursor", icon: "cursor" }, { id: "webcam", label: "Webcam", icon: "webcam" }, { id: "captions", label: "Captions", icon: "captions" }] as item (item.id)}
 					<button class:active={tool === item.id} class="rail-button" type="button" title={item.label} aria-label={item.label} onclick={() => (tool = item.id as Tool)}>
 						{#if item.icon === "scene"}
-							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.6" /><circle cx="9" cy="9.5" r="1.7" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="m4 18 5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
 						{:else if item.icon === "zoom"}
 							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="m15.5 15.5 4.5 4.5M8 10.5h5M10.5 8v5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
 						{:else if item.icon === "annotation"}
 							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 9 4l11 7-6 2-2 6-8 1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+						{:else if item.icon === "cursor"}
+							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5 18 12l-6.2 1.7L14 20l-2.7 1.2-2.1-6.2L5 18.6V3.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+						{:else if item.icon === "webcam"}
+							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.6" /><circle cx="12" cy="12.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6" /><circle cx="17.6" cy="9.4" r="1" fill="currentColor" /></svg>
 						{:else}
 							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.6" /><path d="M8 10h8M8 14h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
 						{/if}
@@ -2377,46 +2368,6 @@
 						</label>
 						{#if advancedScene}
 						<div class="panel-block">
-							<p class="panel-eyebrow">Cursor</p>
-							<label class="switch-row compact">
-								<span>Show cursor</span>
-								<input type="checkbox" checked={project.cursor.show} onchange={(event) => setCursor({ show: event.currentTarget.checked })} />
-								<span class="toggle-track"></span>
-							</label>
-							<div class="cursor-style-grid">
-								{#each cursorStyles as style (style)}
-									<button class:active={project.cursor.style === style} type="button" aria-label={`Cursor ${style}`} onclick={() => setCursor({ style })}>
-										{#if style === "circle" || style === "dot"}
-											<span class="cursor-dot"></span>
-										{:else}
-											<svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d={cursorSvgPath(style)} fill={style === "outline" ? "none" : "currentColor"} stroke="currentColor" stroke-width="0.9" stroke-linejoin="round" /></svg>
-										{/if}
-									</button>
-								{/each}
-							</div>
-							<label class="slider-row">
-								<span>Cursor size</span>
-								<input type="range" min="2" max="12" step="0.5" value={project.cursor.size} oninput={(event) => setCursor({ size: Number(event.currentTarget.value) })} />
-							</label>
-							<label class="switch-row compact">
-								<span>Scale on click</span>
-								<input type="checkbox" checked={project.cursor.scaleOnClick} onchange={(event) => setCursor({ scaleOnClick: event.currentTarget.checked })} />
-								<span class="toggle-track"></span>
-							</label>
-							<label class="switch-row compact">
-								<span>Hide when idle</span>
-								<input type="checkbox" checked={project.cursor.hideWhenIdle} onchange={(event) => setCursor({ hideWhenIdle: event.currentTarget.checked })} />
-								<span class="toggle-track"></span>
-							</label>
-							{#if sceneTab === "colors"}
-								<div class="click-effects">
-									{#each clickEffects as effect (effect)}
-										<button class:active={project.cursor.clickEffect === effect} type="button" onclick={() => setCursor({ clickEffect: effect })}>{effect}</button>
-									{/each}
-								</div>
-							{/if}
-						</div>
-						<div class="panel-block">
 							<p class="panel-eyebrow">Audio</p>
 							<label class="slider-row">
 								<span>Volume · {project.muted ? "Muted" : `${project.volume}%`}</span>
@@ -2432,60 +2383,104 @@
 								<label class="field"><span>Fade out (s)</span><input type="number" min="0" max="5" step="0.1" value={project.fadeOut} onchange={(event) => commit((next) => { next.fadeOut = Math.max(0, Number(event.currentTarget.value)); })} /></label>
 							</div>
 						</div>
-						{#if selected?.webcam}
-							<div class="panel-block">
-								<p class="panel-eyebrow">Webcam</p>
-								<label class="switch-row compact">
-									<span>Show webcam</span>
-									<input type="checkbox" checked={project.webcam.enabled} onchange={(event) => setWebcam({ enabled: event.currentTarget.checked })} />
-									<span class="toggle-track"></span>
-								</label>
-								<label class="slider-row">
-									<span>Size · {Math.round(project.webcam.size)}%</span>
-									<input type="range" min="10" max="55" step="1" value={project.webcam.size} oninput={(event) => setWebcam({ size: Number(event.currentTarget.value) })} />
-								</label>
-								<label class="slider-row">
-									<span>Horizontal</span>
-									<input type="range" min="0.1" max="0.9" step="0.01" value={project.webcam.x} oninput={(event) => setWebcam({ x: Number(event.currentTarget.value) })} />
-								</label>
-								<label class="slider-row">
-									<span>Vertical</span>
-									<input type="range" min="0.1" max="0.9" step="0.01" value={project.webcam.y} oninput={(event) => setWebcam({ y: Number(event.currentTarget.value) })} />
-								</label>
-								<div class="webcam-position-grid" aria-label="Camera position presets">
-									{#each [{ x: 0.15, y: 0.15, label: "Top left" }, { x: 0.5, y: 0.15, label: "Top centre" }, { x: 0.85, y: 0.15, label: "Top right" }, { x: 0.15, y: 0.5, label: "Middle left" }, { x: 0.5, y: 0.5, label: "Centre" }, { x: 0.85, y: 0.5, label: "Middle right" }, { x: 0.15, y: 0.85, label: "Bottom left" }, { x: 0.5, y: 0.85, label: "Bottom centre" }, { x: 0.85, y: 0.85, label: "Bottom right" }] as preset (preset.label)}
-										<button type="button" aria-label={preset.label} title={preset.label} class:active={Math.abs(project.webcam.x - preset.x) < 0.02 && Math.abs(project.webcam.y - preset.y) < 0.02} onclick={() => setWebcam({ x: preset.x, y: preset.y })}></button>
-									{/each}
-								</div>
-								<div class="webcam-shape-row">
-									{#each WEBCAM_SHAPES as item (item.id)}
-										<button class:active={project.webcam.shape === item.id} type="button" onclick={() => setWebcam({ shape: item.id })}>{item.label}</button>
-									{/each}
-								</div>
-								{#if project.webcam.shape !== "circle"}
-									<label class="slider-row">
-										<span>Roundness · {Math.round(project.webcam.radius)}%</span>
-										<input type="range" min="0" max="100" step="1" value={project.webcam.radius} oninput={(event) => setWebcam({ radius: Number(event.currentTarget.value) })} />
-									</label>
-								{/if}
-								<label class="switch-row compact">
-									<span>Mirror</span>
-									<input type="checkbox" checked={project.webcam.mirror} onchange={(event) => setWebcam({ mirror: event.currentTarget.checked })} />
-									<span class="toggle-track"></span>
-								</label>
-								<label class="switch-row compact">
-									<span>Soft blur frame</span>
-									<input type="checkbox" checked={project.webcam.previewFrame === "soft-blur"} onchange={(event) => setWebcam({ previewFrame: event.currentTarget.checked ? "soft-blur" : "standard" })} />
-									<span class="toggle-track"></span>
-								</label>
-								<label class="switch-row compact">
-									<span>React to zoom</span>
-									<input type="checkbox" checked={project.webcam.reactToZoom} onchange={(event) => setWebcam({ reactToZoom: event.currentTarget.checked })} />
-									<span class="toggle-track"></span>
-								</label>
-							</div>
 						{/if}
+					</div>
+				</aside>
+			{:else if tool === "cursor"}
+				<aside class="settings-panel">
+					<header class="panel-header">
+						<h2>Cursor</h2>
+						<label class="advanced-toggle"><span>Show</span><input type="checkbox" checked={project.cursor.show} onchange={(event) => setCursor({ show: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
+					</header>
+					<div class="panel-scroll">
+						<p class="panel-eyebrow">Style</p>
+						<div class="cursor-style-grid">
+							{#each cursorStyles as style (style)}
+								<button class:active={project.cursor.style === style} type="button" aria-label={`Cursor ${style}`} onclick={() => setCursor({ style })}>
+									{#if style === "circle" || style === "dot"}
+										<span class="cursor-dot"></span>
+									{:else}
+										<img src={cursorAsset(style)} width="22" height="22" alt="" />
+									{/if}
+								</button>
+							{/each}
+						</div>
+						<label class="slider-row">
+							<span>Size · {project.cursor.size.toFixed(1)}</span>
+							<input type="range" min="2" max="12" step="0.5" value={project.cursor.size} oninput={(event) => setCursor({ size: Number(event.currentTarget.value) })} />
+						</label>
+						<p class="panel-eyebrow">Click effect</p>
+						<div class="click-effects">
+							{#each clickEffects as effect (effect)}
+								<button class:active={project.cursor.clickEffect === effect} type="button" onclick={() => setCursor({ clickEffect: effect })}>{effect}</button>
+							{/each}
+						</div>
+						<label class="switch-row compact">
+							<span>Scale on click</span>
+							<input type="checkbox" checked={project.cursor.scaleOnClick} onchange={(event) => setCursor({ scaleOnClick: event.currentTarget.checked })} />
+							<span class="toggle-track"></span>
+						</label>
+						<label class="switch-row compact">
+							<span>Hide when idle</span>
+							<input type="checkbox" checked={project.cursor.hideWhenIdle} onchange={(event) => setCursor({ hideWhenIdle: event.currentTarget.checked })} />
+							<span class="toggle-track"></span>
+						</label>
+					</div>
+				</aside>
+			{:else if tool === "webcam"}
+				<aside class="settings-panel">
+					<header class="panel-header"><h2>Webcam</h2><span class="panel-hint">Overlay</span></header>
+					<div class="panel-scroll">
+						<label class="switch-row compact">
+							<span>Show webcam</span>
+							<input type="checkbox" checked={project.webcam.enabled} onchange={(event) => setWebcam({ enabled: event.currentTarget.checked })} />
+							<span class="toggle-track"></span>
+						</label>
+						<label class="slider-row">
+							<span>Size · {Math.round(project.webcam.size)}%</span>
+							<input type="range" min="10" max="55" step="1" value={project.webcam.size} oninput={(event) => setWebcam({ size: Number(event.currentTarget.value) })} />
+						</label>
+						<label class="slider-row">
+							<span>Horizontal</span>
+							<input type="range" min="0.05" max="0.95" step="0.01" value={project.webcam.x} oninput={(event) => setWebcam({ x: Number(event.currentTarget.value) })} />
+						</label>
+						<label class="slider-row">
+							<span>Vertical</span>
+							<input type="range" min="0.05" max="0.95" step="0.01" value={project.webcam.y} oninput={(event) => setWebcam({ y: Number(event.currentTarget.value) })} />
+						</label>
+						<p class="panel-eyebrow">Position</p>
+						<div class="webcam-position-grid" aria-label="Camera position presets">
+							{#each [{ x: 0.15, y: 0.15, label: "Top left" }, { x: 0.5, y: 0.15, label: "Top centre" }, { x: 0.85, y: 0.15, label: "Top right" }, { x: 0.15, y: 0.5, label: "Middle left" }, { x: 0.5, y: 0.5, label: "Centre" }, { x: 0.85, y: 0.5, label: "Middle right" }, { x: 0.15, y: 0.85, label: "Bottom left" }, { x: 0.5, y: 0.85, label: "Bottom centre" }, { x: 0.85, y: 0.85, label: "Bottom right" }] as preset (preset.label)}
+								<button type="button" aria-label={preset.label} title={preset.label} class:active={Math.abs(project.webcam.x - preset.x) < 0.02 && Math.abs(project.webcam.y - preset.y) < 0.02} onclick={() => setWebcam({ x: preset.x, y: preset.y })}></button>
+							{/each}
+						</div>
+						<p class="panel-eyebrow">Shape</p>
+						<div class="webcam-shape-row">
+							{#each WEBCAM_SHAPES as item (item.id)}
+								<button class:active={project.webcam.shape === item.id} type="button" onclick={() => setWebcam({ shape: item.id })}>{item.label}</button>
+							{/each}
+						</div>
+						{#if project.webcam.shape !== "circle"}
+							<label class="slider-row">
+								<span>Roundness · {Math.round(project.webcam.radius)}%</span>
+								<input type="range" min="0" max="100" step="1" value={project.webcam.radius} oninput={(event) => setWebcam({ radius: Number(event.currentTarget.value) })} />
+							</label>
 						{/if}
+						<label class="switch-row compact">
+							<span>Mirror</span>
+							<input type="checkbox" checked={project.webcam.mirror} onchange={(event) => setWebcam({ mirror: event.currentTarget.checked })} />
+							<span class="toggle-track"></span>
+						</label>
+						<label class="switch-row compact">
+							<span>Soft blur frame</span>
+							<input type="checkbox" checked={project.webcam.previewFrame === "soft-blur"} onchange={(event) => setWebcam({ previewFrame: event.currentTarget.checked ? "soft-blur" : "standard" })} />
+							<span class="toggle-track"></span>
+						</label>
+						<label class="switch-row compact">
+							<span>React to zoom</span>
+							<input type="checkbox" checked={project.webcam.reactToZoom} onchange={(event) => setWebcam({ reactToZoom: event.currentTarget.checked })} />
+							<span class="toggle-track"></span>
+						</label>
 					</div>
 				</aside>
 			{:else if tool === "zoom"}
