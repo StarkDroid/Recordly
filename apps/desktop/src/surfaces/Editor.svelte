@@ -3,6 +3,11 @@
 	import { convertFileSrc } from "@tauri-apps/api/core";
 	import { getCurrentWindow } from "@tauri-apps/api/window";
 	import { open, save } from "@tauri-apps/plugin-dialog";
+	import cursorArrow from "../assets/cursors/windows11/arrow__31-22.svg";
+	import cursorCrosshair from "../assets/cursors/windows11/cross__50-50.svg";
+	import cursorGrab from "../assets/cursors/windows11/grab__50-50.svg";
+	import cursorPointer from "../assets/cursors/windows11/pointer__54-35.svg";
+	import cursorText from "../assets/cursors/windows11/text__50-50.svg";
 	import editorDarkPreview from "../assets/appearance/editor-dark.png";
 	import editorLightPreview from "../assets/appearance/editor-light.png";
 	import mark from "../assets/brand/recordly-mark.svg";
@@ -1662,6 +1667,14 @@
 		}
 	}
 
+	function cursorAsset(style: string) {
+		if (style === "pointer" || style === "hand") return cursorPointer;
+		if (style === "crosshair") return cursorCrosshair;
+		if (style === "text") return cursorText;
+		if (style === "outline") return cursorGrab;
+		return cursorArrow;
+	}
+
 	function cursorSvgPath(style: string) {
 		if (style === "pointer" || style === "hand") {
 			return "M8 3.5a1.5 1.5 0 0 1 1.5 1.5v5.2l1.2-.4a2 2 0 0 1 2.6 1.9v1.1a5 5 0 0 1-5 5h-.9a4 4 0 0 1-3.3-1.7L2.2 13a1.5 1.5 0 0 1 2.4-1.8l1.4 1.5V5A1.5 1.5 0 0 1 8 3.5Z";
@@ -2225,9 +2238,7 @@
 										{#if project.cursor.style === "circle" || project.cursor.style === "dot"}
 											<span class="cursor-circle" style={`width:${project.cursor.size * 4}px;height:${project.cursor.size * 4}px;`}></span>
 										{:else}
-											<svg width={project.cursor.size * 4} height={project.cursor.size * 4} viewBox="0 0 16 16" aria-hidden="true">
-												<path d={cursorSvgPath(project.cursor.style)} fill={project.cursor.style === "outline" ? "none" : "#fff"} stroke="#000" stroke-width="1.1" stroke-linejoin="round" />
-											</svg>
+											<img src={cursorAsset(project.cursor.style)} width={project.cursor.size * 4} height={project.cursor.size * 4} alt="" />
 										{/if}
 										{#if project.cursor.clickEffect !== "none" && clicks.length > 0}
 											<span class:burst={project.cursor.clickEffect === "burst"} class="click-effect"></span>
@@ -4045,7 +4056,7 @@
 	.cursor-overlay.invisible {
 		visibility: hidden;
 	}
-	.cursor-overlay svg {
+	.cursor-overlay img {
 		display: block;
 		filter: drop-shadow(0 2px 4px rgb(0 0 0 / 45%));
 	}
