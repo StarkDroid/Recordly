@@ -553,7 +553,10 @@
 		window.addEventListener("keydown", onKey);
 
 		window.addEventListener("pointermove", moveBar);
+		window.addEventListener("pointermove", moveWebcamDrag);
 		window.addEventListener("pointerup", finishBarDrag);
+		window.addEventListener("pointerup", finishWebcamDrag);
+		window.addEventListener("pointercancel", finishWebcamDrag);
 		const onStorage = (event: StorageEvent) => {
 			if (event.key === "recordly.hud.offset") barOffset = loadBarOffset();
 			if (event.key === "recordly.settings.v1") {
@@ -575,7 +578,10 @@
 		return () => {
 			window.removeEventListener("keydown", onKey);
 			window.removeEventListener("pointermove", moveBar);
+			window.removeEventListener("pointermove", moveWebcamDrag);
 			window.removeEventListener("pointerup", finishBarDrag);
+			window.removeEventListener("pointerup", finishWebcamDrag);
+			window.removeEventListener("pointercancel", finishWebcamDrag);
 			window.removeEventListener("storage", onStorage);
 			clearInterval(regionTimer);
 			if (startTimer) clearTimeout(startTimer);
@@ -932,24 +938,21 @@
 				</div>
 			{/if}
 		</div>
-		{#if webcamStream}
-			<!-- svelte-ignore a11y_media_has_caption -->
-			<video
-				class="hud-webcam"
-				bind:this={webcamPreview}
-				autoplay
-				muted
-				playsinline
-				data-hud-interactive
-				title="Drag to move the camera preview"
-				style={`left:${webcamPosition.x * 100}%;top:${webcamPosition.y * 100}%;aspect-ratio:${settings.webcamShape === "rectangle" ? "16 / 9" : "1"};transform:translate(-50%,-50%) scaleX(-1);clip-path:${webcamClipPath(settings.webcamRoundness, 224, settings.webcamShape === "rectangle" ? 126 : 224, settings.webcamShape)};`}
-				onpointerdown={beginWebcamDrag}
-				onpointermove={moveWebcamDrag}
-				onpointerup={finishWebcamDrag}
-				onpointercancel={finishWebcamDrag}
-			></video>
-		{/if}
 	</div>
+	{#if webcamStream}
+		<!-- svelte-ignore a11y_media_has_caption -->
+		<video
+			class="hud-webcam"
+			bind:this={webcamPreview}
+			autoplay
+			muted
+			playsinline
+			data-hud-interactive
+			title="Drag to move the camera preview"
+			style={`left:${webcamPosition.x * 100}%;top:${webcamPosition.y * 100}%;aspect-ratio:${settings.webcamShape === "rectangle" ? "16 / 9" : "1"};transform:translate(-50%,-50%) scaleX(-1);clip-path:${webcamClipPath(settings.webcamRoundness, 224, settings.webcamShape === "rectangle" ? 126 : 224, settings.webcamShape)};`}
+			onpointerdown={beginWebcamDrag}
+		></video>
+	{/if}
 </div>
 
 <style>
@@ -1017,6 +1020,7 @@
 
 	.hud-webcam {
 		position: fixed;
+		z-index: 2;
 		width: 224px;
 		aspect-ratio: 16 / 9;
 		object-fit: cover;
