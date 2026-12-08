@@ -313,6 +313,7 @@
 	let exportUnlisten: (() => void) | null = null;
 	let toast = $state<string | null>(null);
 	let keyboardOpen = $state(false);
+	let addMenuOpen = $state(false);
 	let importing = $state(false);
 	let captionExporting = $state<"srt" | "vtt" | null>(null);
 	let settingsMics = $state<InputDevice[]>([]);
@@ -378,10 +379,32 @@
 			(caption) => currentTime >= caption.start && currentTime <= caption.end,
 		) ?? null,
 	);
-	const zoomRegion = $derived(
+	const activeZoomRegion = $derived(
 		project.zooms.find((region) => currentTime >= region.start && currentTime <= region.end) ??
 			null,
 	);
+
+	function easeInOut(value: number) {
+		const clamped = Math.max(0, Math.min(1, value));
+		return clamped < 0.5 ? 2 * clamped * clamped : 1 - (-2 * clamped + 2) ** 2 / 2;
+	}
+
+	/** Eased zoom state so regions move like a camera instead of cutting. */
+	const zoomView = $derived.by(() => {
+		const region = activeZoomRegion;
+		if (!region) return null;
+		const duration = Math.max(0.001, region.end - region.start);
+		const ramp = settings.animatedZoom ? Math.min(0.45, duration / 2) : 0;
+		const entry = ramp > 0 ? Math.min(1, (currentTime - region.start) / ramp) : 1;
+		const exit = ramp > 0 ? Math.min(1, (region.end - currentTime) / ramp) : 1;
+		const progress = easeInOut(Math.min(entry, exit));
+		return {
+			scale: 1 + (Math.max(1, region.scale) - 1) * progress,
+			x: region.x,
+			y: region.y,
+			progress,
+		};
+	});
 	const cursorPosition = $derived(cursorSampleAt(currentTime));
 	const cursorIdle = $derived(isCursorIdle(currentTime));
 	const cursorVisible = $derived(
@@ -2026,14 +2049,10 @@
 
 		<div class="editor-body">
 			<nav class="tool-rail" aria-label="Editor tools">
-				{#each [{ id: "scene", label: "Scene", icon: "scene" }, { id: "zoom", label: "Zoom", icon: "zoom" }, { id: "annotations", label: "Annotations", icon: "annotation" }, { id: "cursor", label: "Cursor", icon: "cursor" }, { id: "webcam", label: "Webcam", icon: "webcam" }, { id: "captions", label: "Captions", icon: "captions" }] as item (item.id)}
+				{#each [{ id: "scene", label: "Scene", icon: "scene" }, { id: "cursor", label: "Cursor", icon: "cursor" }, { id: "webcam", label: "Webcam", icon: "webcam" }, { id: "captions", label: "Captions", icon: "captions" }] as item (item.id)}
 					<button class:active={tool === item.id} class="rail-button" type="button" title={item.label} aria-label={item.label} onclick={() => (tool = item.id as Tool)}>
 						{#if item.icon === "scene"}
 							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
-						{:else if item.icon === "zoom"}
-							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="m15.5 15.5 4.5 4.5M8 10.5h5M10.5 8v5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
-						{:else if item.icon === "annotation"}
-							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 9 4l11 7-6 2-2 6-8 1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
 						{:else if item.icon === "cursor"}
 							<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5 18 12l-6.2 1.7L14 20l-2.7 1.2-2.1-6.2L5 18.6V3.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
 						{:else if item.icon === "webcam"}
@@ -2107,7 +2126,7 @@
 						{/if}
 						<div
 							class="scene-content"
-							style={`--pad:${scene.removeBackground ? 0 : scene.padding}%;--radius:${scene.radius}px;--shadow:${scene.shadow};transition:${settings.animatedZoom ? "transform 180ms ease" : "none"};${zoomRegion ? `transform:scale(${zoomRegion.scale});transform-origin:${zoomRegion.x * 100}% ${zoomRegion.y * 100}%;` : ""}`}
+							style={`--pad:${scene.removeBackground ? 0 : scene.padding}%;--radius:${scene.radius}px;--shadow:${scene.shadow};transition:transform 90ms linear;${zoomView ? `transform:scale(${zoomView.scale});transform-origin:${zoomView.x * 100}% ${zoomView.y * 100}%;` : ""}`}
 						>
 							<div class="video-frame">
 								<div class="video-crop" style={cropStyle()}>
@@ -2145,7 +2164,7 @@
 										muted
 										playsinline
 										preload="auto"
-										style={`left:${project.webcam.x * 100}%;top:${project.webcam.y * 100}%;width:${project.webcam.size}%;aspect-ratio:${project.webcam.shape === "rectangle" ? "16 / 9" : "1"};clip-path:${webcamClipPath(project.webcam.radius, webcamBoxWidth, webcamBoxHeight, project.webcam.shape)};transform:translate(-50%,-50%) scale(${zoomRegion && !project.webcam.reactToZoom ? 1 / zoomRegion.scale : 1})${project.webcam.mirror ? " scaleX(-1)" : ""};`}
+										style={`left:${project.webcam.x * 100}%;top:${project.webcam.y * 100}%;width:${project.webcam.size}%;aspect-ratio:${project.webcam.shape === "rectangle" ? "16 / 9" : "1"};clip-path:${webcamClipPath(project.webcam.radius, webcamBoxWidth, webcamBoxHeight, project.webcam.shape)};transform:translate(-50%,-50%) scale(${zoomView && !project.webcam.reactToZoom ? 1 / zoomView.scale : 1})${project.webcam.mirror ? " scaleX(-1)" : ""};`}
 										onpointerdown={beginWebcamMove}
 										onloadedmetadata={() => {
 											if (webcamEl) webcamEl.currentTime = currentTime;
@@ -2248,14 +2267,28 @@
 
 				<div class="transport">
 					<div class="transport-group">
-						<button class="transport-button add-button" type="button" onclick={() => addAnnotation()}>
-							<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
-							Add
-						</button>
-						<button class="transport-button" type="button" title="Zoom out timeline" onclick={() => (timelineZoom = Math.max(1, timelineZoom / 1.3))}>
-							<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="m15.5 15.5 4 4M8.5 11h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
-						</button>
-						<button class="transport-button" type="button" title="Zoom in timeline" onclick={() => (timelineZoom = Math.min(8, timelineZoom * 1.3))}>
+						<div class="add-anchor">
+							<button class="transport-button add-button" type="button" aria-expanded={addMenuOpen} onclick={() => (addMenuOpen = !addMenuOpen)}>
+								<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+								Add
+							</button>
+							{#if addMenuOpen}
+								<div class="add-menu">
+									{#each [{ id: "text", label: "Text" }, { id: "image", label: "Image" }, { id: "arrow", label: "Arrow" }, { id: "blur", label: "Blur" }, { id: "zoom", label: "Zoom region" }, { id: "caption", label: "Caption" }] as item (item.id)}
+										<button
+											type="button"
+											onclick={() => {
+												addMenuOpen = false;
+												if (item.id === "zoom") addZoom();
+												else if (item.id === "caption") addCaption();
+												else void addAnnotation(item.id as AnnotationKind);
+											}}
+										>{item.label}</button>
+									{/each}
+								</div>
+							{/if}
+						</div>
+						<button class="transport-button" type="button" title="Timeline zoom" onclick={() => (timelineZoom = timelineZoom > 1 ? 1 : 2)}>
 							<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="m15.5 15.5 4 4M8.5 11h5M11 8.5v5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
 						</button>
 						<button class="transport-button" type="button" title="Split at playhead (S)" onclick={splitAtPlayhead}>
@@ -4142,6 +4175,39 @@
 		color: var(--foreground);
 		font: inherit;
 		font-size: 12px;
+	}
+	.add-anchor {
+		position: relative;
+	}
+	.add-menu {
+		position: absolute;
+		bottom: calc(100% + 8px);
+		left: 0;
+		z-index: 60;
+		display: flex;
+		min-width: 160px;
+		flex-direction: column;
+		gap: 1px;
+		padding: 5px;
+		border: 1px solid var(--separator);
+		border-radius: 10px;
+		background: var(--panel-deep);
+		box-shadow: 0 20px 50px rgb(0 0 0 / 55%);
+	}
+	.add-menu button {
+		height: 30px;
+		padding-inline: 10px;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--foreground);
+		font: inherit;
+		font-size: 11.5px;
+		text-align: left;
+		cursor: pointer;
+	}
+	.add-menu button:hover {
+		background: var(--surface);
 	}
 	.transport-time {
 		min-width: 42px;
