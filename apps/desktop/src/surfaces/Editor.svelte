@@ -293,7 +293,14 @@
 	let timelineZoom = $state(1);
 	let cursorTrack = $state<CursorTrack | null>(null);
 	let drag: {
-		kind: "trim-start" | "trim-end" | "annotation" | "resize" | "webcam";
+		kind:
+			| "trim-start"
+			| "trim-end"
+			| "zoom-start"
+			| "zoom-end"
+			| "annotation"
+			| "resize"
+			| "webcam";
 		id?: string;
 		offsetX: number;
 		offsetY: number;
@@ -954,6 +961,18 @@
 		drag = { kind: kind === "start" ? "trim-start" : "trim-end", offsetX: 0, offsetY: 0 };
 	}
 
+	function beginZoomTrim(id: string, edge: "start" | "end", event: PointerEvent) {
+		event.stopPropagation();
+		event.preventDefault();
+		startSnapshot();
+		drag = {
+			kind: edge === "start" ? "zoom-start" : "zoom-end",
+			id,
+			offsetX: 0,
+			offsetY: 0,
+		};
+	}
+
 	function beginAnnotationDrag(annotation: Annotation, event: PointerEvent) {
 		if (event.button !== 0) return;
 		event.stopPropagation();
@@ -1016,6 +1035,26 @@
 
 	function updateDrag(event: PointerEvent) {
 		if (!drag) return;
+		if (drag.kind === "zoom-start" || drag.kind === "zoom-end") {
+			if (!timelineContent || duration <= 0) return;
+			const rect = timelineContent.getBoundingClientRect();
+			const raw = Math.max(
+				0,
+				Math.min(duration, ((event.clientX - rect.left) / Math.max(1, rect.width)) * duration),
+			);
+			const time = snapTime(raw, (duration / Math.max(1, rect.width)) * 8);
+			project = {
+				...project,
+				zooms: project.zooms.map((region) =>
+					region.id === drag?.id
+						? drag.kind === "zoom-start"
+							? { ...region, start: Math.max(0, Math.min(time, region.end - 0.2)) }
+							: { ...region, end: Math.max(time, region.start + 0.2) }
+						: region,
+				),
+			};
+			return;
+		}
 		if (drag.kind === "trim-start" || drag.kind === "trim-end") {
 			if (!timelineContent || duration <= 0) return;
 			const rect = timelineContent.getBoundingClientRect();
@@ -2701,14 +2740,30 @@
 						{#if project.zooms.length > 0}
 							<div class="timeline-lane zoom-lane">
 								{#each project.zooms as region (region.id)}
-									<button
+									<div
 										class:active={activeZoom === region.id}
 										class="lane-chip zoom-chip"
+										role="button"
+										tabindex="0"
 										style={`left:${(region.start / duration) * 100}%;width:${Math.max(1.5, ((region.end - region.start) / duration) * 100)}%;`}
-										type="button"
 										title={`Zoom ${region.scale.toFixed(1)}×`}
 										onclick={(event) => { event.stopPropagation(); activeZoom = region.id; activeAnnotation = null; activeCaption = null; tool = "zoom"; }}
-									>Zoom {region.scale.toFixed(1)}×</button>
+										onkeydown={(event) => { if (event.key === "Enter" || event.key === " ") activeZoom = region.id; }}
+									>
+										<span class="zoom-chip-label">Zoom {region.scale.toFixed(1)}×</span>
+										{#if activeZoom === region.id}
+											<span
+												class="zoom-edge start"
+												role="presentation"
+												onpointerdown={(event) => beginZoomTrim(region.id, "start", event)}
+											></span>
+											<span
+												class="zoom-edge end"
+												role="presentation"
+												onpointerdown={(event) => beginZoomTrim(region.id, "end", event)}
+											></span>
+										{/if}
+									</div>
 								{/each}
 							</div>
 						{/if}
@@ -4819,8 +4874,32 @@
 		color: #eafff7;
 	}
 	.zoom-chip {
+		display: flex;
+		align-items: center;
+		border-radius: 5px;
 		background: #334f8d;
 		color: #e8f0ff;
+	}
+	.zoom-chip-label {
+		overflow: hidden;
+		padding-inline: 7px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.zoom-edge {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		width: 7px;
+		border-radius: 3px;
+		background: #e8f0ff;
+		cursor: ew-resize;
+	}
+	.zoom-edge.start {
+		left: -2px;
+	}
+	.zoom-edge.end {
+		right: -2px;
 	}
 	.lane-chip.active {
 		outline: 1.5px solid #fff;
