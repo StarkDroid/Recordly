@@ -306,6 +306,10 @@ export function listBundledWallpapers(): Promise<BundledWallpaper[]> {
 	return invoke<BundledWallpaper[]>("list_bundled_wallpapers");
 }
 
+export function resourceDirectory(): Promise<string | null> {
+	return invoke<string | null>("resource_directory");
+}
+
 export function getDesktopWallpaper(): Promise<string | null> {
 	return invoke<string | null>("desktop_wallpaper");
 }

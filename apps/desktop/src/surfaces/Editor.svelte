@@ -34,6 +34,7 @@
 		loadProject,
 		onExportProgress,
 		recordingsDirectory,
+		resourceDirectory,
 		revealRecording,
 		saveProject,
 		setLaunchAtLogin,
@@ -247,7 +248,16 @@
 		"#FED7AA",
 		"#A7F3D0",
 	];
-	const cursorStyles = ["default", "pointer", "crosshair", "circle", "outline", "dot", "hand", "text"];
+	const cursorStyles = [
+		"default",
+		"pointer",
+		"bold",
+		"circle",
+		"small",
+		"outline",
+		"hand",
+		"pointerOutline",
+	];
 	const clickEffects = ["none", "ripple", "dot", "ring", "burst"];
 	const captionPresets = [
 		{ id: "classic", label: "Classic", style: { size: 24, color: "#ffffff", background: "#000000" } },
@@ -346,6 +356,7 @@
 	let libraryStatus = $state<LibraryHealth | null>(null);
 	let libraryCleaning = $state(false);
 	let defaultWallpaperPath = $state<string | null>(null);
+	let sliderSync: (() => void) | null = null;
 	let desktopWallpaper = $state<string | null>(null);
 
 	const scene = $derived(project.scene);
@@ -581,6 +592,27 @@
 				exportUnlisten = unlisten;
 			});
 		}
+		const syncSliderFill = (input: HTMLInputElement) => {
+			const min = Number(input.min || 0);
+			const max = Number(input.max || 100);
+			const value = Number(input.value || 0);
+			const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+			input.style.setProperty("--fill", `${Math.max(0, Math.min(100, pct))}%`);
+		};
+		const syncAllSliders = () => {
+			for (const input of document.querySelectorAll<HTMLInputElement>('input[type="range"]')) {
+				syncSliderFill(input);
+			}
+		};
+		const onSliderInput = (event: Event) => {
+			if (event.target instanceof HTMLInputElement && event.target.type === "range") {
+				syncSliderFill(event.target);
+			}
+		};
+		document.addEventListener("input", onSliderInput);
+		queueMicrotask(syncAllSliders);
+		sliderSync = syncAllSliders;
+
 		const move = (event: PointerEvent) => updateDrag(event);
 		const up = () => finishDrag();
 		const key = (event: KeyboardEvent) => handleShortcut(event);
@@ -592,6 +624,8 @@
 		});
 		if (trackViewport) observer.observe(trackViewport);
 		return () => {
+			document.removeEventListener("input", onSliderInput);
+			sliderSync = null;
 			window.removeEventListener("pointermove", move);
 			window.removeEventListener("pointerup", up);
 			window.removeEventListener("keydown", key);
@@ -599,6 +633,17 @@
 			exportUnlisten?.();
 			if (saveTimer) clearTimeout(saveTimer);
 		};
+	});
+
+	$effect(() => {
+		// Keep every slider fill in sync when panels, tabs or modals change.
+		void tool;
+		void sceneTab;
+		void settingsSection;
+		void settingsOpen;
+		void activeZoom;
+		void selected;
+		queueMicrotask(() => sliderSync?.());
 	});
 
 	async function refresh() {
@@ -618,6 +663,17 @@
 			bundledWallpapers = isTauri() ? await listBundledWallpapers() : [];
 		} catch {
 			bundledWallpapers = [];
+		}
+		if (bundledWallpapers.length === 0 && isTauri()) {
+			const root = await resourceDirectory().catch(() => null);
+			if (root) {
+				const base = `${root}\\wallpapers\\`;
+				bundledWallpapers = Object.keys(wallpaperLabels).map((name) => ({
+					name,
+					path: `${base}${name}`,
+					isVideo: isVideoWallpaper(name),
+				}));
+			}
 		}
 		defaultWallpaperPath =
 			bundledWallpapers.find((item) => item.name.startsWith("tahoe-light"))?.path ?? null;
@@ -1805,27 +1861,30 @@
 		return wallpaperCss();
 	}
 
-	async function pickWallpaper() {
+	async function pickWallpaper(kind: "image" | "video" = "image") {
 		try {
 			const file = await open({
 				multiple: false,
 				directory: false,
-				filters: [{ name: "Wallpaper image", extensions: ["png", "jpg", "jpeg", "webp"] }],
+				filters:
+					kind === "video"
+						? [{ name: "Wallpaper video", extensions: ["webm", "mp4", "mov", "m4v"] }]
+						: [{ name: "Wallpaper image", extensions: ["png", "jpg", "jpeg", "webp"] }],
 			});
 			if (!file) return;
 			const path = await importWallpaper(file as string);
 			setScene({ wallpaper: `file:${path}` });
-			toast = "Wallpaper added";
+			toast = kind === "video" ? "Video wallpaper added" : "Wallpaper added";
 		} catch (cause) {
 			toast = cause instanceof Error ? cause.message : String(cause);
 		}
 	}
 
 	function cursorAsset(style: string) {
-		if (style === "pointer" || style === "hand") return cursorPointer;
+		if (style === "pointer" || style === "pointerOutline") return cursorPointer;
 		if (style === "crosshair") return cursorCrosshair;
 		if (style === "text") return cursorText;
-		if (style === "outline") return cursorGrab;
+		if (style === "hand" || style === "outline") return cursorGrab;
 		return cursorArrow;
 	}
 
@@ -2482,6 +2541,14 @@
 							</div>
 						{:else if sceneTab === "video"}
 							<div class="wallpaper-grid">
+								<button class="wallpaper add-wallpaper" type="button" aria-label="Add video wallpaper" title="Add video wallpaper" onclick={() => void pickWallpaper("video")}>
+									<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+								</button>
+								{#if scene.wallpaper && isVideoWallpaper(scene.wallpaper)}
+									<button class="wallpaper video-wallpaper active" type="button" aria-label="Current video wallpaper" title="Current video wallpaper">
+										<video src={wallpaperUrl(scene.wallpaper)} muted loop autoplay playsinline></video>
+									</button>
+								{/if}
 								{#each videoWallpapers as item (item.path)}
 									<button class:active={scene.wallpaper === item.path} class="wallpaper video-wallpaper" type="button" aria-label={item.name} title={item.name} onclick={() => setScene({ wallpaper: item.path })}>
 										<video src={wallpaperUrl(item.path)} muted loop preload="metadata" onmouseenter={(event) => void event.currentTarget.play().catch(() => undefined)} onmouseleave={(event) => event.currentTarget.pause()}></video>
@@ -2572,7 +2639,7 @@
 						</label>
 						<div class="cursor-style-grid">
 							{#each cursorStyles as style (style)}
-								<button class:active={project.cursor.style === style} type="button" aria-label={`Cursor ${style}`} onclick={() => setCursor({ style })}>
+								<button class:active={project.cursor.style === style} data-style={style} type="button" aria-label={`Cursor ${style}`} onclick={() => setCursor({ style })}>
 									{#if style === "circle" || style === "dot"}
 										<span class="cursor-dot"></span>
 									{:else}
@@ -2825,7 +2892,12 @@
 								<span style={`left:${(tick / duration) * 100}%`}>{formatTime(tick)}</span>
 							{/each}
 						</div>
-						<div class="timeline-clip">
+						<div
+							class="timeline-clip"
+							style={selected?.thumbnail
+								? `background-image:url("${assetUrl(selected.thumbnail)}");background-repeat:repeat-x;background-size:auto 100%;`
+								: ""}
+						>
 							<div class="trim-shade start" style={`width:${trimStartPct}%`}></div>
 							<div class="trim-shade end" style={`left:${trimEndPct}%;`}></div>
 							{#each project.splits as split (split)}
@@ -5092,9 +5164,17 @@
 		position: relative;
 		height: 58px;
 		margin-inline: 0;
-		border: 1px solid #2a3b5c;
-		border-radius: 6px;
-		background: #263c5e;
+		overflow: hidden;
+		border: 1px solid #3f6ea8;
+		border-radius: 4px;
+		background: #22324d;
+	}
+	.timeline-clip::after {
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(180deg, rgb(10 20 35 / 18%), rgb(10 20 35 / 42%));
+		content: "";
+		pointer-events: none;
 	}
 	.trim-shade {
 		position: absolute;
@@ -5162,9 +5242,21 @@
 	.zoom-chip {
 		display: flex;
 		align-items: center;
-		border-radius: 5px;
-		background: #334f8d;
-		color: #e8f0ff;
+		border: 1px solid #2f6fb5;
+		border-radius: 8px;
+		background: #0f2c52;
+		color: #cfe4ff;
+	}
+	.zoom-chip::before {
+		display: block;
+		width: 11px;
+		height: 11px;
+		margin-inline: 7px 4px;
+		border: 1.4px solid currentColor;
+		border-radius: 50%;
+		box-shadow: 7px 7px 0 -4.6px currentColor;
+		content: "";
+		flex-shrink: 0;
 	}
 	.zoom-chip-label {
 		overflow: hidden;
@@ -5614,5 +5706,44 @@
 		margin: 0 0 12px;
 		font-size: 15px;
 		font-weight: 500;
+	}
+	input[type="range"] {
+		appearance: none;
+		height: 6px;
+		border-radius: 999px;
+		background: linear-gradient(
+			to right,
+			#0b84ff 0 var(--fill, 50%),
+			#46464a var(--fill, 50%) 100%
+		);
+		outline: none;
+	}
+	input[type="range"]::-webkit-slider-thumb {
+		appearance: none;
+		width: 16px;
+		height: 16px;
+		border: 0;
+		border-radius: 50%;
+		background: #fff;
+		box-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+		cursor: pointer;
+	}
+	input[type="range"]::-moz-range-thumb {
+		width: 16px;
+		height: 16px;
+		border: 0;
+		border-radius: 50%;
+		background: #fff;
+	}
+	.cursor-style-grid button[data-style="small"] img {
+		width: 16px;
+		height: 16px;
+	}
+	.cursor-style-grid button[data-style="bold"] img {
+		transform: scale(1.08);
+		filter: drop-shadow(0.6px 0 0 currentColor) drop-shadow(-0.6px 0 0 currentColor);
+	}
+	.cursor-style-grid button[data-style="pointerOutline"] img {
+		filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
 	}
 </style>

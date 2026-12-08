@@ -313,8 +313,11 @@ pub fn import_wallpaper(source: &str) -> Result<String, String> {
         .and_then(|value| value.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "webp") {
-        return Err("Wallpapers support PNG, JPEG and WebP".to_string());
+    if !matches!(
+        extension.as_str(),
+        "png" | "jpg" | "jpeg" | "webp" | "webm" | "mp4" | "mov" | "m4v"
+    ) {
+        return Err("Wallpapers support PNG, JPEG, WebP, WebM and MP4".to_string());
     }
     if !source_path.is_file() {
         return Err("The selected wallpaper is not available".to_string());

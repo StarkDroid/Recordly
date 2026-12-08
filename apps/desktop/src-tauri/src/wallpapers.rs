@@ -16,10 +16,20 @@ pub struct BundledWallpaper {
 }
 
 pub fn directory(app: &AppHandle) -> Option<PathBuf> {
+    let root = app.path().resource_dir().ok()?;
+    for candidate in [root.join("wallpapers"), root.join("resources").join("wallpapers")] {
+        if candidate.is_dir() {
+            return Some(candidate);
+        }
+    }
+    Some(root.join("wallpapers"))
+}
+
+pub fn resource_root(app: &AppHandle) -> Option<String> {
     app.path()
         .resource_dir()
         .ok()
-        .map(|directory| directory.join("wallpapers"))
+        .map(|directory| directory.to_string_lossy().to_string())
 }
 
 /// The current Windows desktop wallpaper, if the registry exposes a file path.
