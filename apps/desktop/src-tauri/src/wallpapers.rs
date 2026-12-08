@@ -22,6 +22,37 @@ pub fn directory(app: &AppHandle) -> Option<PathBuf> {
         .map(|directory| directory.join("wallpapers"))
 }
 
+/// The current Windows desktop wallpaper, if the registry exposes a file path.
+#[cfg(target_os = "windows")]
+pub fn desktop() -> Option<String> {
+    let output = std::process::Command::new("reg")
+        .args([
+            "query",
+            r"HKCU\Control Panel\Desktop",
+            "/v",
+            "WallPaper",
+        ])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let path = text
+        .lines()
+        .find(|line| line.contains("WallPaper"))
+        .and_then(|line| line.split("REG_SZ").nth(1))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())?;
+    let path = std::path::PathBuf::from(path);
+    path.is_file().then(|| path.to_string_lossy().to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn desktop() -> Option<String> {
+    None
+}
+
 pub fn list(app: &AppHandle) -> Vec<BundledWallpaper> {
     let Some(directory) = directory(app) else {
         return Vec::new();

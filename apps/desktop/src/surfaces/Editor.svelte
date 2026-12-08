@@ -21,6 +21,7 @@
 		deleteRecording,
 		exportCaptions,
 		exportRecording,
+		getDesktopWallpaper,
 		getLaunchAtLogin,
 		importRecording,
 		importWallpaper,
@@ -205,11 +206,21 @@
 		"energy-17.jpg": "Energy 17",
 		"wispysky.mp4": "Wispy Sky",
 	};
+	const wallpaperOrder = Object.keys(wallpaperLabels);
+
 	let bundledWallpapers = $state<BundledWallpaper[]>([]);
 	const imageWallpapers = $derived(
 		bundledWallpapers
 			.filter((item) => !item.isVideo)
-			.map((item) => ({ name: wallpaperLabels[item.name] ?? item.name, path: item.path })),
+			.map((item) => ({ name: wallpaperLabels[item.name] ?? item.name, path: item.path }))
+			.sort((left, right) => {
+				const leftIndex = wallpaperOrder.findIndex((name) => left.name === wallpaperLabels[name]);
+				const rightIndex = wallpaperOrder.findIndex((name) => right.name === wallpaperLabels[name]);
+				return (
+					(leftIndex < 0 ? Number.MAX_SAFE_INTEGER : leftIndex) -
+					(rightIndex < 0 ? Number.MAX_SAFE_INTEGER : rightIndex)
+				);
+			}),
 	);
 	const videoWallpapers = $derived(
 		bundledWallpapers
@@ -329,6 +340,7 @@
 	let libraryStatus = $state<LibraryHealth | null>(null);
 	let libraryCleaning = $state(false);
 	let defaultWallpaperPath = $state<string | null>(null);
+	let desktopWallpaper = $state<string | null>(null);
 
 	const scene = $derived(project.scene);
 	const activeZh = $derived(project.zooms.find((region) => region.id === activeZoom) ?? null);
@@ -597,6 +609,9 @@
 		}
 		defaultWallpaperPath =
 			bundledWallpapers.find((item) => item.name.startsWith("tahoe-light"))?.path ?? null;
+		desktopWallpaper = isTauri()
+			? await getDesktopWallpaper().catch(() => null)
+			: null;
 	}
 
 	async function loadSettingsDevices() {
@@ -2383,6 +2398,12 @@
 							<button class:active={sceneTab === "colors"} type="button" onclick={() => (sceneTab = "colors")}>Colors</button>
 						</div>
 						{#if sceneTab === "colors"}
+							<div class="wallpaper-grid">
+								{#each wallpapers as wallpaper, index (wallpaper)}
+									<button class:active={scene.wallpaper === wallpaper} class="wallpaper" style={`background:${wallpaper}`} type="button" aria-label={`Gradient ${index + 1}`} onclick={() => setScene({ wallpaper })}></button>
+								{/each}
+							</div>
+							<p class="panel-eyebrow">Colours</p>
 							<div class="swatch-grid">
 								{#each solidColors as color (color)}
 									<button class:active={scene.wallpaper === color} class="swatch" style={`background:${color}`} type="button" aria-label={`Background ${color}`} onclick={() => setScene({ wallpaper: color })}></button>
@@ -2401,14 +2422,22 @@
 								<button class="wallpaper add-wallpaper" type="button" aria-label="Add wallpaper" title="Add wallpaper" onclick={() => void pickWallpaper()}>
 									<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
 								</button>
+								{#if desktopWallpaper}
+									<button
+										class:active={scene.wallpaper === `file:${desktopWallpaper}`}
+										class="wallpaper"
+										style={`background-image:url("${assetUrl(desktopWallpaper)}");background-size:cover;background-position:center;`}
+										type="button"
+										aria-label="Desktop"
+										title="Desktop"
+										onclick={() => setScene({ wallpaper: `file:${desktopWallpaper}` })}
+									></button>
+								{/if}
 								{#if scene.wallpaper?.startsWith("file:")}
 									<button class="wallpaper active" type="button" style={wallpaperCss()} aria-label="Current wallpaper" title="Current wallpaper"></button>
 								{/if}
 								{#each imageWallpapers as item (item.path)}
 									<button class:active={scene.wallpaper === item.path} class="wallpaper" style={`background-image:url("${wallpaperUrl(item.path)}");background-size:cover;background-position:center;`} type="button" aria-label={item.name} title={item.name} onclick={() => setScene({ wallpaper: item.path })}></button>
-								{/each}
-								{#each wallpapers as wallpaper, index (wallpaper)}
-									<button class:active={scene.wallpaper === wallpaper} class="wallpaper" style={`background:${wallpaper}`} type="button" aria-label={`Gradient ${index + 1}`} onclick={() => setScene({ wallpaper })}></button>
 								{/each}
 							</div>
 						{/if}

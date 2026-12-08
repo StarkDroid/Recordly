@@ -197,6 +197,11 @@ fn list_bundled_wallpapers(app: AppHandle) -> Vec<wallpapers::BundledWallpaper> 
 }
 
 #[tauri::command]
+fn desktop_wallpaper() -> Option<String> {
+    wallpapers::desktop()
+}
+
+#[tauri::command]
 fn onboarding_media(app: AppHandle) -> media_assets::OnboardingMedia {
     media_assets::onboarding(&app)
 }
@@ -456,6 +461,7 @@ pub fn run() {
             start_microphone_monitor,
             stop_microphone_monitor,
             list_bundled_wallpapers,
+            desktop_wallpaper,
             onboarding_media,
             get_launch_at_login,
             set_launch_at_login,
