@@ -77,7 +77,7 @@
   "publish": [
     {
       "provider": "github",
-      "owner": "webadderallorg",
+      "owner": "StarkDroid",
       "repo": "Recordly",
       "tagNamePrefix": "v",
       "publishAutoUpdate": true

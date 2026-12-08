@@ -42,6 +42,10 @@ integrating a PR, and deleted afterwards.
   Prefer keeping upstream code and gating our differences behind `LOCAL_MODE`
   over deleting upstream code.
 - Retired the Tauri rewrite (`rewrite/tauri`) in favor of the Electron app.
+- Own the release pipeline: no upstream contribution templates or package-manager
+  workflows. Every merged PR becomes a release with a generated semver version,
+  a `CHANGELOG.md` entry built from the PR description, and a matching GitHub
+  release (see `RELEASING.md`).
 
 ## Local mode
 
@@ -82,6 +86,7 @@ npm run dev            # Vite dev server for the renderer
 npm run typecheck      # tsc --noEmit (must pass after every merge)
 npm test               # Vitest suite
 npm run lint           # Biome
+npm run release -- --pr <n>  # Version bump + changelog + tag + GitHub release
 npm run build:win      # Full Windows build (rebuilds native helpers, then packages)
 ```
 
@@ -112,3 +117,7 @@ run `git rm -r --cached electron/native/bin` if a merge reintroduces them.
 - After any upstream or PR merge: run `npm run typecheck` and `npm test`, fix
   integration fallout, and update this file if the shape of the project changes.
 - Push finished work to `fork` (`feat/local-production` and `main` only).
+- Merged PRs into `main` or `feat/local-production` are released automatically
+  by `.github/workflows/release-on-merge.yml`. Label the PR `release:major`,
+  `release:minor` or `release:patch` when the title alone does not describe the
+  bump. The PR description becomes the changelog and GitHub release notes.

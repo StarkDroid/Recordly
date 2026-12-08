@@ -9,7 +9,7 @@ const release = (tag = "v1.4.0", name = "Recordly-arm64.dmg") => ({
 	assets: [
 		{
 			name,
-			browser_download_url: `https://github.com/webadderallorg/Recordly/releases/download/${tag}/${name}`,
+			browser_download_url: `https://github.com/StarkDroid/Recordly/releases/download/${tag}/${name}`,
 		},
 	],
 });
@@ -68,7 +68,7 @@ it("caches release metadata and only resolves tags the main process has listed",
 	await catalog.list();
 	expect(fetcher).toHaveBeenCalledOnce();
 	expect(catalog.installer("v1.4.0")).toBe(
-		"https://github.com/webadderallorg/Recordly/releases/download/v1.4.0/Recordly-arm64.dmg",
+		"https://github.com/StarkDroid/Recordly/releases/download/v1.4.0/Recordly-arm64.dmg",
 	);
 	expect(catalog.installer("https://example.com")).toBeNull();
 	expect(catalog.installer("v9.0.0")).toBeNull();

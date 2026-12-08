@@ -5,8 +5,8 @@ export interface ReleaseVersion {
 	publishedAt: string;
 }
 
-const RELEASES_API = "https://api.github.com/repos/webadderallorg/Recordly/releases?per_page=100";
-const DOWNLOAD_BASE = "https://github.com/webadderallorg/Recordly/releases/download/";
+const RELEASES_API = "https://api.github.com/repos/StarkDroid/Recordly/releases?per_page=100";
+const DOWNLOAD_BASE = "https://github.com/StarkDroid/Recordly/releases/download/";
 const TAG = /^v?\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/;
 
 type ReleaseAsset = { name?: unknown; browser_download_url?: unknown };
