@@ -16,12 +16,48 @@ pub struct RecordingEntry {
     pub size_bytes: u64,
 }
 
+fn settings_file() -> PathBuf {
+    std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Recordly")
+        .join("recordings-dir.txt")
+}
+
 fn recordings_dir() -> PathBuf {
+    if let Some(value) = std::env::var_os("RECORDLY_RECORDINGS_DIR") {
+        return PathBuf::from(value);
+    }
+    if let Ok(value) = std::fs::read_to_string(settings_file()) {
+        let trimmed = value.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
     std::env::var_os("USERPROFILE")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
         .join("Videos")
         .join("Recordly")
+}
+
+pub fn current_directory() -> String {
+    recordings_dir().to_string_lossy().to_string()
+}
+
+/// Moves future recordings to `path`. Existing files stay where they are.
+pub fn set_directory(path: &str) -> Result<String, String> {
+    let target = PathBuf::from(path);
+    if target.as_os_str().is_empty() {
+        return Err("Choose a folder for recordings".to_string());
+    }
+    std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+    if let Some(parent) = settings_file().parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    std::fs::write(settings_file(), target.to_string_lossy().as_bytes())
+        .map_err(|error| error.to_string())?;
+    Ok(target.to_string_lossy().to_string())
 }
 
 pub fn list() -> Vec<RecordingEntry> {
@@ -50,7 +86,7 @@ pub fn list() -> Vec<RecordingEntry> {
         }
         let thumbnail = sidecar(&path, "jpg");
         let cursor = sidecar(&path, "cursor.json");
-        let webcam = sidecar(&path, "webcam.webm");
+        let webcam = webcam_sidecar(&path);
         let name = path
             .file_stem()
             .and_then(|value| value.to_str())
@@ -75,6 +111,30 @@ pub fn list() -> Vec<RecordingEntry> {
 
     recordings.sort_by_key(|entry| std::cmp::Reverse(entry.created_at_ms));
     recordings
+}
+
+fn webcam_sidecar(video: &Path) -> Option<PathBuf> {
+    sidecar(video, "webcam.webm").or_else(|| sidecar(video, "webcam.mp4"))
+}
+
+/// Copies a webcam video (WebM or MP4) beside the recording it belongs to.
+pub fn import_webcam(video_path: &str, source: &str) -> Result<String, String> {
+    let video = validate(video_path)?;
+    let source_path = PathBuf::from(source);
+    let extension = source_path
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| value.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !matches!(extension.as_str(), "webm" | "mp4" | "mov" | "m4v") {
+        return Err("Webcam footage must be WebM or MP4".to_string());
+    }
+    if !source_path.is_file() {
+        return Err("The selected webcam video is not available".to_string());
+    }
+    let target = video.with_extension(format!("webcam.{extension}"));
+    std::fs::copy(&source_path, &target).map_err(|error| error.to_string())?;
+    Ok(target.to_string_lossy().to_string())
 }
 
 fn sidecar(video: &Path, extension: &str) -> Option<PathBuf> {
@@ -179,7 +239,7 @@ fn entry_for(path: PathBuf) -> Option<RecordingEntry> {
         name,
         thumbnail: sidecar(&path, "jpg").map(|path| path.to_string_lossy().to_string()),
         cursor: sidecar(&path, "cursor.json").map(|path| path.to_string_lossy().to_string()),
-        webcam: sidecar(&path, "webcam.webm").map(|path| path.to_string_lossy().to_string()),
+        webcam: webcam_sidecar(&path).map(|path| path.to_string_lossy().to_string()),
         created_at_ms,
         size_bytes: metadata.len(),
     })

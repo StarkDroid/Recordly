@@ -363,6 +363,14 @@ export function listRecordings(): Promise<RecordingEntry[]> {
 	return invoke<RecordingEntry[]>("list_recordings");
 }
 
+export function recordingsDirectory(): Promise<string> {
+	return invoke<string>("recordings_directory");
+}
+
+export function setRecordingsDirectory(path: string): Promise<string> {
+	return invoke<string>("set_recordings_directory", { path });
+}
+
 export function libraryHealth(): Promise<LibraryHealth> {
 	return invoke<LibraryHealth>("library_health");
 }
@@ -381,6 +389,10 @@ export function revealRecording(path: string): Promise<void> {
 
 export function importRecording(source: string): Promise<RecordingEntry> {
 	return invoke<RecordingEntry>("import_recording", { source });
+}
+
+export function importWebcam(videoPath: string, source: string): Promise<string> {
+	return invoke<string>("import_webcam", { videoPath, source });
 }
 
 export function importWallpaper(source: string): Promise<string> {

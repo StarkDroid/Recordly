@@ -25,6 +25,7 @@
 		getLaunchAtLogin,
 		importRecording,
 		importWallpaper,
+		importWebcam,
 		isTauri,
 		libraryHealth,
 		listAudioInputs,
@@ -32,9 +33,11 @@
 		listRecordings,
 		loadProject,
 		onExportProgress,
+		recordingsDirectory,
 		revealRecording,
 		saveProject,
 		setLaunchAtLogin,
+		setRecordingsDirectory,
 		showWindow,
 		type BundledWallpaper,
 		type LibraryHealth,
@@ -333,10 +336,13 @@
 	let keyboardOpen = $state(false);
 	let addMenuOpen = $state(false);
 	let importing = $state(false);
+	let importingWebcam = $state(false);
 	let captionExporting = $state<"srt" | "vtt" | null>(null);
 	let settingsMics = $state<InputDevice[]>([]);
 	let settingsCameras = $state<InputDevice[]>([]);
 	let launchAtLogin = $state(false);
+	let recordingsDir = $state("");
+	let permissions = $state({ screen: true, microphone: true, camera: true });
 	let libraryStatus = $state<LibraryHealth | null>(null);
 	let libraryCleaning = $state(false);
 	let defaultWallpaperPath = $state<string | null>(null);
@@ -562,7 +568,13 @@
 		void loadWallpapers();
 		void loadSettingsDevices();
 		void refreshLibraryHealth();
+		refreshPermissions();
 		if (isTauri()) {
+			void recordingsDirectory()
+				.then((value) => {
+					recordingsDir = value;
+				})
+				.catch(() => undefined);
 			void onExportProgress((progress) => {
 				exportProgress = progress;
 			}).then((unlisten) => {
@@ -683,6 +695,46 @@
 	function chooseTheme(theme: "system" | "dark" | "light") {
 		updateSettings({ theme });
 		applyTheme();
+	}
+
+	function refreshPermissions() {
+		void Promise.all([
+			navigator.mediaDevices?.enumerateDevices?.() ?? Promise.resolve([]),
+		])
+			.then(([devices]) => {
+				permissions = {
+					screen: true,
+					microphone: devices.some((device) => device.kind === "audioinput"),
+					camera: devices.some((device) => device.kind === "videoinput"),
+				};
+			})
+			.catch(() => undefined);
+	}
+
+	async function openRecordingsFolder() {
+		if (!recordingsDir || !isTauri()) return;
+		try {
+			await revealRecording(`${recordingsDir}\\`);
+		} catch {
+			// Explorer can refuse a bare directory; the path stays visible above.
+		}
+	}
+
+	async function changeRecordingsFolder() {
+		const folder = await open({ directory: true, multiple: false }).catch(() => null);
+		if (!folder) return;
+		try {
+			recordingsDir = await setRecordingsDirectory(folder as string);
+			await refresh();
+			toast = "Recordings folder updated";
+		} catch (cause) {
+			toast = cause instanceof Error ? cause.message : String(cause);
+		}
+	}
+
+	async function toggleTaskbar(hidden: boolean) {
+		updateSettings({ hideFromTaskbar: hidden });
+		if (tauriWindow) await tauriWindow.setSkipTaskbar(hidden).catch(() => undefined);
 	}
 
 	function toggleLaunchAtLogin(enabled: boolean) {
@@ -1360,6 +1412,28 @@
 		commit((next) => {
 			next.cursor = { ...next.cursor, ...patch };
 		});
+	}
+
+	async function uploadWebcam() {
+		if (!selected || importingWebcam) return;
+		const file = await open({
+			multiple: false,
+			directory: false,
+			filters: [{ name: "Webcam video", extensions: ["webm", "mp4", "mov", "m4v"] }],
+		}).catch(() => null);
+		if (!file) return;
+		importingWebcam = true;
+		try {
+			const path = await importWebcam(selected.path, file as string);
+			selected = { ...selected, webcam: path };
+			project = { ...project, webcam: { ...project.webcam, enabled: true } };
+			scheduleSave();
+			toast = "Webcam footage added";
+		} catch (cause) {
+			toast = cause instanceof Error ? cause.message : String(cause);
+		} finally {
+			importingWebcam = false;
+		}
 	}
 
 	function setWebcam(patch: Partial<WebcamState>) {
@@ -2398,15 +2472,12 @@
 							<button class:active={sceneTab === "colors"} type="button" onclick={() => (sceneTab = "colors")}>Colors</button>
 						</div>
 						{#if sceneTab === "colors"}
-							<div class="wallpaper-grid">
+							<div class="color-grid">
 								{#each wallpapers as wallpaper, index (wallpaper)}
-									<button class:active={scene.wallpaper === wallpaper} class="wallpaper" style={`background:${wallpaper}`} type="button" aria-label={`Gradient ${index + 1}`} onclick={() => setScene({ wallpaper })}></button>
+									<button class:active={scene.wallpaper === wallpaper} class="color-tile" style={`background:${wallpaper}`} type="button" aria-label={`Gradient ${index + 1}`} onclick={() => setScene({ wallpaper })}></button>
 								{/each}
-							</div>
-							<p class="panel-eyebrow">Colours</p>
-							<div class="swatch-grid">
 								{#each solidColors as color (color)}
-									<button class:active={scene.wallpaper === color} class="swatch" style={`background:${color}`} type="button" aria-label={`Background ${color}`} onclick={() => setScene({ wallpaper: color })}></button>
+									<button class:active={scene.wallpaper === color} class="color-tile" style={`background:${color}`} type="button" aria-label={`Background ${color}`} onclick={() => setScene({ wallpaper: color })}></button>
 								{/each}
 							</div>
 						{:else if sceneTab === "video"}
@@ -2494,7 +2565,11 @@
 						<label class="advanced-toggle"><span>Show</span><input type="checkbox" checked={project.cursor.show} onchange={(event) => setCursor({ show: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
 					</header>
 					<div class="panel-scroll">
-						<p class="panel-eyebrow">Style</p>
+						<label class="switch-row compact">
+							<span>Always use pointer</span>
+							<input type="checkbox" checked={project.cursor.style === "pointer"} onchange={(event) => setCursor({ style: event.currentTarget.checked ? "pointer" : "default" })} />
+							<span class="toggle-track"></span>
+						</label>
 						<div class="cursor-style-grid">
 							{#each cursorStyles as style (style)}
 								<button class:active={project.cursor.style === style} type="button" aria-label={`Cursor ${style}`} onclick={() => setCursor({ style })}>
@@ -2506,14 +2581,23 @@
 								</button>
 							{/each}
 						</div>
-						<label class="slider-row">
-							<span>Size · {project.cursor.size.toFixed(1)}</span>
-							<input type="range" min="2" max="12" step="0.5" value={project.cursor.size} oninput={(event) => setCursor({ size: Number(event.currentTarget.value) })} />
+						<label class="cursor-size-row">
+							<img src={cursorArrow} width="14" height="14" alt="" />
+							<input type="range" min="2" max="12" step="0.5" value={project.cursor.size} aria-label="Cursor size" oninput={(event) => setCursor({ size: Number(event.currentTarget.value) })} />
+							<img src={cursorArrow} width="26" height="26" alt="" />
 						</label>
-						<p class="panel-eyebrow">Click effect</p>
-						<div class="click-effects">
-							{#each clickEffects as effect (effect)}
-								<button class:active={project.cursor.clickEffect === effect} type="button" onclick={() => setCursor({ clickEffect: effect })}>{effect}</button>
+						<p class="panel-eyebrow">Click Effects</p>
+						<div class="click-effect-grid">
+							{#each clickEffects.filter((effect) => effect !== "none") as effect (effect)}
+								<button class:active={project.cursor.clickEffect === effect} type="button" aria-label={effect} onclick={() => setCursor({ clickEffect: effect })}>
+									{#if effect === "dot"}
+										<span class="effect-dot"></span>
+									{:else if effect === "ripple" || effect === "ring"}
+										<span class:burst={effect === "ring"} class="effect-ring"></span>
+									{:else}
+										<span class="effect-burst"></span>
+									{/if}
+								</button>
 							{/each}
 						</div>
 						<label class="switch-row compact">
@@ -2532,6 +2616,17 @@
 				<aside class="settings-panel">
 					<header class="panel-header"><h2>Webcam</h2><span class="panel-hint">Overlay</span></header>
 					<div class="panel-scroll">
+						{#if !selected?.webcam}
+							<div class="webcam-empty">
+								<span class="webcam-empty-icon"><Icon name="videocamera" size={20} /></span>
+								<strong>Add a webcam video</strong>
+								<p>Use your recorded camera or add a video to appear alongside your screen.</p>
+								<button type="button" disabled={importingWebcam} onclick={() => void uploadWebcam()}>
+									<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M5 20h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+									{importingWebcam ? "Importing…" : "Upload footage"}
+								</button>
+							</div>
+						{:else}
 						<label class="switch-row compact">
 							<span>Show webcam</span>
 							<input type="checkbox" checked={project.webcam.enabled} onchange={(event) => setWebcam({ enabled: event.currentTarget.checked })} />
@@ -2582,6 +2677,7 @@
 							<input type="checkbox" checked={project.webcam.reactToZoom} onchange={(event) => setWebcam({ reactToZoom: event.currentTarget.checked })} />
 							<span class="toggle-track"></span>
 						</label>
+						{/if}
 					</div>
 				</aside>
 			{:else if tool === "zoom"}
@@ -2689,19 +2785,21 @@
 						{/if}
 						{#if project.captions.length > 0}
 							<div class="panel-block">
-								<p class="panel-eyebrow">Caption style</p>
-								<div class="preset-row" aria-label="Caption presets">
-									{#each captionPresets as preset (preset.id)}
+								<div class="caption-preset-grid" aria-label="Caption presets">
+									{#each captionPresets.slice(0, 2) as preset (preset.id)}
 										<button
 											type="button"
 											class:active={project.captionStyle.size === preset.style.size && project.captionStyle.color === preset.style.color && project.captionStyle.background === preset.style.background}
 											onclick={() => commit((next) => { next.captionStyle = { ...preset.style }; })}
-										>{preset.label}</button>
+										>
+											<span class="caption-preset-sample" style={`background:${preset.style.background === "#ffffff" ? "#e8e8ea" : "#08080a"};color:${preset.style.color};`}>Make it clear</span>
+										</button>
 									{/each}
 								</div>
-								<label class="slider-row">
-									<span>Font size · {project.captionStyle.size}px</span>
-									<input type="range" min="12" max="64" step="1" value={project.captionStyle.size} oninput={(event) => commit((next) => { next.captionStyle.size = Number(event.currentTarget.value); })} />
+								<label class="caption-size-row">
+									<span class="caption-size-small">Aa</span>
+									<input type="range" min="12" max="64" step="1" value={project.captionStyle.size} aria-label="Caption size" oninput={(event) => commit((next) => { next.captionStyle.size = Number(event.currentTarget.value); })} />
+									<span class="caption-size-large">Aa</span>
 								</label>
 								<div class="field-row">
 									<label class="field"><span>Text colour</span><input type="color" value={project.captionStyle.color} oninput={(event) => commit((next) => { next.captionStyle.color = event.currentTarget.value; })} /></label>
@@ -2884,25 +2982,42 @@
 					</div>
 					<h3>App behavior</h3>
 					<div class="settings-card list-card">
+						<label class="settings-row"><span><strong>Show Recordly in the taskbar</strong><em>Keep Recordly available in the taskbar while the app is open.</em></span><input type="checkbox" checked={!settings.hideFromTaskbar} onchange={(event) => void toggleTaskbar(!event.currentTarget.checked)} /><span class="toggle-track"></span></label>
+						<label class="settings-row"><span><strong>Hide from taskbar while recording</strong><em>Recording controls stay available in the system tray and on screen.</em></span><input type="checkbox" checked={settings.hideDockWhileRecording} onchange={(event) => updateSettings({ hideDockWhileRecording: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
 						<label class="settings-row"><span><strong>Launch at login</strong><em>Open Recordly automatically when you sign in.</em></span><input type="checkbox" checked={launchAtLogin} onchange={(event) => toggleLaunchAtLogin(event.currentTarget.checked)} /><span class="toggle-track"></span></label>
-						<label class="settings-row"><span><strong>Reduce motion</strong><em>Minimise interface animation.</em></span><input type="checkbox" checked={settings.reduceMotion} onchange={(event) => { updateSettings({ reduceMotion: event.currentTarget.checked }); applyTheme(); }} /><span class="toggle-track"></span></label>
 					</div>
 					<h3>Storage</h3>
+					<p class="settings-lead">Changing this location affects future recordings. Existing files stay in their current folders.</p>
 					<div class="settings-card row-card">
-						<div><strong>Recordings folder</strong><span>%USERPROFILE%\Videos\Recordly</span></div>
-						<button type="button" onclick={() => selected && revealRecording(selected.path)}>Open folder</button>
+						<div><strong>Recordings folder</strong><span>{recordingsDir || "%USERPROFILE%\\Videos\\Recordly"}</span></div>
+						<div class="row-actions">
+							<button type="button" onclick={() => void openRecordingsFolder()}>Open folder</button>
+							<button type="button" onclick={() => void changeRecordingsFolder()}>Change folder</button>
+						</div>
 					</div>
 					<div class="settings-card row-card">
-						<div><strong>Recording HUD</strong><span>Restore the bar to the bottom centre.</span></div>
-						<button type="button" onclick={resetHudPosition}>Reset position</button>
-					</div>
-					<div class="settings-card row-card">
-						<div><strong>Keyboard shortcuts</strong><span>Review every editor and recording shortcut.</span></div>
-						<button type="button" onclick={() => (settingsSection = "shortcuts")}>Customize</button>
+						<div><strong>Projects folder</strong><span>{recordingsDir || "%USERPROFILE%\\Videos\\Recordly"}</span></div>
+						<button type="button" onclick={() => void openRecordingsFolder()}>Open folder</button>
 					</div>
 				{:else if settingsSection === "recording"}
 					<h2>Recording</h2>
 					<p class="settings-lead">These preferences apply to new recordings.</p>
+					<div class="settings-permissions">
+						<div class="settings-permissions-head">
+							<strong>Permissions</strong>
+							<button type="button" onclick={refreshPermissions}>Check again</button>
+						</div>
+						<p>Manage access to your screen, microphone and camera.</p>
+						<p class="settings-muted">Choose what to capture when you start a recording. Device access is managed by your operating system.</p>
+					</div>
+					<div class="settings-card row-card">
+						<div><strong>Choose recording source</strong><span>Pick the display or window used for new recordings.</span></div>
+						<button type="button" onclick={() => void showWindow("source-selector")}>Choose recording source</button>
+					</div>
+					<div class="settings-card list-card">
+						<div class="settings-row"><span><strong>Microphone</strong><em>Allow Recordly to record your microphone.</em></span><span class="permission-state">{permissions.microphone ? "Allowed" : "Needs access"}</span></div>
+						<div class="settings-row"><span><strong>Camera</strong><em>Allow Recordly to record your camera.</em></span><span class="permission-state">{permissions.camera ? "Allowed" : "Needs access"}</span></div>
+					</div>
 					<div class="settings-card list-card">
 						<label class="settings-row"><span><strong>System audio</strong><em>Include desktop audio in new recordings.</em></span><input type="checkbox" checked={settings.systemAudio} onchange={(event) => updateSettings({ systemAudio: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
 						<label class="settings-row"><span><strong>Microphone</strong><em>Include a microphone in new recordings.</em></span><input type="checkbox" checked={settings.microphone} onchange={(event) => updateSettings({ microphone: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
@@ -2945,10 +3060,18 @@
 						<label class="settings-row"><span><strong>Cursor smoothing</strong><em>Smooth cursor movement in the preview.</em></span><input type="checkbox" checked={settings.cursorSmoothing} onchange={(event) => updateSettings({ cursorSmoothing: event.currentTarget.checked })} /><span class="toggle-track"></span></label>
 					</div>
 					<h3>Presets</h3>
+					<p class="settings-muted">Applying a preset replaces zoom timing, cursor size, smoothing and click bounce. Preview each movement below.</p>
 					<div class="motion-preset-grid">
-						<button type="button" class:active={settings.motionPreset === "default"} onclick={() => updateSettings({ motionPreset: "default" })}><strong>Default</strong><span>Balanced zooms and cursor smoothing</span></button>
-						<button type="button" class:active={settings.motionPreset === "subtle"} onclick={() => updateSettings({ motionPreset: "subtle" })}><strong>Subtle</strong><span>Gentle camera moves</span></button>
-						<button type="button" class:active={settings.motionPreset === "dynamic"} onclick={() => updateSettings({ motionPreset: "dynamic" })}><strong>Dynamic</strong><span>Faster zooms and bounce</span></button>
+						<button type="button" class:active={settings.motionPreset === "default"} onclick={() => updateSettings({ motionPreset: "default" })}>
+							<span class="motion-thumb"><i></i></span>
+							<strong>Focused</strong>
+							<span>Snappier motion for demos, walkthroughs, and everyday recordings.</span>
+						</button>
+						<button type="button" class:active={settings.motionPreset === "dynamic"} onclick={() => updateSettings({ motionPreset: "dynamic" })}>
+							<span class="motion-thumb cinematic"><i></i></span>
+							<strong>Cinematic</strong>
+							<span>Gentler motion with straighter cursor paths and fewer brief hover changes.</span>
+						</button>
 					</div>
 				{:else if settingsSection === "files"}
 					<h2>Files</h2>
@@ -4442,21 +4565,22 @@
 		color: var(--foreground);
 		background: var(--default-hover);
 	}
-	.swatch-grid {
+	.color-grid {
 		display: grid;
-		grid-template-columns: repeat(6, 1fr);
-		gap: 7px;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 8px;
 		margin-top: 12px;
 	}
-	.swatch {
+	.color-tile {
 		aspect-ratio: 1;
 		border: 2px solid transparent;
-		border-radius: 50%;
+		border-radius: 10px;
 		cursor: pointer;
 	}
-	.swatch.active {
-		border-color: #5b9dff;
+	.color-tile.active {
+		border-color: #0a84ff;
 	}
+
 	.slider-row {
 		display: flex;
 		flex-direction: column;
@@ -4497,18 +4621,77 @@
 	.cursor-style-grid {
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
-		gap: 6px;
+		gap: 8px;
 		margin-top: 10px;
 	}
 	.cursor-style-grid button {
 		display: grid;
 		place-items: center;
-		aspect-ratio: 1.3;
+		aspect-ratio: 1;
 		border: 1px solid transparent;
-		border-radius: 8px;
+		border-radius: 12px;
 		background: var(--surface);
 		color: var(--foreground);
 		cursor: pointer;
+	}
+	.cursor-size-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-top: 14px;
+		color: var(--muted);
+	}
+	.cursor-size-row input {
+		min-width: 0;
+		flex: 1;
+		accent-color: var(--accent);
+	}
+	.click-effect-grid {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 8px;
+		margin-top: 8px;
+	}
+	.click-effect-grid button {
+		display: grid;
+		place-items: center;
+		aspect-ratio: 1.25;
+		border: 1px solid transparent;
+		border-radius: 12px;
+		background: var(--surface);
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.click-effect-grid button.active {
+		border-color: #5b9dff;
+		background: color-mix(in oklab, var(--accent) 18%, var(--surface));
+		color: var(--foreground);
+	}
+	.effect-dot {
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		background: currentColor;
+	}
+	.effect-ring {
+		width: 22px;
+		height: 22px;
+		border: 2px solid currentColor;
+		border-radius: 50%;
+	}
+	.effect-ring.burst {
+		border-width: 1.5px;
+		box-shadow: 0 0 0 4px color-mix(in oklab, currentColor 30%, transparent);
+	}
+	.effect-burst {
+		position: relative;
+		width: 20px;
+		height: 20px;
+		background:
+			linear-gradient(currentColor, currentColor) center/2px 100% no-repeat,
+			linear-gradient(currentColor, currentColor) center/100% 2px no-repeat,
+			linear-gradient(45deg, transparent 46%, currentColor 46%, currentColor 54%, transparent 54%) center/100% 100% no-repeat,
+			linear-gradient(-45deg, transparent 46%, currentColor 46%, currentColor 54%, transparent 54%) center/100% 100% no-repeat;
 	}
 	.cursor-style-grid button.active {
 		border-color: #5b9dff;
@@ -4519,27 +4702,6 @@
 		height: 13px;
 		border-radius: 50%;
 		background: currentColor;
-	}
-	.click-effects {
-		display: grid;
-		grid-template-columns: repeat(5, 1fr);
-		gap: 5px;
-		margin-top: 10px;
-	}
-	.click-effects button {
-		height: 26px;
-		border: 1px solid transparent;
-		border-radius: 6px;
-		background: var(--surface);
-		color: var(--muted);
-		font: inherit;
-		font-size: 9px;
-		text-transform: capitalize;
-		cursor: pointer;
-	}
-	.click-effects button.active {
-		border-color: #5b9dff;
-		color: var(--foreground);
 	}
 	.webcam-position-grid {
 		display: grid;
@@ -4577,8 +4739,7 @@
 		font-size: 11px;
 		cursor: pointer;
 	}
-	.preset-row button:hover,
-	.preset-row button.active {
+	.preset-row button:hover {
 		border-color: #5b9dff;
 		color: var(--foreground);
 	}
@@ -4681,6 +4842,102 @@
 		font: inherit;
 		font-size: 11.5px;
 		cursor: pointer;
+	}
+	.webcam-empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		margin-top: 12px;
+		padding: 22px 16px;
+		border: 1px solid var(--separator);
+		border-radius: 14px;
+		text-align: center;
+	}
+	.webcam-empty-icon {
+		display: grid;
+		place-items: center;
+		width: 38px;
+		height: 38px;
+		border-radius: 10px;
+		background: color-mix(in oklab, var(--accent) 18%, var(--surface));
+		color: #7db7ff;
+	}
+	.webcam-empty strong {
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.webcam-empty p {
+		margin: 0;
+		color: var(--muted);
+		font-size: 11px;
+		line-height: 1.5;
+	}
+	.webcam-empty button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 7px;
+		width: 100%;
+		height: 34px;
+		margin-top: 4px;
+		border: 1px solid var(--border);
+		border-radius: 9px;
+		background: transparent;
+		color: var(--foreground);
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
+	}
+	.webcam-empty button:hover:not(:disabled) {
+		background: var(--surface);
+	}
+	.caption-preset-grid {
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 8px;
+		margin-top: 8px;
+	}
+	.caption-preset-grid button {
+		position: relative;
+		overflow: hidden;
+		aspect-ratio: 1.45;
+		padding: 0;
+		border: 2px solid transparent;
+		border-radius: 12px;
+		background: #111114;
+		cursor: pointer;
+	}
+	.caption-preset-grid button.active {
+		border-color: #0a84ff;
+	}
+	.caption-preset-sample {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		padding: 4px 8px;
+		border-radius: 4px;
+		font-size: 11px;
+		font-weight: 600;
+		transform: translate(-50%, -50%);
+	}
+	.caption-size-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-top: 14px;
+		color: var(--muted);
+	}
+	.caption-size-row input {
+		min-width: 0;
+		flex: 1;
+		accent-color: var(--accent);
+	}
+	.caption-size-small {
+		font-size: 11px;
+	}
+	.caption-size-large {
+		font-size: 18px;
 	}
 	.caption-export-row {
 		display: grid;
@@ -5049,6 +5306,44 @@
 		color: var(--muted);
 		font-size: 11.5px;
 	}
+	.settings-permissions {
+		margin-bottom: 14px;
+	}
+	.settings-permissions-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 4px;
+	}
+	.settings-permissions-head strong {
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.settings-permissions-head button {
+		border: 0;
+		background: transparent;
+		color: var(--accent);
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
+	}
+	.settings-permissions p {
+		margin: 0 0 6px;
+		color: var(--muted);
+		font-size: 11.5px;
+	}
+	.settings-muted {
+		color: color-mix(in oklab, var(--muted) 82%, transparent);
+	}
+	.permission-state {
+		color: var(--success);
+		font-size: 11.5px;
+	}
+	.row-actions {
+		display: flex;
+		flex-direction: row;
+		gap: 6px;
+	}
 	.folder-dialog {
 		display: flex;
 		width: min(420px, calc(100vw - 60px));
@@ -5097,8 +5392,44 @@
 	}
 	.motion-preset-grid {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 8px;
+		gap: 10px;
+	}
+	.motion-thumb {
+		position: relative;
+		display: block;
+		width: 100%;
+		height: 54px;
+		margin-bottom: 6px;
+		overflow: hidden;
+		border-radius: 8px;
+		background: #0b1220;
+	}
+	.motion-thumb::before {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: 46%;
+		height: 56%;
+		border: 1px solid #3b4a63;
+		border-radius: 4px;
+		background: #0e2547;
+		content: "";
+		transform: translate(-50%, -50%);
+	}
+	.motion-thumb i {
+		position: absolute;
+		top: 58%;
+		left: 62%;
+		width: 0;
+		height: 0;
+		border-top: 5px solid transparent;
+		border-bottom: 5px solid transparent;
+		border-left: 8px solid #fff;
+		transform: rotate(-18deg);
+	}
+	.motion-thumb.cinematic i {
+		left: 34%;
+		transform: rotate(12deg);
 	}
 	.motion-preset-grid button {
 		display: flex;

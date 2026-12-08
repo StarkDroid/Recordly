@@ -14,6 +14,7 @@ export interface AppSettings {
 	reduceMotion: boolean;
 	launchAtLogin: boolean;
 	hideDockWhileRecording: boolean;
+	hideFromTaskbar: boolean;
 	countdown: number;
 	systemAudio: boolean;
 	microphone: boolean;
@@ -26,6 +27,7 @@ export interface AppSettings {
 	webcamRoundness: number;
 	webcamX: number;
 	webcamY: number;
+	webcamPreviewHidden: boolean;
 	frameRate: 30 | 60;
 	bitrateMbps: 8 | 12 | 20;
 	autoZoom: boolean;
@@ -45,6 +47,7 @@ const DEFAULTS: AppSettings = {
 	reduceMotion: false,
 	launchAtLogin: false,
 	hideDockWhileRecording: false,
+	hideFromTaskbar: false,
 	countdown: 0,
 	systemAudio: true,
 	microphone: false,
@@ -57,6 +60,7 @@ const DEFAULTS: AppSettings = {
 	webcamRoundness: 69,
 	webcamX: 0.86,
 	webcamY: 0.82,
+	webcamPreviewHidden: false,
 	frameRate: 60,
 	bitrateMbps: 20,
 	autoZoom: true,

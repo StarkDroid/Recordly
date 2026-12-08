@@ -635,17 +635,15 @@
 					<span>Computer audio</span>
 				</button>
 				<div class="hud-label">Microphone</div>
-				{#if microphoneEnabled}
-					<div class="hud-meter" aria-hidden="true"><span style={`width:${micLevel}%`}></span></div>
-				{/if}
 				{#if !microphoneEnabled}
 					<p class="hud-note">Select a microphone to enable</p>
 				{/if}
 				{#each micDevices as device (device.deviceId)}
+					{@const active = microphoneEnabled && selectedMic === device.deviceId}
 					<button
 						class="hud-row hud-device-row"
 						type="button"
-						data-selected={microphoneEnabled && selectedMic === device.deviceId}
+						data-selected={active}
 						onclick={() => {
 							microphoneEnabled = true;
 							selectedMic = device.deviceId;
@@ -654,25 +652,13 @@
 							void startMicMonitor();
 						}}
 					>
-						<Icon name="microphone" size={16} />
+						<Icon name={active ? "microphone" : "microphoneSlash"} size={16} weight={active ? "fill" : "regular"} />
 						<span class="hud-device-label">{device.label}</span>
+						<span class="hud-device-meter" aria-hidden="true">
+							<span style={`width:${active ? Math.max(6, micLevel) : 34}%`}></span>
+						</span>
 					</button>
 				{/each}
-				{#if microphoneEnabled}
-					<button
-						class="hud-row"
-						type="button"
-						onclick={() => {
-							microphoneEnabled = false;
-							updateSettings({ microphone: false });
-							popover = null;
-							void stopMicMonitor();
-						}}
-					>
-						<Icon name="close" size={16} />
-						<span>Turn off microphone</span>
-					</button>
-				{/if}
 				{#if microphonesLoading}
 					<p class="hud-note">Loading microphones…</p>
 				{:else if micDevices.length === 0}
@@ -682,17 +668,43 @@
 		{:else if popover === "cam"}
 			<div class="hud-popover hud-popover-start" data-hud-interactive>
 				<div class="hud-label">Webcam</div>
+				{#if webcamEnabled}
+					<button
+						class="hud-row"
+						type="button"
+						onclick={() => {
+							webcamEnabled = false;
+							updateSettings({ camera: false });
+							popover = null;
+							void releaseWebcam();
+						}}
+					>
+						<Icon name="videocamera" size={16} />
+						<span>Turn Off Webcam</span>
+					</button>
+					<button
+						class="hud-row"
+						type="button"
+						data-selected={settings.webcamPreviewHidden}
+						onclick={() => updateSettings({ webcamPreviewHidden: !settings.webcamPreviewHidden })}
+					>
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 13c3-6 6 4 9-2s6 3 9-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+						<span>Hide Floating Preview</span>
+					</button>
+				{/if}
+				<div class="hud-roundness-row" data-hud-interactive>
+					<span>Webcam Roundness</span>
+					<em>{Math.round(settings.webcamRoundness)}%</em>
+				</div>
+				<label class="hud-roundness" data-hud-interactive>
+					<span class="sr-only">Webcam roundness</span>
+					<input type="range" min="0" max="100" step="1" value={settings.webcamRoundness} oninput={(event) => updateSettings({ webcamRoundness: Number(event.currentTarget.value) })} />
+				</label>
 				<div class="hud-shape-row" data-hud-interactive>
 					{#each WEBCAM_SHAPES as item (item.id)}
 						<button class:active={settings.webcamShape === item.id} type="button" onclick={() => updateSettings({ webcamShape: item.id })}>{item.label}</button>
 					{/each}
 				</div>
-				{#if settings.webcamShape !== "circle"}
-					<label class="hud-roundness" data-hud-interactive>
-						<span>Roundness</span>
-						<input type="range" min="0" max="100" step="1" value={settings.webcamRoundness} oninput={(event) => updateSettings({ webcamRoundness: Number(event.currentTarget.value) })} />
-					</label>
-				{/if}
 				{#if !webcamEnabled}
 					<p class="hud-note">Select a webcam to enable</p>
 				{/if}
@@ -713,21 +725,6 @@
 						<span class="hud-device-label">{device.label}</span>
 					</button>
 				{/each}
-				{#if webcamEnabled}
-					<button
-						class="hud-row"
-						type="button"
-						onclick={() => {
-							webcamEnabled = false;
-							updateSettings({ camera: false });
-							popover = null;
-							void releaseWebcam();
-						}}
-					>
-						<Icon name="close" size={16} />
-						<span>Turn off webcam</span>
-					</button>
-				{/if}
 				{#if camerasLoading}
 					<p class="hud-note">Loading cameras…</p>
 				{:else if cameraDevices.length === 0}
@@ -939,7 +936,7 @@
 			{/if}
 		</div>
 	</div>
-	{#if webcamStream}
+	{#if webcamStream && !settings.webcamPreviewHidden}
 		<!-- svelte-ignore a11y_media_has_caption -->
 		<video
 			class="hud-webcam"
@@ -1243,6 +1240,19 @@
 		background: var(--accent-soft);
 		color: var(--foreground);
 	}
+	.hud-roundness-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 10px 10px 2px;
+		color: var(--muted);
+		font-size: 11px;
+	}
+	.hud-roundness-row em {
+		color: var(--foreground);
+		font-style: normal;
+		font-variant-numeric: tabular-nums;
+	}
 	.hud-roundness {
 		display: flex;
 		align-items: center;
@@ -1255,6 +1265,30 @@
 		min-width: 0;
 		flex: 1;
 		accent-color: var(--accent);
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.hud-device-meter {
+		display: block;
+		width: 26px;
+		height: 3px;
+		flex-shrink: 0;
+		overflow: hidden;
+		border-radius: 999px;
+		background: color-mix(in oklab, var(--muted) 35%, transparent);
+	}
+	.hud-device-meter > span {
+		display: block;
+		height: 100%;
+		border-radius: inherit;
+		background: var(--accent);
+		transition: width 90ms linear;
 	}
 
 	.hud-note {

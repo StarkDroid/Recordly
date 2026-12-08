@@ -326,6 +326,16 @@ fn reveal_recording(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn recordings_directory() -> String {
+    recordings::current_directory()
+}
+
+#[tauri::command]
+fn set_recordings_directory(path: String) -> Result<String, String> {
+    recordings::set_directory(&path)
+}
+
+#[tauri::command]
 fn library_health() -> recordings::LibraryHealth {
     recordings::health()
 }
@@ -357,6 +367,11 @@ fn export_captions(
 #[tauri::command]
 fn import_wallpaper(source: String) -> Result<String, String> {
     recordings::import_wallpaper(&source)
+}
+
+#[tauri::command]
+fn import_webcam(video_path: String, source: String) -> Result<String, String> {
+    recordings::import_webcam(&video_path, &source)
 }
 
 #[tauri::command]
@@ -471,6 +486,8 @@ pub fn run() {
             set_hud_interactive_regions,
             quit_app,
             list_recordings,
+            recordings_directory,
+            set_recordings_directory,
             library_health,
             cleanup_library,
             delete_recording,
@@ -478,6 +495,7 @@ pub fn run() {
             import_recording,
             ensure_recording_thumbnail,
             import_wallpaper,
+            import_webcam,
             save_webcam,
             export_captions,
             load_project,
