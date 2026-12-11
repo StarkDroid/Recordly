@@ -1,4 +1,4 @@
-import { Select as HeroSelect, Label, ListBox } from "@heroui/react";
+import { Button, Select as HeroSelect, Label, ListBox } from "@heroui/react";
 import { AccountSettings } from "@/components/auth/AccountSettings";
 import { ApplicationSettings } from "@/components/auth/ApplicationSettings";
 import { RecordingPermissionsSettings } from "@/components/auth/RecordingPermissionsSettings";
@@ -70,6 +70,8 @@ export function AppSettings(props: Props) {
 	const { tSettings, t } = useSettingsTranslations();
 	const {
 		experimentalUpdatesEnabled,
+		updateChannelLoadFailed,
+		loadExperimentalUpdatesPreference,
 		savingExperimentalUpdates,
 		updateExperimentalUpdatesPreference,
 		activeMotionPresetId,
@@ -79,8 +81,11 @@ export function AppSettings(props: Props) {
 	} = props.app;
 	const { locale, setLocale } = useI18n();
 	const showDevMotionControls = import.meta.env.DEV;
+	const showUpdateChannel =
+		typeof experimentalUpdatesEnabled === "boolean" || updateChannelLoadFailed;
 	const accountCategories: SettingsSection[] = LOCAL_MODE ? [] : ["account"];
-	const updateCategories: SettingsSection[] = LOCAL_MODE ? [] : ["updates"];
+	const updateCategories: SettingsSection[] =
+		LOCAL_MODE || !showUpdateChannel ? [] : ["updates"];
 	const devCategories: SettingsSection[] =
 		showDevMotionControls && !LOCAL_MODE ? ["developer"] : [];
 	const categories: SettingsSection[] = advanced
@@ -178,7 +183,7 @@ export function AppSettings(props: Props) {
 				<ApplicationSettings />
 			</SettingsCategory>
 			<SettingsCategory category="updates">
-				{advanced && (
+				{advanced && showUpdateChannel && (
 					<section className="flex flex-col gap-4">
 						<SectionLabel>{tSettings("updates.title", "Updates")}</SectionLabel>
 						<SettingsRow
@@ -188,17 +193,30 @@ export function AppSettings(props: Props) {
 								"This is the front line of user testing - highly experimental so expect bugs",
 							)}
 						>
-							<Switch
-								checked={experimentalUpdatesEnabled}
-								disabled={savingExperimentalUpdates}
-								onCheckedChange={(enabled) =>
-									void updateExperimentalUpdatesPreference(enabled)
-								}
-								aria-label={tSettings(
-									"updates.experimental",
-									"Experimental updates",
-								)}
-							/>
+							{updateChannelLoadFailed ? (
+								<Button
+									size="sm"
+									variant="secondary"
+									onPress={() => void loadExperimentalUpdatesPreference()}
+								>
+									{tSettings(
+										"updates.loadFailed",
+										"Could not load the update channel. Try again.",
+									)}
+								</Button>
+							) : (
+								<Switch
+									checked={experimentalUpdatesEnabled === true}
+									disabled={savingExperimentalUpdates}
+									onCheckedChange={(enabled) =>
+										void updateExperimentalUpdatesPreference(enabled)
+									}
+									aria-label={tSettings(
+										"updates.experimental",
+										"Experimental updates",
+									)}
+								/>
+							)}
 						</SettingsRow>
 					</section>
 				)}

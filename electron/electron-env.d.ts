@@ -1184,7 +1184,8 @@ interface Window {
 		}>;
 		downloadReleaseVersion: (tag: string) => Promise<{ success: boolean }>;
 		getUpdateStatusSummary: () => Promise<UpdateStatusSummary>;
-		getExperimentalUpdatesEnabled: () => Promise<boolean>;
+		isOfficialRelease: () => Promise<boolean>;
+		getExperimentalUpdatesEnabled: () => Promise<boolean | null>;
 		getAutomaticUpdateDownloadsEnabled: () => Promise<boolean>;
 		setAutomaticUpdateDownloadsEnabled: (
 			enabled: boolean,

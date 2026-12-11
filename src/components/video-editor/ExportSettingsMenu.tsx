@@ -367,7 +367,7 @@ export function ExportSettingsMenu({
 						)}
 					</div>
 				)}
-				{!LOCAL_MODE && import.meta.env.PROD && billing?.status?.billing.plan !== "pro" && (
+				{!LOCAL_MODE && billing?.officialRelease && billing.status?.billing.plan !== "pro" && (
 					<div className="space-y-1">
 						<p className="text-xs text-muted">
 							<Button

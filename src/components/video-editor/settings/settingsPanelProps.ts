@@ -121,6 +121,7 @@ export interface SettingsPanelProps {
 	onCursorIdleHideChange?: (settings: CursorIdleHideSettings) => void;
 	onCursorSwayChange?: (amount: number) => void;
 	borderRadius?: number;
+	defaultBorderRadius?: number;
 	onBorderRadiusChange?: (radius: number) => void;
 	webcam?: WebcamOverlaySettings;
 	webcamPreviewSrc?: string | null;
