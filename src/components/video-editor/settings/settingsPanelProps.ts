@@ -128,6 +128,7 @@ export interface SettingsPanelProps {
 	webcamPreviewPlaying?: boolean;
 	onWebcamChange?: (webcam: WebcamOverlaySettings) => void;
 	onUploadWebcam?: () => void;
+	onVerticalPreset?: (kind: "split" | "pip") => void;
 	onClearWebcam?: () => void;
 	padding?: Padding;
 	onPaddingChange?: (padding: Padding) => void;

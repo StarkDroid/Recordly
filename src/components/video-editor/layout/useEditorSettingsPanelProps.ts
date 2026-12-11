@@ -11,7 +11,9 @@ import { SettingsPanel } from "../SettingsPanel";
 import type { useAppearanceState } from "../state/useAppearanceState";
 import type { useTimelineState } from "../state/useTimelineState";
 import {
+	ADVANCED_VERTICAL_PADDING_MAX,
 	type CaptureSourceKind,
+	DEFAULT_WEBCAM_SPLIT_HEIGHT,
 	type EditorEffectSection,
 	getDefaultPaddingForCaptureSource,
 	mapTimelineTimeToSourceTime,
@@ -30,6 +32,7 @@ type Input = {
 	effectiveShowCursor: boolean;
 	handleShowCursorChange: (show: boolean) => void;
 	currentTime: number;
+	durationMs: number;
 	isPlaying: boolean;
 	aspectRatio: AspectRatio;
 	setAspectRatio: Dispatch<SetStateAction<AspectRatio>>;
@@ -59,6 +62,7 @@ export function useEditorSettingsPanelProps(input: Input): ComponentProps<typeof
 		effectiveShowCursor,
 		handleShowCursorChange,
 		currentTime,
+		durationMs,
 		isPlaying,
 		aspectRatio,
 		setAspectRatio,
@@ -84,6 +88,45 @@ export function useEditorSettingsPanelProps(input: Input): ComponentProps<typeof
 	);
 
 	const clipAudioReset = useClipAudioReset(timeline);
+
+	// Vertical presets: 9:16 frame plus a full-timeline automatic zoom region, so
+	// automatic regions keep following the recorded pointer (see sceneMotion).
+	const handleVerticalPreset = (kind: "split" | "pip") => {
+		setAspectRatio("9:16");
+		const current = appearance.webcam;
+		if (kind === "split") {
+			appearance.setWebcam({
+				...current,
+				layout: "split",
+				splitHeight: current.splitHeight ?? DEFAULT_WEBCAM_SPLIT_HEIGHT,
+			});
+			// Pin the screen to the top edge so the bottom band belongs to the webcam.
+			appearance.setPadding({
+				...appearance.padding,
+				top: 0,
+				bottom: ADVANCED_VERTICAL_PADDING_MAX,
+				linked: false,
+			});
+		} else {
+			appearance.setWebcam({
+				...current,
+				layout: "overlay",
+				positionPreset: "bottom-right",
+				positionX: 1,
+				positionY: 1,
+				width: 30,
+				height: 30,
+				size: 30,
+			});
+		}
+		const end = Math.round(durationMs);
+		const covered = timeline.zoomRegions.some(
+			(region) => region.startMs <= 0 && region.endMs >= end * 0.9,
+		);
+		if (end > 0 && !covered) {
+			zoomCommands.handleZoomSuggested({ start: 0, end }, { cx: 0.5, cy: 0.5 }, "auto");
+		}
+	};
 
 	return {
 		...clipAudioReset,
@@ -189,6 +232,7 @@ export function useEditorSettingsPanelProps(input: Input): ComponentProps<typeof
 		webcamPreviewPlaying: isPlaying,
 		onWebcamChange: appearance.setWebcam,
 		onUploadWebcam: handleUploadWebcam,
+		onVerticalPreset: handleVerticalPreset,
 		onClearWebcam: handleClearWebcam,
 		padding: appearance.padding,
 		onPaddingChange: appearance.setPadding,

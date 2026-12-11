@@ -31,6 +31,7 @@
 		"hideHudFromVideo": "録画にHUDを含めない",
 		"showHudInVideo": "録画にHUDを含める",
 		"hideHud": "HUDを非表示",
+		"dragHud": "Drag to move",
 		"closeApp": "アプリを終了",
 		"screens": "画面",
 		"windows": "ウインドウ",

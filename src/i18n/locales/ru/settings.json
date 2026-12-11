@@ -178,6 +178,12 @@
 		"webcamCustomPosition": "Своё положение",
 		"webcamHorizontal": "По горизонтали",
 		"webcamVertical": "По вертикали",
+		"webcamLayout": "Layout",
+		"webcamLayoutOverlay": "Overlay",
+		"webcamLayoutSplit": "Split",
+		"webcamSplitHeight": "Split height",
+		"verticalSplit": "Vertical split",
+		"verticalPip": "Vertical PiP",
 		"webcamMargin": "Отступ"
 	},
 	"sections": {

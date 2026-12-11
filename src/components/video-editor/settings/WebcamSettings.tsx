@@ -15,6 +15,7 @@ import {
 	DEFAULT_WEBCAM_ROUNDNESS,
 	DEFAULT_WEBCAM_SHADOW,
 	DEFAULT_WEBCAM_SIZE,
+	DEFAULT_WEBCAM_SPLIT_HEIGHT,
 	type WebcamOverlaySettings,
 	type WebcamPositionPreset,
 	type WebcamShape,
@@ -37,6 +38,7 @@ interface WebcamSettingsProps {
 	webcamPreviewPlaying: boolean;
 	onWebcamChange?: (webcam: WebcamOverlaySettings) => void;
 	onUploadWebcam?: () => void;
+	onVerticalPreset?: (kind: "split" | "pip") => void;
 }
 
 const RECTANGLE_WEBCAM_HEIGHT = 35;
@@ -158,6 +160,7 @@ export function WebcamSettings({
 	webcamPreviewPlaying,
 	onWebcamChange,
 	onUploadWebcam,
+	onVerticalPreset,
 }: WebcamSettingsProps) {
 	const tSettings = useScopedT("settings");
 	const webcamFileName = webcam?.sourcePath?.split(/[\\/]/).pop() ?? null;
@@ -167,6 +170,28 @@ export function WebcamSettings({
 	const webcamWidth = webcam?.width ?? webcam?.size ?? DEFAULT_WEBCAM_SIZE;
 	const webcamHeight = webcam?.height ?? webcam?.size ?? DEFAULT_WEBCAM_SIZE;
 	const webcamCrop = normalizeWebcamCropRegion(webcam?.cropRegion);
+	const isSplit = webcam?.layout === "split";
+
+	const verticalPresetRow = onVerticalPreset ? (
+		<div className="grid grid-cols-2 gap-2" data-vertical-presets>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				onClick={() => onVerticalPreset("split")}
+			>
+				{tSettings("effects.verticalSplit", "Vertical split")}
+			</Button>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				onClick={() => onVerticalPreset("pip")}
+			>
+				{tSettings("effects.verticalPip", "Vertical PiP")}
+			</Button>
+		</div>
+	) : null;
 
 	const updateWebcam = (patch: Partial<WebcamOverlaySettings>) => {
 		if (!webcam || !onWebcamChange) return;
@@ -215,12 +240,14 @@ export function WebcamSettings({
 					<Upload className="size-4" aria-hidden="true" />
 					{tSettings("effects.uploadWebcamFootage")}
 				</Button>
+				{verticalPresetRow}
 			</section>
 		);
 	}
 
 	return (
 		<section className="flex flex-col gap-4" data-webcam-settings>
+			{verticalPresetRow}
 			<ChoiceGroup
 				type="single"
 				aria-label={tSettings("effects.webcamPreviewFrame", "Frame")}
@@ -257,6 +284,43 @@ export function WebcamSettings({
 					</ChoiceItem>
 				))}
 			</ChoiceGroup>
+			<ChoiceGroup
+				type="single"
+				aria-label={tSettings("effects.webcamLayout", "Layout")}
+				value={isSplit ? "split" : "overlay"}
+				className="grid grid-cols-2 gap-2"
+				onValueChange={(layout) => {
+					if (layout === "split" || layout === "overlay")
+						updateWebcam({ layout, enabled: true });
+				}}
+			>
+				{(
+					[
+						["overlay", "webcamLayoutOverlay", "Overlay"],
+						["split", "webcamLayoutSplit", "Split"],
+					] as const
+				).map(([value, key, label]) => (
+					<ChoiceItem
+						key={value}
+						value={value}
+						aria-label={tSettings(`effects.${key}`, label)}
+						className="!h-auto min-w-0 !rounded-xl !px-2 !py-1.5 text-center text-xs whitespace-normal"
+					>
+						<span>{tSettings(`effects.${key}`, label)}</span>
+					</ChoiceItem>
+				))}
+			</ChoiceGroup>
+			{isSplit && (
+				<SliderControl
+					label={tSettings("effects.webcamSplitHeight", "Split height")}
+					value={webcam?.splitHeight ?? DEFAULT_WEBCAM_SPLIT_HEIGHT}
+					min={10}
+					max={60}
+					step={1}
+					onChange={(v) => updateWebcam({ splitHeight: v })}
+					formatValue={(v) => `${Math.round(v)}%`}
+				/>
+			)}
 			{advanced && (
 				<div className="flex min-w-0 items-center gap-2.5" data-webcam-source>
 					<WebcamSourceButton
@@ -274,16 +338,18 @@ export function WebcamSettings({
 			<div className="flex flex-col gap-4">
 				{advanced && (
 					<>
-						<div className="flex items-center justify-between py-2">
-							<span className="text-xs text-muted-foreground">
-								{tSettings("effects.webcamReactToZoom")}
-							</span>
-							<Switch
-								aria-label={tSettings("effects.webcamReactToZoom")}
-								checked={webcam?.reactToZoom ?? DEFAULT_WEBCAM_REACT_TO_ZOOM}
-								onCheckedChange={(reactToZoom) => updateWebcam({ reactToZoom })}
-							/>
-						</div>
+						{!isSplit && (
+							<div className="flex items-center justify-between py-2">
+								<span className="text-xs text-muted-foreground">
+									{tSettings("effects.webcamReactToZoom")}
+								</span>
+								<Switch
+									aria-label={tSettings("effects.webcamReactToZoom")}
+									checked={webcam?.reactToZoom ?? DEFAULT_WEBCAM_REACT_TO_ZOOM}
+									onCheckedChange={(reactToZoom) => updateWebcam({ reactToZoom })}
+								/>
+							</div>
+						)}
 						<div className="flex items-center justify-between py-2">
 							<span className="text-xs text-muted-foreground">
 								{tSettings("effects.webcamMirror", "Mirror webcam")}
@@ -296,39 +362,41 @@ export function WebcamSettings({
 						</div>
 					</>
 				)}
-				<div className="w-full">
-					<ChoiceGroup
-						aria-label={tSettings("effects.webcamPosition", "Position")}
-						value={webcamPositionPreset}
-						onValueChange={(value) =>
-							applyWebcamPositionPreset(value as WebcamPositionPreset)
-						}
-						className="grid w-full grid-cols-3 gap-1 rounded-xl border border-border bg-default/50 p-1.5"
-					>
-						{WEBCAM_POSITION_PRESETS.map((option) => (
-							<ChoiceItem
-								key={option.preset}
-								value={option.preset}
-								aria-label={tSettings(
-									`effects.webcamPositions.${option.preset}`,
-									option.label,
-								)}
-								textValue={tSettings(
-									`effects.webcamPositions.${option.preset}`,
-									option.label,
-								)}
-								className="!h-6 !min-h-0 !rounded-md !border-0 !p-0"
-							>
-								<span
-									aria-hidden="true"
-									className={`size-2 rounded-full ${webcamPositionPreset === option.preset ? "bg-accent" : "bg-foreground/25"}`}
-								/>
-							</ChoiceItem>
-						))}
-					</ChoiceGroup>
-				</div>
+				{!isSplit && (
+					<div className="w-full">
+						<ChoiceGroup
+							aria-label={tSettings("effects.webcamPosition", "Position")}
+							value={webcamPositionPreset}
+							onValueChange={(value) =>
+								applyWebcamPositionPreset(value as WebcamPositionPreset)
+							}
+							className="grid w-full grid-cols-3 gap-1 rounded-xl border border-border bg-default/50 p-1.5"
+						>
+							{WEBCAM_POSITION_PRESETS.map((option) => (
+								<ChoiceItem
+									key={option.preset}
+									value={option.preset}
+									aria-label={tSettings(
+										`effects.webcamPositions.${option.preset}`,
+										option.label,
+									)}
+									textValue={tSettings(
+										`effects.webcamPositions.${option.preset}`,
+										option.label,
+									)}
+									className="!h-6 !min-h-0 !rounded-md !border-0 !p-0"
+								>
+									<span
+										aria-hidden="true"
+										className={`size-2 rounded-full ${webcamPositionPreset === option.preset ? "bg-accent" : "bg-foreground/25"}`}
+									/>
+								</ChoiceItem>
+							))}
+						</ChoiceGroup>
+					</div>
+				)}
 
-				{advanced ? (
+				{advanced && !isSplit ? (
 					<>
 						<SliderControl
 							label={tSettings("effects.webcamHorizontal", "Horizontal")}
@@ -360,54 +428,58 @@ export function WebcamSettings({
 						/>
 					</>
 				) : null}
-				<div className="flex flex-col gap-2">
-					<ChoiceGroup
-						type="single"
-						aria-label={tSettings("effects.webcamShape", "Shape")}
-						value={webcam?.shape ?? "squircle"}
-						className="grid grid-cols-3 gap-2"
-						onValueChange={(shape) => {
-							if (
-								shape === "circle" ||
-								shape === "squircle" ||
-								shape === "rectangle"
-							) {
-								const height =
+				{!isSplit && (
+					<div className="flex flex-col gap-2">
+						<ChoiceGroup
+							type="single"
+							aria-label={tSettings("effects.webcamShape", "Shape")}
+							value={webcam?.shape ?? "squircle"}
+							className="grid grid-cols-3 gap-2"
+							onValueChange={(shape) => {
+								if (
+									shape === "circle" ||
+									shape === "squircle" ||
 									shape === "rectangle"
-										? RECTANGLE_WEBCAM_HEIGHT
-										: DEFAULT_WEBCAM_SIZE;
-								const width =
-									shape === "rectangle" ? height * (16 / 9) : DEFAULT_WEBCAM_SIZE;
-								updateWebcam({
-									shape,
-									roundness: DEFAULT_WEBCAM_ROUNDNESS,
-									width,
-									size: width,
-									height,
-								});
-							}
-						}}
-					>
-						{(
-							[
-								["circle", "webcamCircle", "Circle"],
-								["squircle", "webcamSquircle", "Square"],
-								["rectangle", "webcamRectangle", "Rectangle"],
-							] as const
-						).map(([shape, key, label]) => (
-							<ChoiceItem
-								key={shape}
-								value={shape}
-								aria-label={tSettings(`effects.${key}`, label)}
-								title={tSettings(`effects.${key}`, label)}
-								className="!h-16 !p-0 !rounded-xl"
-							>
-								<WebcamShapePreview shape={shape} />
-							</ChoiceItem>
-						))}
-					</ChoiceGroup>
-				</div>
-				{advanced && (
+								) {
+									const height =
+										shape === "rectangle"
+											? RECTANGLE_WEBCAM_HEIGHT
+											: DEFAULT_WEBCAM_SIZE;
+									const width =
+										shape === "rectangle"
+											? height * (16 / 9)
+											: DEFAULT_WEBCAM_SIZE;
+									updateWebcam({
+										shape,
+										roundness: DEFAULT_WEBCAM_ROUNDNESS,
+										width,
+										size: width,
+										height,
+									});
+								}
+							}}
+						>
+							{(
+								[
+									["circle", "webcamCircle", "Circle"],
+									["squircle", "webcamSquircle", "Square"],
+									["rectangle", "webcamRectangle", "Rectangle"],
+								] as const
+							).map(([shape, key, label]) => (
+								<ChoiceItem
+									key={shape}
+									value={shape}
+									aria-label={tSettings(`effects.${key}`, label)}
+									title={tSettings(`effects.${key}`, label)}
+									className="!h-16 !p-0 !rounded-xl"
+								>
+									<WebcamShapePreview shape={shape} />
+								</ChoiceItem>
+							))}
+						</ChoiceGroup>
+					</div>
+				)}
+				{advanced && !isSplit && (
 					<SliderControl
 						label={tSettings("effects.webcamWidth", "Webcam Width")}
 						value={webcamWidth}
@@ -424,7 +496,7 @@ export function WebcamSettings({
 						formatValue={(v) => `${Math.round(v)}%`}
 					/>
 				)}
-				{advanced && webcam?.shape !== "circle" && (
+				{advanced && !isSplit && webcam?.shape !== "circle" && (
 					<SliderControl
 						label={tSettings("effects.webcamHeight", "Webcam Height")}
 						value={webcamHeight}
@@ -458,7 +530,7 @@ export function WebcamSettings({
 						})
 					}
 				/>
-				{advanced && (
+				{advanced && !isSplit && (
 					<SliderControl
 						label={tSettings("effects.webcamMargin", "Margin")}
 						value={webcam?.margin ?? DEFAULT_WEBCAM_MARGIN}

@@ -31,6 +31,7 @@
 		"hideHudFromVideo": "从录制中隐藏 HUD",
 		"showHudInVideo": "在录制中显示 HUD",
 		"hideHud": "隐藏 HUD",
+		"dragHud": "Drag to move",
 		"closeApp": "关闭应用",
 		"screens": "屏幕",
 		"windows": "窗口",
