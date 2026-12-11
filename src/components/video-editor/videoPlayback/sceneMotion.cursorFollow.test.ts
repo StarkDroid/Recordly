@@ -309,7 +309,7 @@ describe("automatic zoom camera lifecycle", () => {
 			timeMs: 0,
 			cursorFollowCamera,
 			cursorTelemetry: telemetry,
-			splitFollowScale: 2,
+			coverFollowScale: 2,
 		});
 		for (let timeMs = 100; timeMs <= 8000; timeMs += 100) {
 			target = resolveSceneZoomTarget({
@@ -317,7 +317,7 @@ describe("automatic zoom camera lifecycle", () => {
 				timeMs,
 				cursorFollowCamera,
 				cursorTelemetry: telemetry,
-				splitFollowScale: 2,
+				coverFollowScale: 2,
 			});
 		}
 		expect(target.scale).toBe(1);
@@ -332,7 +332,7 @@ describe("automatic zoom camera lifecycle", () => {
 			timeMs: 1000,
 			cursorFollowCamera: createCursorFollowCameraState(),
 			cursorTelemetry: [],
-			splitFollowScale: 2,
+			coverFollowScale: 2,
 		});
 		expect(target.progress).toBe(0);
 	});

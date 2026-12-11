@@ -487,29 +487,32 @@ export function WebcamSettings({
 						formatValue={(v) => `${Math.round(v)}%`}
 					/>
 				)}
-				<WebcamCropControl
-					cropRegion={webcamCrop}
-					mirrored={webcam?.mirror ?? true}
-					previewSrc={webcamPreviewSrc}
-					previewCurrentTime={webcamPreviewCurrentTime}
-					previewPlaying={webcamPreviewPlaying}
-					previewTimeOffsetMs={webcam?.timeOffsetMs}
-					onCropChange={(cropRegion, previewFrame) =>
-						updateWebcam({
-							cropRegion,
-							height: previewFrame
-								? getCropMatchedWebcamHeightPercent(
-										webcamWidth,
-										webcamHeight,
-										previewFrame.width,
-										previewFrame.height,
-										cropRegion,
-										webcam?.shape,
-									)
-								: webcamHeight,
-						})
-					}
-				/>
+				{/* The crop only makes sense while a webcam recording is actually present and shown. */}
+				{webcam.enabled && (
+					<WebcamCropControl
+						cropRegion={webcamCrop}
+						mirrored={webcam?.mirror ?? true}
+						previewSrc={webcamPreviewSrc}
+						previewCurrentTime={webcamPreviewCurrentTime}
+						previewPlaying={webcamPreviewPlaying}
+						previewTimeOffsetMs={webcam?.timeOffsetMs}
+						onCropChange={(cropRegion, previewFrame) =>
+							updateWebcam({
+								cropRegion,
+								height: previewFrame
+									? getCropMatchedWebcamHeightPercent(
+											webcamWidth,
+											webcamHeight,
+											previewFrame.width,
+											previewFrame.height,
+											cropRegion,
+											webcam?.shape,
+										)
+									: webcamHeight,
+							})
+						}
+					/>
+				)}
 				{advanced && !isSplit && (
 					<SliderControl
 						label={tSettings("effects.webcamMargin", "Margin")}

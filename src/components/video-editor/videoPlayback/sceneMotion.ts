@@ -90,7 +90,7 @@ export function resolveSceneZoomTarget({
 	cursorTelemetry,
 	cursorFollowCamera,
 	sourceCrop,
-	splitFollowScale,
+	coverFollowScale,
 }: {
 	zoomRegions: ZoomRegion[];
 	timeMs: number;
@@ -105,7 +105,7 @@ export function resolveSceneZoomTarget({
 	cursorFollowCamera: CursorFollowCameraState;
 	sourceCrop?: CropRegion;
 	/** Split layout: follow the pointer at this effective magnification even without a zoom region. */
-	splitFollowScale?: number;
+	coverFollowScale?: number;
 }): SceneZoomTarget {
 	const { region, strength, zoomingOut, blendedScale, transition, completedTransition } =
 		findDominantRegion(zoomRegions, timeMs, {
@@ -123,8 +123,8 @@ export function resolveSceneZoomTarget({
 		// crop still tracks the pointer so the point of interest stays framed.
 		// An explicit zoom region (any depth) overrides this follow behavior.
 		if (
-			splitFollowScale !== undefined &&
-			splitFollowScale > 1 &&
+			coverFollowScale !== undefined &&
+			coverFollowScale > 1 &&
 			!zoomClassicMode &&
 			cursorTelemetry?.length
 		) {
@@ -132,7 +132,7 @@ export function resolveSceneZoomTarget({
 				cursorFollowCamera,
 				cursorTelemetry,
 				cursorTimeMs,
-				splitFollowScale,
+				coverFollowScale,
 				1,
 				DEFAULT_FOCUS,
 				{ snapToEdgesRatio: SNAP_TO_EDGES_RATIO_AUTO, sourceCrop, zoomingOut: false },

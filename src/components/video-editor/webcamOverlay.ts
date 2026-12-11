@@ -66,6 +66,22 @@ export function getWebcamSplitBandFrac(
 	return percent / 100;
 }
 
+/**
+ * Screen cover-fit (crop to fill, following the pointer) applies in split
+ * layout, and in overlay layout once the user explicitly picks Overlay with
+ * the webcam enabled. Untouched legacy projects keep the contain fit.
+ */
+export function getWebcamCoverFit(
+	webcam?: {
+		layout?: WebcamLayout;
+		enabled?: boolean;
+	} | null,
+): boolean {
+	if (!webcam) return false;
+	if (webcam.layout === "split") return true;
+	return webcam.layout === "overlay" && webcam.enabled === true;
+}
+
 /** Slider reads 100% for circles regardless of the stored roundness. */
 export function getWebcamRoundnessValue(shape: WebcamShape | undefined, roundness: number): number {
 	return shape === "circle" ? 100 : roundness;

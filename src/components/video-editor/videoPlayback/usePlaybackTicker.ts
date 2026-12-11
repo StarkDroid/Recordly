@@ -70,6 +70,7 @@ export type usePlaybackTickerInput = Pick<
 	| "applyWebcamBubbleLayout"
 	| "webcamLayout"
 	| "webcamSplitHeight"
+	| "webcamCoverFit"
 	| "videoSizeRef"
 	| "cursorOverlayRef"
 	| "showCursorRef"
@@ -124,6 +125,7 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 		applyWebcamBubbleLayout,
 		webcamLayout,
 		webcamSplitHeight,
+		webcamCoverFit,
 		videoSizeRef,
 		cursorOverlayRef,
 		showCursorRef,
@@ -275,16 +277,16 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 					cursorTelemetry: cursorTelemetryRef.current,
 					cursorFollowCamera,
 					sourceCrop: baseMaskRef.current.sourceCrop,
-					splitFollowScale:
-						webcamLayout === "split"
-							? getSplitFollowScale({
-									stageWidth: stageSizeRef.current.width,
-									stageHeight: stageSizeRef.current.height,
-									splitBandFrac: webcamSplitHeight / 100,
-									videoWidth: videoSizeRef.current.width,
-									videoHeight: videoSizeRef.current.height,
-								})
-							: undefined,
+					coverFollowScale: webcamCoverFit
+						? getSplitFollowScale({
+								stageWidth: stageSizeRef.current.width,
+								stageHeight: stageSizeRef.current.height,
+								splitBandFrac:
+									webcamLayout === "split" ? webcamSplitHeight / 100 : 0,
+								videoWidth: videoSizeRef.current.width,
+								videoHeight: videoSizeRef.current.height,
+							})
+						: undefined,
 				});
 
 			const target = resolveTarget(
@@ -316,17 +318,16 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 								zoomProgress: previousTarget.progress,
 								focusX: previousFocus.cx,
 								focusY: previousFocus.cy,
-								center:
-									webcamLayout === "split"
-										? {
-												x:
-													baseMaskRef.current.x +
-													baseMaskRef.current.width / 2,
-												y:
-													baseMaskRef.current.y +
-													baseMaskRef.current.height / 2,
-											}
-										: undefined,
+								center: webcamCoverFit
+									? {
+											x:
+												baseMaskRef.current.x +
+												baseMaskRef.current.width / 2,
+											y:
+												baseMaskRef.current.y +
+												baseMaskRef.current.height / 2,
+										}
+									: undefined,
 							}),
 							deltaMs: frameSample.deltaMs,
 						}
@@ -352,13 +353,12 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 				deltaMs,
 				snap: motionMode === "snap",
 				zoomSmoothness: zoomSmoothnessRef.current,
-				center:
-					webcamLayout === "split"
-						? {
-								x: baseMaskRef.current.x + baseMaskRef.current.width / 2,
-								y: baseMaskRef.current.y + baseMaskRef.current.height / 2,
-							}
-						: undefined,
+				center: webcamCoverFit
+					? {
+							x: baseMaskRef.current.x + baseMaskRef.current.width / 2,
+							y: baseMaskRef.current.y + baseMaskRef.current.height / 2,
+						}
+					: undefined,
 				tuning: {
 					stiffnessMultiplier: cameraSpringStiffnessMultiplierRef.current,
 					dampingMultiplier: cameraSpringDampingMultiplierRef.current,
@@ -465,6 +465,10 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 		springScaleRef,
 		springXRef,
 		springYRef,
+		webcamLayout,
+		webcamSplitHeight,
+		webcamCoverFit,
+		videoSizeRef,
 		cursorOverlayRef,
 		showCursorRef,
 		updatePreviewTextureRef,

@@ -47,10 +47,12 @@ integrating a PR, and deleted afterwards.
 - Merged `feat/local-production` into `main`; new work happens on `feat/*`
   branches cut from `main`.
 - Added a vertical recording view: webcam overlay settings gained a `layout`
-  (`overlay` bubble or `split` bottom band with `splitHeight` percent). In split
-  mode the screen cover-fits the remaining top area and intrinsically follows
-  the recorded pointer (no zoom region required; explicit zoom regions still
-  take over when present). Zoom regions also gained timeline lanes
+  (`overlay` bubble or `split` bottom band with `splitHeight` percent). In both
+  layouts (once Overlay is explicitly picked with the webcam enabled) the screen
+  cover-fits its area — full frame for overlay, top region for split — and
+  intrinsically follows the recorded pointer (no zoom region required; explicit
+  zoom regions still take over when present). Untouched legacy projects keep the
+  contain fit. Zoom regions also gained timeline lanes
   (`trackIndex`): new zooms take the lowest free lane, higher lanes win when
   lanes overlap, and connected pans only chain within a lane.
 - Own the release pipeline: no upstream contribution templates or package-manager

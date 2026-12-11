@@ -72,6 +72,23 @@ describe("computePaddedLayout", () => {
 		expect(layout.centerOffsetX).toBeCloseTo(-313.33);
 		expect(layout.centerOffsetY).toBeCloseTo(0);
 	});
+
+	it("cover-fits the full frame in overlay cover mode", () => {
+		const layout = computePaddedLayout({
+			width: 1080,
+			height: 1920,
+			padding: 0,
+			cropRegion: { x: 0, y: 0, width: 1, height: 1 },
+			videoWidth: 1920,
+			videoHeight: 1080,
+			coverFit: true,
+		});
+
+		expect(layout.croppedDisplayHeight).toBeCloseTo(1920);
+		expect(layout.croppedDisplayWidth).toBeCloseTo(3413.33);
+		expect(layout.centerOffsetX).toBeCloseTo(-1166.67);
+		expect(layout.centerOffsetY).toBeCloseTo(0);
+	});
 });
 
 describe("scalePreviewBorderRadius", () => {

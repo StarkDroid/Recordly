@@ -14,6 +14,7 @@ import {
 	getCropMatchedWebcamHeightPercent,
 	getWebcamClipPath,
 	getWebcamCornerRadiusPx,
+	getWebcamCoverFit,
 	getWebcamCropSourceRect,
 	getWebcamEffectiveShape,
 	getWebcamOverlayDimensionsPx,
@@ -73,6 +74,7 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 	const webcamEnabled = webcam?.enabled ?? false;
 	const webcamShape = webcam?.shape ?? "squircle";
 	const webcamLayout = webcam?.layout;
+	const webcamCoverFit = getWebcamCoverFit(webcam);
 	const webcamSplitHeight = webcam?.splitHeight ?? DEFAULT_WEBCAM_SPLIT_HEIGHT;
 	const effectiveWebcamShape = getWebcamEffectiveShape(webcamShape, webcamLayout);
 
@@ -383,5 +385,6 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 		applyWebcamBubbleLayout,
 		webcamLayout,
 		webcamSplitHeight,
+		webcamCoverFit,
 	};
 }

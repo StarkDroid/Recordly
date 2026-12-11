@@ -90,6 +90,8 @@ export function computePaddedLayout(params: {
 	videoHeight: number;
 	/** Fraction of frame height reserved for the split webcam band. Cover-fits the screen into the rest. */
 	splitBandFrac?: number;
+	/** Cover-fit the screen into the padded frame instead of letterboxing. */
+	coverFit?: boolean;
 }): PaddedLayoutResult {
 	const {
 		width,
@@ -100,6 +102,7 @@ export function computePaddedLayout(params: {
 		videoWidth,
 		videoHeight,
 		splitBandFrac,
+		coverFit,
 	} = params;
 
 	// Apply asymmetrical padding
@@ -146,15 +149,16 @@ export function computePaddedLayout(params: {
 	const fullFrameVideoW = croppedVideoWidth / screenFracW;
 	const fullFrameVideoH = croppedVideoHeight / screenFracH;
 
-	const scale = splitFrac
-		? Math.max(
-				fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
-				fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
-			)
-		: Math.min(
-				fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
-				fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
-			);
+	const scale =
+		splitFrac || coverFit
+			? Math.max(
+					fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
+					fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
+				)
+			: Math.min(
+					fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
+					fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
+				);
 
 	const fullVideoDisplayWidth = videoWidth * scale;
 	const fullVideoDisplayHeight = videoHeight * scale;
@@ -221,6 +225,8 @@ interface LayoutParams {
 	frameInsets?: { top: number; right: number; bottom: number; left: number } | null;
 	/** Fraction of frame height reserved for the split webcam band (cover-fit screen above it). */
 	splitBandFrac?: number;
+	/** Cover-fit the screen into the padded frame instead of letterboxing. */
+	coverFit?: boolean;
 }
 
 interface LayoutResult {
@@ -252,6 +258,7 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		padding = 0,
 		frameInsets,
 		splitBandFrac,
+		coverFit,
 	} = params;
 
 	const videoWidth = lockedVideoDimensions?.width || videoElement.videoWidth;
@@ -282,6 +289,7 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		videoWidth,
 		videoHeight,
 		splitBandFrac,
+		coverFit,
 	});
 
 	videoSprite.scale.set(layout.scale);
