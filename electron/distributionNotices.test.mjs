@@ -258,7 +258,16 @@ describe("desktop distribution notices", () => {
 
 	it("runs notice preparation and adds an external license resource in desktop and Store configurations", async () => {
 		const base = JSON5.parse(await readFile(path.join(root, "electron-builder.json5"), "utf8"));
-		expect(base.publish).toBeNull();
+		// This fork publishes updates to its own releases (see RELEASING.md).
+		expect(base.publish).toEqual([
+			{
+				provider: "github",
+				owner: "StarkDroid",
+				repo: "Recordly",
+				tagNamePrefix: "v",
+				publishAutoUpdate: true,
+			},
+		]);
 		const store = storeConfiguration(undefined, {
 			RECORDLY_STORE_IDENTITY_NAME: "12345.TestRecordly",
 			RECORDLY_STORE_PUBLISHER: "CN=00000000-0000-0000-0000-000000000000",
