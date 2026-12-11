@@ -39,7 +39,10 @@ integrating a PR, and deleted afterwards.
 - Show the logo reveal on every fresh app launch.
 - Integrated helpful open PRs on top of upstream: #1088, #1172, #1354, #1355,
   #1365, #1385, #1387, #1389, #1391, #1392, #1393, #1394 (some were refreshed
-  later when the upstream PR got new commits).
+  later when the upstream PR got new commits), plus the December 2026 batch:
+  #1402, #1405, #1408, #1412, #1416, #1417, #1419, #1421, #1422, #1423 and a
+  #1391 refresh. Deliberately skipped #1420 (conflicts across the recording
+  pipeline) and #1401 (conflicting upstream); revisit if they are rebased.
 - Track upstream `main` regularly and merge it into `feat/local-production`.
   Prefer keeping upstream code and gating our differences behind `LOCAL_MODE`
   over deleting upstream code.
@@ -110,9 +113,6 @@ run `git rm -r --cached electron/native/bin` if a merge reintroduces them.
 
 ## Known gotchas
 
-- `electron/ipc/project/manager.test.ts` has one Windows-only failure
-  (`ENOTDIR` vs `ENOENT` when scanning an unreadable recordings directory). It is
-  an upstream/platform issue, not caused by our changes.
 - Upstream keeps changing billing/share code. Our branch keeps that code and
   disables it through `LOCAL_MODE`, so merges of `origin/main` should only
   conflict where we added gates. Prefer upstream code plus `!LOCAL_MODE` over
