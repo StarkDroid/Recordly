@@ -3,6 +3,7 @@ import {
 	type CursorFollowCameraState,
 	createCursorFollowCameraState,
 } from "@/components/video-editor/videoPlayback/cursorFollowCamera";
+import { getSplitFollowScale } from "@/components/video-editor/videoPlayback/layoutUtils";
 import {
 	createSpringState,
 	type SpringState,
@@ -12,6 +13,7 @@ import {
 	createMotionBlurState,
 	type MotionBlurState,
 } from "@/components/video-editor/videoPlayback/zoomTransform";
+import { getWebcamSplitBandFrac } from "@/components/video-editor/webcamOverlay";
 import type { FrameRenderContext } from "./modernFrameRenderer";
 import type { AnimationState } from "./modernFrameTypes";
 import { createAnimationState } from "./modernFrameUtils";
@@ -54,6 +56,17 @@ export class FrameMotion {
 			cursorTelemetry: this.context.config.cursorTelemetry,
 			cursorFollowCamera: this.cursorFollowCamera,
 			sourceCrop: this.context.config.cropRegion,
+			splitFollowScale:
+				this.context.config.webcam?.layout === "split"
+					? getSplitFollowScale({
+							stageWidth: this.context.geometry.layoutCache.stageSize.width,
+							stageHeight: this.context.geometry.layoutCache.stageSize.height,
+							splitBandFrac:
+								getWebcamSplitBandFrac(this.context.config.webcam) ?? 0.5,
+							videoWidth: this.context.geometry.layoutCache.videoSize.width,
+							videoHeight: this.context.geometry.layoutCache.videoSize.height,
+						})
+					: undefined,
 		});
 
 		const state = this.animationState;
@@ -79,6 +92,17 @@ export class FrameMotion {
 			deltaMs,
 			snap: this.context.config.zoomClassicMode,
 			zoomSmoothness: this.context.config.zoomSmoothness,
+			center:
+				this.context.config.webcam?.layout === "split"
+					? {
+							x:
+								this.context.geometry.layoutCache.maskRect.x +
+								this.context.geometry.layoutCache.maskRect.width / 2,
+							y:
+								this.context.geometry.layoutCache.maskRect.y +
+								this.context.geometry.layoutCache.maskRect.height / 2,
+						}
+					: undefined,
 			tuning: {
 				stiffnessMultiplier: this.context.config.cameraSpringStiffnessMultiplier,
 				dampingMultiplier: this.context.config.cameraSpringDampingMultiplier,

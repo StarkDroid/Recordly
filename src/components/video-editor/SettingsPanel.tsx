@@ -85,7 +85,6 @@ export function SettingsPanel(input: SettingsPanelProps) {
 		webcamPreviewPlaying,
 		onWebcamChange,
 		onUploadWebcam,
-		onVerticalPreset,
 		autoCaptions,
 		autoCaptionSettings,
 		captionModelId,
@@ -261,7 +260,6 @@ export function SettingsPanel(input: SettingsPanelProps) {
 						webcamPreviewPlaying={webcamPreviewPlaying}
 						onWebcamChange={onWebcamChange}
 						onUploadWebcam={onUploadWebcam}
-						onVerticalPreset={onVerticalPreset}
 					/>
 				);
 			default:

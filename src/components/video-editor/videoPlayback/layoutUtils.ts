@@ -59,6 +59,27 @@ export interface PaddedLayoutResult {
 	cropStartY: number;
 }
 
+/**
+ * Effective magnification of the split cover-fit over a contain-fit. The split
+ * follow camera clamps panning by this scale, so it can use the overflow the
+ * cover fit created. 1 when the region and source aspects already match.
+ */
+export function getSplitFollowScale(params: {
+	stageWidth: number;
+	stageHeight: number;
+	splitBandFrac: number;
+	videoWidth: number;
+	videoHeight: number;
+}): number {
+	const { stageWidth, stageHeight, splitBandFrac, videoWidth, videoHeight } = params;
+	const regionHeight = stageHeight * (1 - splitBandFrac);
+	if (stageWidth <= 0 || regionHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) return 1;
+	const regionAspect = stageWidth / regionHeight;
+	const sourceAspect = videoWidth / videoHeight;
+	const ratio = regionAspect / sourceAspect;
+	return Math.max(ratio, 1 / ratio);
+}
+
 export function computePaddedLayout(params: {
 	width: number;
 	height: number;
@@ -67,8 +88,19 @@ export function computePaddedLayout(params: {
 	cropRegion: CropRegion;
 	videoWidth: number;
 	videoHeight: number;
+	/** Fraction of frame height reserved for the split webcam band. Cover-fits the screen into the rest. */
+	splitBandFrac?: number;
 }): PaddedLayoutResult {
-	const { width, height, padding, frameInsets, cropRegion, videoWidth, videoHeight } = params;
+	const {
+		width,
+		height,
+		padding,
+		frameInsets,
+		cropRegion,
+		videoWidth,
+		videoHeight,
+		splitBandFrac,
+	} = params;
 
 	// Apply asymmetrical padding
 	const p =
@@ -95,8 +127,13 @@ export function computePaddedLayout(params: {
 	const availableFracW = Math.max(0, 1.0 - leftPadFrac - rightPadFrac);
 	const availableFracH = Math.max(0, 1.0 - topPadFrac - bottomPadFrac);
 
+	const splitFrac = splitBandFrac && splitBandFrac > 0 && splitBandFrac < 1 ? splitBandFrac : 0;
+	const regionHeight = splitFrac ? height * (1 - splitFrac) : height;
+
 	const maxDisplayWidth = width * availableFracW;
-	const maxDisplayHeight = height * availableFracH;
+	const maxDisplayHeight = splitFrac
+		? regionHeight * Math.max(0, 1 - topPadFrac)
+		: height * availableFracH;
 
 	const crop = cropRegion;
 	const croppedVideoWidth = videoWidth * crop.width;
@@ -109,10 +146,15 @@ export function computePaddedLayout(params: {
 	const fullFrameVideoW = croppedVideoWidth / screenFracW;
 	const fullFrameVideoH = croppedVideoHeight / screenFracH;
 
-	const scale = Math.min(
-		fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
-		fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
-	);
+	const scale = splitFrac
+		? Math.max(
+				fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
+				fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
+			)
+		: Math.min(
+				fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
+				fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
+			);
 
 	const fullVideoDisplayWidth = videoWidth * scale;
 	const fullVideoDisplayHeight = videoHeight * scale;
@@ -123,18 +165,20 @@ export function computePaddedLayout(params: {
 	const fullFrameDisplayH = fullFrameVideoH * scale;
 
 	const availableCenterX = leftPadFrac * width + maxDisplayWidth / 2;
-	const availableCenterY = isAdvancedPadding
-		? (() => {
-				const verticalTravel = Math.max(0, height - fullFrameDisplayH);
-				const centeredOffsetY = verticalTravel / 2;
-				const directionalOffsetY =
-					centeredOffsetY +
-					((topPercent - bottomPercent) / ADVANCED_VERTICAL_PADDING_MAX) *
-						centeredOffsetY;
-				const frameOffsetY = Math.min(verticalTravel, Math.max(0, directionalOffsetY));
-				return frameOffsetY + fullFrameDisplayH / 2;
-			})()
-		: topPadFrac * height + maxDisplayHeight / 2;
+	const availableCenterY = splitFrac
+		? topPadFrac * regionHeight + maxDisplayHeight / 2
+		: isAdvancedPadding
+			? (() => {
+					const verticalTravel = Math.max(0, height - fullFrameDisplayH);
+					const centeredOffsetY = verticalTravel / 2;
+					const directionalOffsetY =
+						centeredOffsetY +
+						((topPercent - bottomPercent) / ADVANCED_VERTICAL_PADDING_MAX) *
+							centeredOffsetY;
+					const frameOffsetY = Math.min(verticalTravel, Math.max(0, directionalOffsetY));
+					return frameOffsetY + fullFrameDisplayH / 2;
+				})()
+			: topPadFrac * height + maxDisplayHeight / 2;
 
 	const frameCenterX = availableCenterX - fullFrameDisplayW / 2;
 	const frameCenterY = availableCenterY - fullFrameDisplayH / 2;
@@ -175,6 +219,8 @@ interface LayoutParams {
 	padding?: Padding | number;
 	/** Screen insets from the active device frame, used to scale/center the full frame */
 	frameInsets?: { top: number; right: number; bottom: number; left: number } | null;
+	/** Fraction of frame height reserved for the split webcam band (cover-fit screen above it). */
+	splitBandFrac?: number;
 }
 
 interface LayoutResult {
@@ -205,6 +251,7 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		borderRadius = 0,
 		padding = 0,
 		frameInsets,
+		splitBandFrac,
 	} = params;
 
 	const videoWidth = lockedVideoDimensions?.width || videoElement.videoWidth;
@@ -234,6 +281,7 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		cropRegion: crop,
 		videoWidth,
 		videoHeight,
+		splitBandFrac,
 	});
 
 	videoSprite.scale.set(layout.scale);

@@ -48,6 +48,24 @@ export function getWebcamEffectiveShape(
 	return layout === "split" ? "rectangle" : (shape ?? "squircle");
 }
 
+/** Frame-height fraction reserved for the split band, or undefined in overlay layout. */
+export function getWebcamSplitBandFrac(
+	webcam?: {
+		layout?: WebcamLayout;
+		splitHeight?: number;
+	} | null,
+): number | undefined {
+	if (webcam?.layout !== "split") return undefined;
+	const percent = clamp(
+		Number.isFinite(webcam.splitHeight)
+			? (webcam.splitHeight as number)
+			: DEFAULT_WEBCAM_SPLIT_HEIGHT,
+		10,
+		60,
+	);
+	return percent / 100;
+}
+
 /** Slider reads 100% for circles regardless of the stored roundness. */
 export function getWebcamRoundnessValue(shape: WebcamShape | undefined, roundness: number): number {
 	return shape === "circle" ? 100 : roundness;

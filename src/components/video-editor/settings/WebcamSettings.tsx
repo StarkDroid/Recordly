@@ -38,7 +38,6 @@ interface WebcamSettingsProps {
 	webcamPreviewPlaying: boolean;
 	onWebcamChange?: (webcam: WebcamOverlaySettings) => void;
 	onUploadWebcam?: () => void;
-	onVerticalPreset?: (kind: "split" | "pip") => void;
 }
 
 const RECTANGLE_WEBCAM_HEIGHT = 35;
@@ -160,7 +159,6 @@ export function WebcamSettings({
 	webcamPreviewPlaying,
 	onWebcamChange,
 	onUploadWebcam,
-	onVerticalPreset,
 }: WebcamSettingsProps) {
 	const tSettings = useScopedT("settings");
 	const webcamFileName = webcam?.sourcePath?.split(/[\\/]/).pop() ?? null;
@@ -171,27 +169,6 @@ export function WebcamSettings({
 	const webcamHeight = webcam?.height ?? webcam?.size ?? DEFAULT_WEBCAM_SIZE;
 	const webcamCrop = normalizeWebcamCropRegion(webcam?.cropRegion);
 	const isSplit = webcam?.layout === "split";
-
-	const verticalPresetRow = onVerticalPreset ? (
-		<div className="grid grid-cols-2 gap-2" data-vertical-presets>
-			<Button
-				type="button"
-				variant="outline"
-				size="sm"
-				onClick={() => onVerticalPreset("split")}
-			>
-				{tSettings("effects.verticalSplit", "Vertical split")}
-			</Button>
-			<Button
-				type="button"
-				variant="outline"
-				size="sm"
-				onClick={() => onVerticalPreset("pip")}
-			>
-				{tSettings("effects.verticalPip", "Vertical PiP")}
-			</Button>
-		</div>
-	) : null;
 
 	const updateWebcam = (patch: Partial<WebcamOverlaySettings>) => {
 		if (!webcam || !onWebcamChange) return;
@@ -240,14 +217,12 @@ export function WebcamSettings({
 					<Upload className="size-4" aria-hidden="true" />
 					{tSettings("effects.uploadWebcamFootage")}
 				</Button>
-				{verticalPresetRow}
 			</section>
 		);
 	}
 
 	return (
 		<section className="flex flex-col gap-4" data-webcam-settings>
-			{verticalPresetRow}
 			<ChoiceGroup
 				type="single"
 				aria-label={tSettings("effects.webcamPreviewFrame", "Frame")}
@@ -290,8 +265,13 @@ export function WebcamSettings({
 				value={isSplit ? "split" : "overlay"}
 				className="grid grid-cols-2 gap-2"
 				onValueChange={(layout) => {
-					if (layout === "split" || layout === "overlay")
-						updateWebcam({ layout, enabled: true });
+					if (layout === "split")
+						updateWebcam({
+							layout,
+							enabled: true,
+							splitHeight: webcam?.splitHeight ?? DEFAULT_WEBCAM_SPLIT_HEIGHT,
+						});
+					else if (layout === "overlay") updateWebcam({ layout, enabled: true });
 				}}
 			>
 				{(

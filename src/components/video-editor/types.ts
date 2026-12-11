@@ -19,6 +19,8 @@ export interface ZoomRegion {
 	/** Telemetry targets use source coordinates; editor-picked targets use the cropped viewport. */
 	focusSpace?: "source" | "viewport";
 	mode?: ZoomMode;
+	/** Timeline lane. Higher tracks render (and resolve) on top of lower ones. Missing means track 0. */
+	trackIndex?: number;
 }
 
 export interface CursorTelemetryPoint {
@@ -214,7 +216,7 @@ export const DEFAULT_ZOOM_IN_EASING: ZoomTransitionEasing = "recordly";
 export const DEFAULT_ZOOM_OUT_EASING: ZoomTransitionEasing = "recordly";
 export const DEFAULT_CONNECTED_ZOOM_EASING: ZoomTransitionEasing = "glide";
 export const DEFAULT_WEBCAM_SIZE = 50;
-export const DEFAULT_WEBCAM_SPLIT_HEIGHT = 32;
+export const DEFAULT_WEBCAM_SPLIT_HEIGHT = 50;
 export const DEFAULT_WEBCAM_REACT_TO_ZOOM = true;
 export const DEFAULT_WEBCAM_ROUNDNESS = 20;
 export const WEBCAM_ROUNDNESS_VERSION = 1;

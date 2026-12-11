@@ -150,7 +150,7 @@ describe("getWebcamOverlayDimensionsPx", () => {
 			reactToZoom: false,
 			layout: "split" as const,
 		};
-		expect(getWebcamOverlayDimensionsPx(base)).toEqual({ width: 800, height: 320 });
+		expect(getWebcamOverlayDimensionsPx(base)).toEqual({ width: 800, height: 500 });
 		expect(getWebcamOverlayDimensionsPx({ ...base, splitHeight: 5 })).toEqual({
 			width: 800,
 			height: 100,

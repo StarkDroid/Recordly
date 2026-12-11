@@ -359,7 +359,6 @@ function VideoEditorContent() {
 		effectiveShowCursor,
 		handleShowCursorChange,
 		currentTime,
-		durationMs: duration * 1000,
 		isPlaying,
 		aspectRatio,
 		setAspectRatio,

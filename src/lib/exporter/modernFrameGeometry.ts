@@ -2,6 +2,7 @@ import {
 	computePaddedLayout,
 	scalePreviewBorderRadius,
 } from "@/components/video-editor/videoPlayback/layoutUtils";
+import { getWebcamSplitBandFrac } from "@/components/video-editor/webcamOverlay";
 import { drawSquircleOnGraphics } from "@/lib/geometry/squircle";
 import type { FrameRenderContext } from "./modernFrameRenderer";
 import type { LayoutCache } from "./modernFrameTypes";
@@ -40,6 +41,7 @@ export class FrameGeometry {
 			cropRegion,
 			videoWidth,
 			videoHeight,
+			splitBandFrac: getWebcamSplitBandFrac(this.context.config.webcam),
 		});
 
 		this.context.scene.videoSprite.scale.set(layout.scale);

@@ -90,6 +90,7 @@ export function resolveSceneZoomTarget({
 	cursorTelemetry,
 	cursorFollowCamera,
 	sourceCrop,
+	splitFollowScale,
 }: {
 	zoomRegions: ZoomRegion[];
 	timeMs: number;
@@ -103,6 +104,8 @@ export function resolveSceneZoomTarget({
 	cursorTelemetry?: CursorTelemetryPoint[];
 	cursorFollowCamera: CursorFollowCameraState;
 	sourceCrop?: CropRegion;
+	/** Split layout: follow the pointer at this effective magnification even without a zoom region. */
+	splitFollowScale?: number;
 }): SceneZoomTarget {
 	const { region, strength, zoomingOut, blendedScale, transition, completedTransition } =
 		findDominantRegion(zoomRegions, timeMs, {
@@ -115,9 +118,29 @@ export function resolveSceneZoomTarget({
 		});
 
 	if (!region || strength <= 0) {
+		connectedCameras.delete(cursorFollowCamera);
+		// Split layout crops the screen to its half; without a zoom region the
+		// crop still tracks the pointer so the point of interest stays framed.
+		// An explicit zoom region (any depth) overrides this follow behavior.
+		if (
+			splitFollowScale !== undefined &&
+			splitFollowScale > 1 &&
+			!zoomClassicMode &&
+			cursorTelemetry?.length
+		) {
+			const focus = computeCursorFollowFocus(
+				cursorFollowCamera,
+				cursorTelemetry,
+				cursorTimeMs,
+				splitFollowScale,
+				1,
+				DEFAULT_FOCUS,
+				{ snapToEdgesRatio: SNAP_TO_EDGES_RATIO_AUTO, sourceCrop, zoomingOut: false },
+			);
+			return { scale: 1, focus, progress: 1, automatic: true, connected: true };
+		}
 		// A later zoom-in must not inherit the previous zoom-out's frozen focus.
 		resetCursorFollowCamera(cursorFollowCamera);
-		connectedCameras.delete(cursorFollowCamera);
 		return { scale: 1, focus: DEFAULT_FOCUS, progress: 0 };
 	}
 

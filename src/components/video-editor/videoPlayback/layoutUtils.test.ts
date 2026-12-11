@@ -53,6 +53,25 @@ describe("computePaddedLayout", () => {
 		expect(layout.centerOffsetY).toBeCloseTo(40);
 		expect(layout.centerOffsetY + layout.croppedDisplayHeight).toBeCloseTo(960);
 	});
+
+	it("cover-fits the screen into the top region in split layout", () => {
+		const layout = computePaddedLayout({
+			width: 1080,
+			height: 1920,
+			padding: 0,
+			cropRegion: { x: 0, y: 0, width: 1, height: 1 },
+			videoWidth: 1920,
+			videoHeight: 1080,
+			splitBandFrac: 0.5,
+		});
+
+		// Region is 1080x960; cover scale is driven by height (960/1080).
+		expect(layout.croppedDisplayHeight).toBeCloseTo(960);
+		expect(layout.croppedDisplayWidth).toBeCloseTo(1706.67);
+		// Centered on the region, overflowing symmetrically on the sides.
+		expect(layout.centerOffsetX).toBeCloseTo(-313.33);
+		expect(layout.centerOffsetY).toBeCloseTo(0);
+	});
 });
 
 describe("scalePreviewBorderRadius", () => {

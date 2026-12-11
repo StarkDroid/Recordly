@@ -381,5 +381,7 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 		webcamHeight,
 		webcamCropPreviewContentStyle,
 		applyWebcamBubbleLayout,
+		webcamLayout,
+		webcamSplitHeight,
 	};
 }

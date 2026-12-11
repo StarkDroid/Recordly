@@ -297,4 +297,43 @@ describe("automatic zoom camera lifecycle", () => {
 		expect(zoomOut.progress).toBeLessThan(0.99);
 		expect(zoomOut.focus).toEqual(held.focus);
 	});
+
+	it("follows the pointer without a zoom region in split layout, at unit scale", () => {
+		const cursorFollowCamera = createCursorFollowCameraState();
+		const telemetry: CursorTelemetryPoint[] = [
+			{ timeMs: 0, cx: 0.8, cy: 0.5 },
+			{ timeMs: 8000, cx: 0.8, cy: 0.5 },
+		];
+		let target = resolveSceneZoomTarget({
+			zoomRegions: [],
+			timeMs: 0,
+			cursorFollowCamera,
+			cursorTelemetry: telemetry,
+			splitFollowScale: 2,
+		});
+		for (let timeMs = 100; timeMs <= 8000; timeMs += 100) {
+			target = resolveSceneZoomTarget({
+				zoomRegions: [],
+				timeMs,
+				cursorFollowCamera,
+				cursorTelemetry: telemetry,
+				splitFollowScale: 2,
+			});
+		}
+		expect(target.scale).toBe(1);
+		expect(target.progress).toBe(1);
+		expect(target.automatic).toBe(true);
+		expect(target.focus.cx).toBeGreaterThan(0.65);
+	});
+
+	it("stays idle without telemetry even in split follow mode", () => {
+		const target = resolveSceneZoomTarget({
+			zoomRegions: [],
+			timeMs: 1000,
+			cursorFollowCamera: createCursorFollowCameraState(),
+			cursorTelemetry: [],
+			splitFollowScale: 2,
+		});
+		expect(target.progress).toBe(0);
+	});
 });
