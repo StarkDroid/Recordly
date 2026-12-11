@@ -8,6 +8,7 @@ import { getWebcamEdgeFeatherPixels } from "@/components/video-editor/webcamEdge
 import {
 	getCropMatchedWebcamHeightPercent,
 	getWebcamCornerRadiusPx,
+	getWebcamEffectiveShape,
 	getWebcamOverlayDimensionsPx,
 	getWebcamOverlayPosition,
 	scaleWebcamOverlayPixels,
@@ -107,7 +108,7 @@ export function drawWebcamOverlay(
 	height: number,
 ): void {
 	const webcam = context.config.webcam;
-	const webcamShape = webcam?.shape ?? "squircle";
+	const webcamShape = getWebcamEffectiveShape(webcam?.shape, webcam?.layout);
 	const webcamDecodedFrame = context.webcamDecodedFrame;
 	const webcamVideo = context.webcamVideoElement;
 	if (
@@ -229,6 +230,8 @@ export function drawWebcamOverlay(
 		margin,
 		zoomScale: context.animationState.appliedScale || 1,
 		reactToZoom: webcam.reactToZoom ?? true,
+		layout: webcam.layout,
+		splitHeight: webcam.splitHeight,
 	});
 	const { x, y } = getWebcamOverlayPosition({
 		containerWidth: width,
@@ -240,6 +243,7 @@ export function drawWebcamOverlay(
 		positionX: webcam.positionX ?? 1,
 		positionY: webcam.positionY ?? 1,
 		legacyCorner: webcam.corner,
+		layout: webcam.layout,
 	});
 	const radius = getWebcamCornerRadiusPx(
 		webcam.roundness ?? DEFAULT_WEBCAM_ROUNDNESS,

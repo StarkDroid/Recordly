@@ -6,6 +6,7 @@ import { WebcamMotionBlur } from "@/components/video-editor/webcamMotionBlur";
 import {
 	getCropMatchedWebcamHeightPercent,
 	getWebcamCornerRadiusPx,
+	getWebcamEffectiveShape,
 	getWebcamOverlayDimensionsPx,
 	getWebcamOverlayPosition,
 	getWebcamShapeExponent,
@@ -148,7 +149,7 @@ export class FrameWebcam {
 		frameTimeMs = referenceTimeSeconds * 1000,
 	): void {
 		const webcam = this.context.config.webcam;
-		const webcamShape = webcam?.shape ?? "squircle";
+		const webcamShape = getWebcamEffectiveShape(webcam?.shape, webcam?.layout);
 		if (
 			!webcam?.enabled ||
 			!isWebcamVisibleAtSourceTime(webcam, referenceTimeSeconds) ||
@@ -243,6 +244,8 @@ export class FrameWebcam {
 			margin,
 			zoomScale: this.context.motion.animationState.appliedScale || 1,
 			reactToZoom: webcam.reactToZoom ?? true,
+			layout: webcam.layout,
+			splitHeight: webcam.splitHeight,
 		});
 		const position = getWebcamOverlayPosition({
 			containerWidth: this.context.config.width,
@@ -254,6 +257,7 @@ export class FrameWebcam {
 			positionX: webcam.positionX ?? 1,
 			positionY: webcam.positionY ?? 1,
 			legacyCorner: webcam.corner,
+			layout: webcam.layout,
 		});
 		const radius = getWebcamCornerRadiusPx(
 			webcam.roundness ?? DEFAULT_WEBCAM_ROUNDNESS,

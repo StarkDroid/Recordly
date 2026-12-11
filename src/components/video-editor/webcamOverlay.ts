@@ -2,7 +2,9 @@ import { getSquircleSvgPath } from "@/lib/geometry/squircle";
 import {
 	type CropRegion,
 	DEFAULT_WEBCAM_SIZE,
+	DEFAULT_WEBCAM_SPLIT_HEIGHT,
 	type WebcamCorner,
+	type WebcamLayout,
 	type WebcamPositionPreset,
 	type WebcamShape,
 } from "./types";
@@ -38,11 +40,16 @@ export function getWebcamShapeExponent(shape?: WebcamShape): number {
 	return shape === "circle" || shape === "rectangle" ? 2 : WEBCAM_SQUIRCLE_EXPONENT;
 }
 
-/** Slider reads 100% for circles regardless of the stored roundness. */
-export function getWebcamRoundnessValue(
+/** Split bands always use rectangular corners; the bubble mask would look wrong full-width. */
+export function getWebcamEffectiveShape(
 	shape: WebcamShape | undefined,
-	roundness: number,
-): number {
+	layout?: WebcamLayout,
+): WebcamShape {
+	return layout === "split" ? "rectangle" : (shape ?? "squircle");
+}
+
+/** Slider reads 100% for circles regardless of the stored roundness. */
+export function getWebcamRoundnessValue(shape: WebcamShape | undefined, roundness: number): number {
 	return shape === "circle" ? 100 : roundness;
 }
 
@@ -159,6 +166,8 @@ export function getWebcamOverlayDimensionsPx({
 	zoomScale,
 	reactToZoom,
 	shape,
+	layout,
+	splitHeight,
 }: {
 	containerWidth: number;
 	containerHeight: number;
@@ -168,7 +177,21 @@ export function getWebcamOverlayDimensionsPx({
 	margin: number;
 	zoomScale: number;
 	reactToZoom: boolean;
+	layout?: WebcamLayout;
+	splitHeight?: number;
 }): { width: number; height: number } {
+	if (layout === "split") {
+		// Full-width bottom band; the screen keeps its own fit above it.
+		const bandPercent = clamp(
+			Number.isFinite(splitHeight) ? (splitHeight as number) : DEFAULT_WEBCAM_SPLIT_HEIGHT,
+			10,
+			60,
+		);
+		return {
+			width: Math.max(0, containerWidth),
+			height: Math.max(0, (containerHeight * bandPercent) / 100),
+		};
+	}
 	return {
 		width: getWebcamOverlaySizePx({
 			containerWidth,
@@ -200,6 +223,7 @@ export function getWebcamOverlayPosition({
 	positionX,
 	positionY,
 	legacyCorner,
+	layout,
 }: {
 	containerWidth: number;
 	containerHeight: number;
@@ -211,10 +235,14 @@ export function getWebcamOverlayPosition({
 	positionX: number;
 	positionY: number;
 	legacyCorner: WebcamCorner;
+	layout?: WebcamLayout;
 }): { x: number; y: number } {
+	const overlayHeight = Math.max(0, height ?? size ?? width ?? 0);
+	if (layout === "split") {
+		return { x: 0, y: Math.max(0, containerHeight - overlayHeight) };
+	}
 	const safeMargin = Math.max(0, margin);
 	const overlayWidth = Math.max(0, width ?? size ?? 0);
-	const overlayHeight = Math.max(0, height ?? size ?? overlayWidth);
 	const availableWidth = Math.max(0, containerWidth - overlayWidth - safeMargin * 2);
 	const availableHeight = Math.max(0, containerHeight - overlayHeight - safeMargin * 2);
 	const presetPosition =

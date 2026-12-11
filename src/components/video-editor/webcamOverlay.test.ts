@@ -124,9 +124,61 @@ describe("getWebcamOverlayDimensionsPx", () => {
 			}),
 		).toEqual({ width: 30, height: 30 });
 	});
+	it("spans the full width as a bottom band in split layout, ignoring bubble size and zoom", () => {
+		expect(
+			getWebcamOverlayDimensionsPx({
+				containerWidth: 1080,
+				containerHeight: 1920,
+				widthPercent: 50,
+				heightPercent: 50,
+				margin: 24,
+				zoomScale: 3,
+				reactToZoom: true,
+				layout: "split",
+				splitHeight: 30,
+			}),
+		).toEqual({ width: 1080, height: 576 });
+	});
+	it("defaults and clamps the split band height", () => {
+		const base = {
+			containerWidth: 800,
+			containerHeight: 1000,
+			widthPercent: 50,
+			heightPercent: 50,
+			margin: 0,
+			zoomScale: 1,
+			reactToZoom: false,
+			layout: "split" as const,
+		};
+		expect(getWebcamOverlayDimensionsPx(base)).toEqual({ width: 800, height: 320 });
+		expect(getWebcamOverlayDimensionsPx({ ...base, splitHeight: 5 })).toEqual({
+			width: 800,
+			height: 100,
+		});
+		expect(getWebcamOverlayDimensionsPx({ ...base, splitHeight: 90 })).toEqual({
+			width: 800,
+			height: 600,
+		});
+	});
 });
 
 describe("getWebcamOverlayPosition", () => {
+	it("anchors the split band to the bottom edge, full width", () => {
+		expect(
+			getWebcamOverlayPosition({
+				containerWidth: 1080,
+				containerHeight: 1920,
+				width: 1080,
+				height: 576,
+				margin: 24,
+				positionPreset: "bottom-right",
+				positionX: 1,
+				positionY: 1,
+				legacyCorner: "bottom-right",
+				layout: "split",
+			}),
+		).toEqual({ x: 0, y: 1344 });
+	});
 	it("uses rectangular dimensions when anchoring to a preset", () => {
 		expect(
 			getWebcamOverlayPosition({
