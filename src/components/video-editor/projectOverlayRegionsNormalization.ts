@@ -89,6 +89,7 @@ export function normalizeProjectOverlayRegions(editor: Partial<ProjectEditorStat
 						...(region.type === "drawing"
 							? { drawingStrokes: normalizeDrawingStrokes(region.drawingStrokes) }
 							: {}),
+						...(region.blurMode === "pixelate" ? { blurMode: "pixelate" as const } : {}),
 						trackIndex: isFiniteNumber(region.trackIndex)
 							? Math.max(0, Math.floor(region.trackIndex))
 							: 0,
