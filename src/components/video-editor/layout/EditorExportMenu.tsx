@@ -11,6 +11,7 @@ import { RecordlyMark } from "@/components/ui/RecordlyMark";
 import type { useI18n } from "@/contexts/I18nContext";
 import { LOCAL_MODE } from "@/lib/localMode";
 import { captureProjectThumbnailCanvas } from "@/lib/projectThumbnailCanvas";
+import type { AspectRatio } from "@/utils/aspectRatioUtils";
 import { CloudShareButton } from "../cloud/CloudShareButton";
 import { ExportSettingsMenu } from "../ExportSettingsMenu";
 import type { useExportDimensions } from "../export/useExportDimensions";
@@ -32,6 +33,7 @@ type Props = {
 	exportSession: ReturnType<typeof useExportSession>;
 	exportDimensions: ReturnType<typeof useExportDimensions>;
 	exportStatus: ReturnType<typeof useExportStatusViewModel>;
+	aspectRatio?: AspectRatio;
 	hasCaptionsForSidecar: boolean;
 	nvidiaCudaExportAvailable: boolean;
 	experimentalNvidiaCudaExport: boolean;
@@ -215,6 +217,9 @@ export function EditorExportMenu(props: Props) {
 			includeCaptionSidecar={includeCaptionSidecar}
 			onIncludeCaptionSidecarChange={setIncludeCaptionSidecar}
 			mp4OutputDimensions={mp4OutputDimensions}
+			currentAspectRatio={props.aspectRatio}
+			extraAspectRatios={exportSettings.extraExportAspectRatios}
+			onExtraAspectRatiosChange={exportSettings.setExtraExportAspectRatios}
 			onExport={() => {
 				captureThumbnail();
 				handleStartExportFromDropdown();

@@ -119,6 +119,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 		sharing
 			? { pipelineModel: "modern", backendPreference: "breeze" }
 			: { pipelineModel, backendPreference },
+		...(options?.aspectRatio ? ([options.aspectRatio] as const) : []),
 	);
 	if (exportWasCancelled()) return { exit: true };
 	const { width: exportWidth, height: exportHeight } = supportedSourceDimensions;
@@ -273,7 +274,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 			: undefined;
 
 	if (result.success && (result.blob || result.tempFilePath)) {
-		const fileName = getExportFileName(input.projectName, "mp4");
+		const fileName = options?.fileName ?? getExportFileName(input.projectName, "mp4");
 		if (options?.destination === "share") {
 			diagnostics.stage("prepare-share-file");
 			if (result.tempFilePath) return { exit: true, path: result.tempFilePath };
@@ -316,6 +317,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 					smokeExportConfig.enabled && smokeExportConfig.outputPath
 						? smokeExportConfig.outputPath
 						: null,
+				besidePath: options?.saveBesidePath,
 				captionSidecar: sidecarForThisExport,
 			});
 			if (exportWasCancelled()) {
@@ -341,6 +343,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 				smokeExportConfig.enabled ? smokeExportConfig.outputPath : null,
 				sidecarForThisExport,
 				diagnostics,
+				...(options?.saveBesidePath ? ([options.saveBesidePath] as const) : []),
 			);
 			if (exportWasCancelled()) {
 				await discardCancelledTemp(blobSave.pendingSave);
@@ -411,6 +414,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 			recordSuccessfulExport();
 			showCaptionSidecarWarning(saveResult);
 			setExportedFilePath(saveResult.path);
+			options?.onSaved?.(saveResult.path);
 			if (smokeExportConfig.enabled) {
 				window.close();
 				return { exit: true };

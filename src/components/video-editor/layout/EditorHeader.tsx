@@ -9,6 +9,7 @@ import { SlidingHighlight } from "@/components/ui/sliding-highlight";
 import type { useI18n } from "@/contexts/I18nContext";
 import { useI18n as useUiLocale } from "@/contexts/I18nContext";
 import { LOCAL_MODE } from "@/lib/localMode";
+import type { AspectRatio } from "@/utils/aspectRatioUtils";
 import type { useExportDimensions } from "../export/useExportDimensions";
 import type { useExportSession } from "../export/useExportSession";
 import type { useExportSettings } from "../export/useExportSettings";
@@ -41,6 +42,7 @@ type Props = {
 	exportSession: ReturnType<typeof useExportSession>;
 	exportDimensions: ReturnType<typeof useExportDimensions>;
 	exportStatus: ReturnType<typeof useExportStatusViewModel>;
+	aspectRatio?: AspectRatio;
 	hasCaptionsForSidecar: boolean;
 	nvidiaCudaExportAvailable: boolean;
 	experimentalNvidiaCudaExport: boolean;
@@ -247,6 +249,7 @@ export function EditorHeader(props: Props) {
 					exportSession={exportSession}
 					exportDimensions={exportDimensions}
 					exportStatus={exportStatus}
+					aspectRatio={props.aspectRatio}
 					hasCaptionsForSidecar={hasCaptionsForSidecar}
 					nvidiaCudaExportAvailable={nvidiaCudaExportAvailable}
 					experimentalNvidiaCudaExport={experimentalNvidiaCudaExport}
