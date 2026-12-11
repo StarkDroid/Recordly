@@ -44,6 +44,24 @@ function positiveDuration(value: number | undefined, fallback: number) {
 	return Number.isFinite(value) ? Math.max(1, value!) : fallback;
 }
 
+/** Lowest timeline lane whose existing zooms do not overlap the span. */
+export function assignZoomTrackIndex(
+	regions: readonly ZoomRegion[],
+	span: { startMs: number; endMs: number },
+): number {
+	let track = 0;
+	for (;;) {
+		const overlaps = regions.some(
+			(region) =>
+				(region.trackIndex ?? 0) === track &&
+				region.startMs < span.endMs &&
+				region.endMs > span.startMs,
+		);
+		if (!overlaps) return track;
+		track += 1;
+	}
+}
+
 /** Transition clocks are independent; short blocks overlap their ramps. */
 export function getZoomRegionTiming(
 	region: Pick<ZoomRegion, "startMs" | "endMs">,
@@ -152,6 +170,22 @@ function getResolvedFocus(
 }
 
 function getConnectedRegionPairs(regions: ZoomRegion[], options: DominantRegionOptions) {
+	// Connected pans only chain regions that share a timeline lane.
+	const byTrack = new Map<number, ZoomRegion[]>();
+	for (const region of regions) {
+		const track = region.trackIndex ?? 0;
+		const lane = byTrack.get(track) ?? [];
+		lane.push(region);
+		byTrack.set(track, lane);
+	}
+	const pairs: ConnectedRegionPair[] = [];
+	for (const laneRegions of byTrack.values()) {
+		pairs.push(...getConnectedPairsForLane(laneRegions, options));
+	}
+	return pairs;
+}
+
+function getConnectedPairsForLane(regions: ZoomRegion[], options: DominantRegionOptions) {
 	const sortedRegions = [...regions].sort((a, b) => a.startMs - b.startMs);
 	const pairs: ConnectedRegionPair[] = [];
 
@@ -230,6 +264,11 @@ function getActiveRegion(
 		})
 		.filter((entry) => entry.strength > 0)
 		.sort((left, right) => {
+			// Higher timeline lanes render on top of lower ones.
+			const trackDelta = (right.region.trackIndex ?? 0) - (left.region.trackIndex ?? 0);
+			if (trackDelta !== 0) {
+				return trackDelta;
+			}
 			if (right.strength !== left.strength) {
 				return right.strength - left.strength;
 			}
@@ -335,6 +374,15 @@ export function findDominantRegion(
 	if (options.connectZooms) {
 		const connectedTransition = getConnectedRegionTransition(timeMs, connectedPairs, options);
 		if (connectedTransition) {
+			// A full-strength zoom on a higher lane owns the camera over a
+			// lower lane's connected pan.
+			const activeRegion = getActiveRegion(regions, timeMs, connectedPairs, options);
+			if (
+				activeRegion &&
+				(activeRegion.region.trackIndex ?? 0) > (connectedTransition.region.trackIndex ?? 0)
+			) {
+				return { ...activeRegion, transition: null };
+			}
 			return connectedTransition;
 		}
 	}

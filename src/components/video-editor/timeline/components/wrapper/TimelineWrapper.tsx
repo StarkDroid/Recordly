@@ -11,7 +11,7 @@ import type {
 import { TimelineContext } from "dnd-timeline";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { useCallback, useMemo, useRef } from "react";
-import { ZOOM_ROW_ID } from "../../core/constants";
+import { isZoomTrackRowId } from "../../core/rows";
 import { TimelinePresentation } from "../../core/TimelinePresentation";
 import type { ClipSequenceSpan, TimelineRegionSpan } from "../../core/timelineTypes";
 import {
@@ -149,7 +149,7 @@ export default function TimelineWrapper({
 				el.style.opacity = "0";
 				return;
 			}
-			const region = allRegionSpans.find((r) => r.id === id && r.rowId === ZOOM_ROW_ID);
+			const region = allRegionSpans.find((r) => r.id === id && isZoomTrackRowId(r.rowId));
 			const visible = region ? getZoomDisplaySpan(span, zoomTiming) : span;
 			el.textContent = `${formatTooltipMs(visible.start)} – ${formatTooltipMs(visible.end)}`;
 			el.style.opacity = "1";

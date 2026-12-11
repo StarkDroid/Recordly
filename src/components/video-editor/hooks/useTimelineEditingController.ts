@@ -12,6 +12,7 @@ import type { TimelineEditorHandle } from "../timeline/TimelineEditor";
 import type { EditorEffectSection } from "../types";
 import type { VideoPlaybackRef } from "../VideoPlayback";
 import { getErrorMessage, summarizeErrorMessage } from "../videoEditorUtils";
+import { assignZoomTrackIndex } from "../videoPlayback/zoomRegionUtils";
 import { useAnnotationRegionCommands } from "./useAnnotationRegionCommands";
 import { useAudioRegionCommands } from "./useAudioRegionCommands";
 import { useCaptionCommands } from "./useCaptionCommands";
@@ -238,6 +239,7 @@ export function useTimelineEditingController(input: Input) {
 					...copied.region,
 					...span,
 					id: `zoom-${input.nextZoomIdRef.current++}`,
+					trackIndex: assignZoomTrackIndex(timeline.zoomRegions, span),
 				};
 				timeline.setZoomRegions((current) => [...current, region]);
 				zoomCommands.handleSelectZoom(region.id);

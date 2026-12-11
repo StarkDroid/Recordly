@@ -45,7 +45,7 @@ export interface TimelineEditorProps {
 	zoomRegions: ZoomRegion[];
 	onZoomAdded: (span: Span) => void;
 	onZoomSuggested?: (span: Span, focus: ZoomFocus) => void;
-	onZoomSpanChange: (id: string, span: Span) => void;
+	onZoomSpanChange: (id: string, span: Span, trackIndex?: number) => void;
 	onZoomDelete: (target: string | readonly string[]) => void;
 	onDuplicateSelectedRegion?: () => void;
 	onCopySelectedRegion?: () => boolean;

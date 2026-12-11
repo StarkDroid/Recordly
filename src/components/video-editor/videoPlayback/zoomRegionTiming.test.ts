@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CURSOR_MOTION_PRESETS } from "../cursorMotionPresets";
 import type { ZoomRegion } from "../types";
 import {
+	assignZoomTrackIndex,
 	computeRegionStrength,
 	findDominantRegion,
 	getConnectedZoomEndMs,
@@ -280,5 +281,47 @@ describe("connected zoom duration", () => {
 		for (const time of [4700, 4701, 5000]) {
 			expect(findDominantRegion([region, short, last], time, options).strength).toBe(0);
 		}
+	});
+});
+
+describe("zoom track lanes", () => {
+	const lane = (id: string, startMs: number, endMs: number, trackIndex?: number): ZoomRegion => ({
+		id,
+		startMs,
+		endMs,
+		depth: 2,
+		focus: { cx: 0.5, cy: 0.5 },
+		trackIndex,
+	});
+
+	it("assigns the lowest free lane for a span", () => {
+		const regions = [lane("a", 0, 2000, 0), lane("b", 3000, 4000, 0), lane("c", 1000, 3000, 1)];
+		expect(assignZoomTrackIndex(regions, { startMs: 500, endMs: 1500 })).toBe(2);
+		expect(assignZoomTrackIndex(regions, { startMs: 2100, endMs: 2900 })).toBe(0);
+		expect(assignZoomTrackIndex(regions, { startMs: 3500, endMs: 4500 })).toBe(1);
+		expect(assignZoomTrackIndex([], { startMs: 0, endMs: 100 })).toBe(0);
+	});
+
+	it("lets a higher lane win over a lower lane at full strength", () => {
+		const lower = lane("lower", 0, 5000, 0);
+		const upper = lane("upper", 1000, 4000, 1);
+		const options = { zoomInDurationMs: 200, zoomOutDurationMs: 300 };
+		expect(findDominantRegion([lower, upper], 2500, options).region?.id).toBe("upper");
+		expect(findDominantRegion([lower, upper], 500, options).region?.id).toBe("lower");
+		expect(findDominantRegion([upper, lower], 2500, options).region?.id).toBe("upper");
+	});
+
+	it("does not chain connected pans across different lanes", () => {
+		const first = lane("first", 0, 2000, 0);
+		const second = lane("second", 2100, 5000, 1);
+		const options = {
+			connectZooms: true,
+			zoomInDurationMs: 200,
+			zoomOutDurationMs: 300,
+			connectedZoomGapMs: 400,
+			connectedZoomDurationMs: 1000,
+		};
+		const mid = findDominantRegion([first, second], 2050, options);
+		expect(mid.transition).toBeNull();
 	});
 });

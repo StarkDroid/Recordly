@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { packClipSequence } from "./clipSequence";
 import {
 	DEFAULT_REMOVAL_OPTIONS,
 	findRemovalRanges,
@@ -6,7 +7,6 @@ import {
 	planSourceRangeRemoval,
 	summarizeRemovalRanges,
 } from "./fillerSilenceRemoval";
-import { packClipSequence } from "./clipSequence";
 import type { CaptionCue, ClipRegion } from "./types";
 
 function cue(words: Array<[string, number, number]>): CaptionCue {

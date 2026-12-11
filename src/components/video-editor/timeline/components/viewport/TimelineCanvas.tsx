@@ -9,8 +9,8 @@ import {
 	useState,
 } from "react";
 import { getTimeAtClipSeam } from "../../core/clipPresentation";
-import { CAPTION_ROW_ID, ZOOM_ROW_ID } from "../../core/constants";
-import { isAnnotationTrackRowId, isAudioTrackRowId } from "../../core/rows";
+import { CAPTION_ROW_ID } from "../../core/constants";
+import { isAnnotationTrackRowId, isAudioTrackRowId, isZoomTrackRowId } from "../../core/rows";
 import { useTimelinePresentation } from "../../core/TimelinePresentation";
 import { getTimelineContentMinHeightPx, getTimelineRowsMinHeightPx } from "../../timelineLayout";
 import PlaybackCursor from "../playhead/PlaybackCursor";
@@ -76,7 +76,7 @@ export default function TimelineCanvas({
 		!isLoading &&
 			!autoZoomsDismissed &&
 			onApplyAutoZooms &&
-			!items.some((item) => item.rowId === ZOOM_ROW_ID),
+			!items.some((item) => isZoomTrackRowId(item.rowId)),
 	);
 	const handleDismissAutoZooms = useCallback(() => {
 		setAutoZoomDismissal({ videoPath });
@@ -233,13 +233,22 @@ export default function TimelineCanvas({
 	const timelineRowCount = useMemo(() => {
 		const annotationRowIds = new Set<string>();
 		const audioRowIds = new Set<string>();
+		const zoomRowIds = new Set<string>();
 		for (const item of items) {
 			if (isAnnotationTrackRowId(item.rowId)) annotationRowIds.add(item.rowId);
 			if (isAudioTrackRowId(item.rowId)) audioRowIds.add(item.rowId);
+			if (isZoomTrackRowId(item.rowId)) zoomRowIds.add(item.rowId);
 		}
 		const sourceAudioRows = showSourceAudioTrack ? sourceAudioTracks.length : 0;
 		const captionRows = captionsEnabled || items.some((item) => item.rowId === CAPTION_ROW_ID);
-		return 2 + Number(captionRows) + sourceAudioRows + annotationRowIds.size + audioRowIds.size;
+		return (
+			2 +
+			Number(captionRows) +
+			sourceAudioRows +
+			annotationRowIds.size +
+			audioRowIds.size +
+			Math.max(0, zoomRowIds.size - 1)
+		);
 	}, [items, captionsEnabled, showSourceAudioTrack, sourceAudioTracks.length]);
 	useEffect(() => {
 		onTrackCountChange?.(timelineRowCount);

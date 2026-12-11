@@ -20,8 +20,8 @@ import {
 import { applyCaptionPreset } from "../captionPresets";
 import {
 	findRemovalRanges,
-	summarizeRemovalRanges,
 	type SourceRemovalRange,
+	summarizeRemovalRanges,
 } from "../fillerSilenceRemoval";
 import { SliderControl } from "../SliderControl";
 import {

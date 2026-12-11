@@ -47,10 +47,12 @@ integrating a PR, and deleted afterwards.
 - Merged `feat/local-production` into `main`; new work happens on `feat/*`
   branches cut from `main`.
 - Added a vertical recording view: webcam overlay settings gained a `layout`
-  (`overlay` bubble or `split` bottom band with `splitHeight` percent), and the
-  webcam settings panel offers "Vertical split" / "Vertical PiP" presets that
-  switch to 9:16, pin the screen appropriately, and add a full-timeline automatic
-  zoom region so the camera keeps following the recorded pointer.
+  (`overlay` bubble or `split` bottom band with `splitHeight` percent). In split
+  mode the screen cover-fits the remaining top area and intrinsically follows
+  the recorded pointer (no zoom region required; explicit zoom regions still
+  take over when present). Zoom regions also gained timeline lanes
+  (`trackIndex`): new zooms take the lowest free lane, higher lanes win when
+  lanes overlap, and connected pans only chain within a lane.
 - Own the release pipeline: no upstream contribution templates or package-manager
   workflows. Every merged PR becomes a release with a generated semver version,
   a `CHANGELOG.md` entry built from the PR description, and a matching GitHub

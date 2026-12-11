@@ -18,8 +18,11 @@ import {
 	getAnnotationTrackRowId,
 	getAudioTrackIndex,
 	getAudioTrackRowId,
+	getZoomTrackIndex,
+	getZoomTrackRowId,
 	isAnnotationTrackRowId,
 	isAudioTrackRowId,
+	isZoomTrackRowId,
 } from "../../core/rows";
 import { useTimelinePresentation } from "../../core/TimelinePresentation";
 import type { TimelineRenderItem } from "../../core/timelineTypes";
@@ -95,62 +98,80 @@ export const TimelineCanvasRows = memo(function TimelineCanvasRows({
 		range: { start: rangeStart },
 	} = useTimelineContext();
 	const hiddenIds = useMemo(() => new Set(liveHiddenItemIds ?? []), [liveHiddenItemIds]);
-	const { clipItems, zoomItems, captionItems, annotationRows, audioRows } = useMemo(() => {
-		const nextClipItems: TimelineRenderItem[] = [];
-		const nextZoomItems: TimelineRenderItem[] = [];
-		const nextCaptionItems: TimelineRenderItem[] = [];
-		const annotationBuckets = new Map<number, TimelineRenderItem[]>();
-		const audioBuckets = new Map<number, TimelineRenderItem[]>();
+	const { clipItems, zoomItems, zoomRows, captionItems, annotationRows, audioRows } =
+		useMemo(() => {
+			const nextClipItems: TimelineRenderItem[] = [];
+			const nextZoomItems: TimelineRenderItem[] = [];
+			const nextCaptionItems: TimelineRenderItem[] = [];
+			const annotationBuckets = new Map<number, TimelineRenderItem[]>();
+			const audioBuckets = new Map<number, TimelineRenderItem[]>();
+			const zoomBuckets = new Map<number, TimelineRenderItem[]>();
 
-		for (const item of items) {
-			if (item.rowId === CLIP_ROW_ID) {
-				nextClipItems.push(item);
-				continue;
+			for (const item of items) {
+				if (item.rowId === CLIP_ROW_ID) {
+					nextClipItems.push(item);
+					continue;
+				}
+				if (isZoomTrackRowId(item.rowId)) {
+					nextZoomItems.push(item);
+					const trackIndex = getZoomTrackIndex(item.rowId);
+					const bucket = zoomBuckets.get(trackIndex);
+					if (bucket) bucket.push(item);
+					else zoomBuckets.set(trackIndex, [item]);
+					continue;
+				}
+				if (item.rowId === CAPTION_ROW_ID) {
+					nextCaptionItems.push(item);
+					continue;
+				}
+				if (isAnnotationTrackRowId(item.rowId)) {
+					const trackIndex = getAnnotationTrackIndex(item.rowId);
+					const bucket = annotationBuckets.get(trackIndex);
+					if (bucket) bucket.push(item);
+					else annotationBuckets.set(trackIndex, [item]);
+					continue;
+				}
+				if (isAudioTrackRowId(item.rowId)) {
+					const trackIndex = getAudioTrackIndex(item.rowId);
+					const bucket = audioBuckets.get(trackIndex);
+					if (bucket) bucket.push(item);
+					else audioBuckets.set(trackIndex, [item]);
+				}
 			}
-			if (item.rowId === ZOOM_ROW_ID) {
-				nextZoomItems.push(item);
-				continue;
-			}
-			if (item.rowId === CAPTION_ROW_ID) {
-				nextCaptionItems.push(item);
-				continue;
-			}
-			if (isAnnotationTrackRowId(item.rowId)) {
-				const trackIndex = getAnnotationTrackIndex(item.rowId);
-				const bucket = annotationBuckets.get(trackIndex);
-				if (bucket) bucket.push(item);
-				else annotationBuckets.set(trackIndex, [item]);
-				continue;
-			}
-			if (isAudioTrackRowId(item.rowId)) {
-				const trackIndex = getAudioTrackIndex(item.rowId);
-				const bucket = audioBuckets.get(trackIndex);
-				if (bucket) bucket.push(item);
-				else audioBuckets.set(trackIndex, [item]);
-			}
-		}
 
-		const annotationRowsSorted = Array.from(annotationBuckets.entries())
-			.sort(([left], [right]) => left - right)
-			.map(([trackIndex, rowItems]) => ({
-				rowId: getAnnotationTrackRowId(trackIndex),
-				items: rowItems,
-			}));
-		const audioRowsSorted = Array.from(audioBuckets.entries())
-			.sort(([left], [right]) => left - right)
-			.map(([trackIndex, rowItems]) => ({
-				rowId: getAudioTrackRowId(trackIndex),
-				items: rowItems,
-			}));
+			const annotationRowsSorted = Array.from(annotationBuckets.entries())
+				.sort(([left], [right]) => left - right)
+				.map(([trackIndex, rowItems]) => ({
+					rowId: getAnnotationTrackRowId(trackIndex),
+					items: rowItems,
+				}));
+			const audioRowsSorted = Array.from(audioBuckets.entries())
+				.sort(([left], [right]) => left - right)
+				.map(([trackIndex, rowItems]) => ({
+					rowId: getAudioTrackRowId(trackIndex),
+					items: rowItems,
+				}));
+			const zoomRowsSorted = Array.from(zoomBuckets.entries())
+				.sort(([left], [right]) => left - right)
+				.map(([trackIndex, rowItems]) => ({
+					rowId: getZoomTrackRowId(trackIndex),
+					trackIndex,
+					items: rowItems,
+				}));
 
-		return {
-			clipItems: nextClipItems,
-			zoomItems: nextZoomItems,
-			captionItems: nextCaptionItems,
-			annotationRows: annotationRowsSorted,
-			audioRows: audioRowsSorted,
-		};
-	}, [items]);
+			return {
+				clipItems: nextClipItems,
+				zoomItems: nextZoomItems,
+				// Always render the primary zoom lane so creation gestures and the
+				// auto-zoom CTA keep working before any zoom exists.
+				zoomRows: zoomRowsSorted.length
+					? zoomRowsSorted
+					: [{ rowId: ZOOM_ROW_ID, trackIndex: 0, items: [] as TimelineRenderItem[] }],
+				captionItems: nextCaptionItems,
+				annotationRows: annotationRowsSorted,
+				audioRows: audioRowsSorted,
+			};
+		}, [items]);
 
 	const presentation = useTimelinePresentation();
 	const { clips } = presentation;
@@ -420,134 +441,146 @@ export const TimelineCanvasRows = memo(function TimelineCanvasRows({
 					</Row>
 				))}
 
-			<Row
-				id={ZOOM_ROW_ID}
-				compact={
-					annotationRows.length +
-						audioRows.length +
-						(showSourceAudioTrack ? sourceAudioTracks.length : 0) >
-					0
-				}
-				isEmpty={zoomItems.length === 0}
-				onMouseEnter={onZoomRowMouseEnter}
-				onMouseMove={onZoomRowMouseMove}
-				onMouseLeave={onZoomRowMouseLeave}
-				onMouseDown={onZoomRowMouseDown}
-				onPointerDown={startZoomSelection}
-				onClick={(event) => {
-					if (suppressZoomClick.current) {
-						event.stopPropagation();
-						return;
+			{zoomRows.map(({ rowId: zoomRowId, items: rowZoomItems }, zoomRowIndex) => (
+				<Row
+					key={zoomRowId}
+					id={zoomRowId}
+					compact={
+						annotationRows.length +
+							audioRows.length +
+							(showSourceAudioTrack ? sourceAudioTracks.length : 0) >
+						0
 					}
-					onZoomRowClick?.(event);
-				}}
-			>
-				{zoomSelection && (
-					<div
-						data-testid="zoom-selection-box"
-						aria-hidden="true"
-						className="pointer-events-none absolute inset-y-0 z-20 rounded border border-accent bg-accent/20"
-						style={{
-							insetInlineStart: valueToPixels(
-								Math.min(zoomSelection.from, zoomSelection.to) - rangeStart,
-							),
-							width: valueToPixels(Math.abs(zoomSelection.to - zoomSelection.from)),
-						}}
-					/>
-				)}
-				{zoomItems.length === 0 && onApplyAutoZooms && (
-					<div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+					isEmpty={rowZoomItems.length === 0}
+					onMouseEnter={onZoomRowMouseEnter}
+					onMouseMove={onZoomRowMouseMove}
+					onMouseLeave={onZoomRowMouseLeave}
+					onMouseDown={onZoomRowMouseDown}
+					onPointerDown={startZoomSelection}
+					onClick={(event) => {
+						if (suppressZoomClick.current) {
+							event.stopPropagation();
+							return;
+						}
+						onZoomRowClick?.(event);
+					}}
+				>
+					{zoomRowIndex === 0 && zoomSelection && (
 						<div
-							className={cn(
-								"relative inline-flex",
-								shouldNudgeAutoZooms && nudgeStyles.nudge,
-							)}
-						>
-							<Button
-								variant="default"
-								size="sm"
-								className="pointer-events-auto h-7 gap-1.5 ps-3 pe-8 text-xs"
-								onMouseEnter={() => onZoomRowMouseLeave()}
-								onMouseMove={(event) => event.stopPropagation()}
-								onMouseDown={(event) => event.stopPropagation()}
-								onClick={(event) => {
-									event.stopPropagation();
-									onApplyAutoZooms();
-								}}
-							>
-								<MagicWand className="h-3.5 w-3.5" />
-								{t("zoom.applyAutoZooms", "Apply auto zooms")}
-							</Button>
-							<Button
-								variant="ghost"
-								size="icon"
-								className="pointer-events-auto absolute end-0 top-0 h-7 w-7 min-w-0 bg-transparent p-0 text-primary-foreground hover:text-primary-foreground"
-								aria-label={commonT("announcements.dismiss", "Dismiss")}
-								onMouseEnter={() => onZoomRowMouseLeave()}
-								onMouseMove={(event) => event.stopPropagation()}
-								onMouseDown={(event) => event.stopPropagation()}
-								onClick={(event) => {
-									event.stopPropagation();
-									onDismissAutoZooms();
-								}}
-							>
-								<MinusIcon className="size-3.5" />
-							</Button>
-						</div>
-					</div>
-				)}
-				{canShowGhostZoom && ghostStartMs !== null && (
-					<div
-						data-testid="timeline-add-preview"
-						className="absolute inset-0 z-[3] pointer-events-none"
-					>
-						<div
-							className="absolute top-1/2 -translate-y-1/2 h-[85%] min-h-[22px]"
-							style={
-								direction === "rtl"
-									? {
-											right: `${zoomGhostOffsetPx}px`,
-											width: `${zoomGhostWidthPx}px`,
-										}
-									: {
-											left: `${zoomGhostOffsetPx}px`,
-											width: `${zoomGhostWidthPx}px`,
-										}
-							}
-						>
+							data-testid="zoom-selection-box"
+							aria-hidden="true"
+							className="pointer-events-none absolute inset-y-0 z-20 rounded border border-accent bg-accent/20"
+							style={{
+								insetInlineStart: valueToPixels(
+									Math.min(zoomSelection.from, zoomSelection.to) - rangeStart,
+								),
+								width: valueToPixels(
+									Math.abs(zoomSelection.to - zoomSelection.from),
+								),
+							}}
+						/>
+					)}
+					{zoomItems.length === 0 && onApplyAutoZooms && (
+						<div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
 							<div
 								className={cn(
-									glassStyles.glassBlue,
-									"w-full h-full overflow-hidden flex items-center justify-center cursor-default relative opacity-80",
+									"relative inline-flex",
+									shouldNudgeAutoZooms && nudgeStyles.nudge,
 								)}
 							>
-								<div className={cn(glassStyles.zoomEndCap, glassStyles.left)} />
-								<div className={cn(glassStyles.zoomEndCap, glassStyles.right)} />
-								<Plus className="relative z-10 size-4 text-white" weight="bold" />
+								<Button
+									variant="default"
+									size="sm"
+									className="pointer-events-auto h-7 gap-1.5 ps-3 pe-8 text-xs"
+									onMouseEnter={() => onZoomRowMouseLeave()}
+									onMouseMove={(event) => event.stopPropagation()}
+									onMouseDown={(event) => event.stopPropagation()}
+									onClick={(event) => {
+										event.stopPropagation();
+										onApplyAutoZooms();
+									}}
+								>
+									<MagicWand className="h-3.5 w-3.5" />
+									{t("zoom.applyAutoZooms", "Apply auto zooms")}
+								</Button>
+								<Button
+									variant="ghost"
+									size="icon"
+									className="pointer-events-auto absolute end-0 top-0 h-7 w-7 min-w-0 bg-transparent p-0 text-primary-foreground hover:text-primary-foreground"
+									aria-label={commonT("announcements.dismiss", "Dismiss")}
+									onMouseEnter={() => onZoomRowMouseLeave()}
+									onMouseMove={(event) => event.stopPropagation()}
+									onMouseDown={(event) => event.stopPropagation()}
+									onClick={(event) => {
+										event.stopPropagation();
+										onDismissAutoZooms();
+									}}
+								>
+									<MinusIcon className="size-3.5" />
+								</Button>
 							</div>
 						</div>
-					</div>
-				)}
-				{visibleZoomItems.map((item) => (
-					<Item
-						id={item.id}
-						key={item.id}
-						rowId={item.rowId}
-						span={item.span}
-						isSelected={
-							selectedZoomSet.has(item.id) ||
-							(!zoomSelection &&
-								(selectAllBlocksActive || item.id === selectedZoomId))
-						}
-						onSelectId={onSelectZoom}
-						zoomDepth={item.zoomDepth}
-						zoomMode={item.zoomMode}
-						variant="zoom"
-					>
-						{item.label}
-					</Item>
-				))}
-			</Row>
+					)}
+					{zoomRowIndex === 0 && canShowGhostZoom && ghostStartMs !== null && (
+						<div
+							data-testid="timeline-add-preview"
+							className="absolute inset-0 z-[3] pointer-events-none"
+						>
+							<div
+								className="absolute top-1/2 -translate-y-1/2 h-[85%] min-h-[22px]"
+								style={
+									direction === "rtl"
+										? {
+												right: `${zoomGhostOffsetPx}px`,
+												width: `${zoomGhostWidthPx}px`,
+											}
+										: {
+												left: `${zoomGhostOffsetPx}px`,
+												width: `${zoomGhostWidthPx}px`,
+											}
+								}
+							>
+								<div
+									className={cn(
+										glassStyles.glassBlue,
+										"w-full h-full overflow-hidden flex items-center justify-center cursor-default relative opacity-80",
+									)}
+								>
+									<div className={cn(glassStyles.zoomEndCap, glassStyles.left)} />
+									<div
+										className={cn(glassStyles.zoomEndCap, glassStyles.right)}
+									/>
+									<Plus
+										className="relative z-10 size-4 text-white"
+										weight="bold"
+									/>
+								</div>
+							</div>
+						</div>
+					)}
+					{rowZoomItems
+						.filter((item) => !hiddenIds.has(item.id))
+						.map((item) => (
+							<Item
+								id={item.id}
+								key={item.id}
+								rowId={item.rowId}
+								span={item.span}
+								isSelected={
+									selectedZoomSet.has(item.id) ||
+									(!zoomSelection &&
+										(selectAllBlocksActive || item.id === selectedZoomId))
+								}
+								onSelectId={onSelectZoom}
+								zoomDepth={item.zoomDepth}
+								zoomMode={item.zoomMode}
+								variant="zoom"
+							>
+								{item.label}
+							</Item>
+						))}
+				</Row>
+			))}
 
 			{annotationRows.map(({ rowId, items: rowItems }, index) => (
 				<Row

@@ -9,12 +9,12 @@ import {
 	rippleRegions,
 } from "../clipSequence";
 import { changeClipSpan } from "../clipSpanChange";
+import { planClipSplit } from "../clipSplit";
 import {
 	planSourceRangeRemoval,
 	type SourceRemovalRange,
 	summarizeRemovalRanges,
 } from "../fillerSilenceRemoval";
-import { planClipSplit } from "../clipSplit";
 import type { ClipSequenceSpan } from "../timeline/core/timelineTypes";
 import type { ClipRegion, EditorEffectSection, ZoomRegion } from "../types";
 import { type AnnotationRegion, type AudioRegion, getClipSourceStartMs } from "../types";

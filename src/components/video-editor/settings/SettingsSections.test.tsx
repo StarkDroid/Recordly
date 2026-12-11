@@ -118,11 +118,8 @@ describe("webcam settings controls", () => {
 			).toBe(webcam.width);
 			if (shape !== "circle")
 				expect(
-					control(
-						advanced,
-						SliderControl,
-						(props) => props.label === "Corner radius",
-					).value,
+					control(advanced, SliderControl, (props) => props.label === "Corner radius")
+						.value,
 				).toBe(69);
 		}
 	});

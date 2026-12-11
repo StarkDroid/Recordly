@@ -53,6 +53,9 @@ export function normalizeProjectTimeline(editor: Partial<ProjectEditorState>) {
 							region.focusSpace === "source" || region.focusSpace === "viewport"
 								? region.focusSpace
 								: undefined,
+						trackIndex: isFiniteNumber(region.trackIndex)
+							? clamp(Math.floor(region.trackIndex), 0, 16)
+							: undefined,
 					};
 				})
 		: [];

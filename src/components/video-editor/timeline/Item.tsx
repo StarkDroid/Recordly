@@ -24,7 +24,7 @@ import {
 	getTimeAtClipSeam,
 	snapRegionSpan,
 } from "./core/clipPresentation";
-import { ZOOM_ROW_ID } from "./core/constants";
+import { isZoomTrackRowId } from "./core/rows";
 import { useTimelinePresentation } from "./core/TimelinePresentation";
 import { formatPlayheadTime } from "./core/time";
 import type { AudioPeaksData } from "./core/timelineTypes";
@@ -149,13 +149,12 @@ export default function Item({
 				presentation.regions
 					.filter((region) => region.id !== id)
 					.flatMap((region) => {
-						const visible =
-							region.rowId === ZOOM_ROW_ID
-								? getZoomDisplaySpan(region, presentation.zoomTiming)
-								: region;
+						const visible = isZoomTrackRowId(region.rowId)
+							? getZoomDisplaySpan(region, presentation.zoomTiming)
+							: region;
 						return [
 							visible.start,
-							region.rowId === ZOOM_ROW_ID ? Math.round(visible.end) : visible.end,
+							isZoomTrackRowId(region.rowId) ? Math.round(visible.end) : visible.end,
 						];
 					}),
 			),

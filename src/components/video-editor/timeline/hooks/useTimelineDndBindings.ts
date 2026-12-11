@@ -12,8 +12,10 @@ import type {
 import {
 	getAnnotationTrackIndex,
 	getAudioTrackIndex,
+	getZoomTrackIndex,
 	isAnnotationTrackRowId,
 	isAudioTrackRowId,
+	isZoomTrackRowId,
 } from "../core/rows";
 import { spansOverlap } from "../core/spans";
 import type { ClipSequenceSpan, TimelineRenderItem } from "../core/timelineTypes";
@@ -27,7 +29,7 @@ interface UseTimelineDndBindingsParams {
 	speedRegions: SpeedRegion[];
 	audioRegions: AudioRegion[];
 	captionCues: CaptionCue[];
-	onZoomSpanChange: (id: string, span: Span) => void;
+	onZoomSpanChange: (id: string, span: Span, trackIndex?: number) => void;
 	onTrimSpanChange?: (id: string, span: Span) => void;
 	onClipSpanChange?: (id: string, span: ClipSequenceSpan) => void;
 	onAnnotationSpanChange?: (id: string, span: Span, trackIndex?: number) => void;
@@ -85,7 +87,12 @@ export function useTimelineDndBindings({
 	);
 
 	const resolveTrackIndex = useCallback(
-		(kind: "annotation" | "audio", id: string, rowId?: string): number => {
+		(kind: "zoom" | "annotation" | "audio", id: string, rowId?: string): number => {
+			if (kind === "zoom") {
+				return rowId && isZoomTrackRowId(rowId)
+					? getZoomTrackIndex(rowId)
+					: (zoomRegions.find((region) => region.id === id)?.trackIndex ?? 0);
+			}
 			if (kind === "annotation") {
 				return rowId && isAnnotationTrackRowId(rowId)
 					? getAnnotationTrackIndex(rowId)
@@ -95,7 +102,7 @@ export function useTimelineDndBindings({
 				? getAudioTrackIndex(rowId)
 				: (audioRegions.find((region) => region.id === id)?.trackIndex ?? 0);
 		},
-		[annotationRegions, audioRegions],
+		[annotationRegions, audioRegions, zoomRegions],
 	);
 
 	const hasOverlap = useCallback(
@@ -111,7 +118,12 @@ export function useTimelineDndBindings({
 					return spansOverlap(newSpan, { start: region.startMs, end: region.endMs });
 				});
 
-			if (itemKind === "zoom") return checkOverlap(zoomRegions);
+			if (itemKind === "zoom") {
+				const activeTrackIndex = resolveTrackIndex("zoom", excludeId, rowId);
+				return checkOverlap(
+					zoomRegions.filter((region) => (region.trackIndex ?? 0) === activeTrackIndex),
+				);
+			}
 			if (itemKind === "trim") return checkOverlap(trimRegions);
 			if (itemKind === "clip") return checkOverlap(clipRegions);
 			if (itemKind === "speed") return checkOverlap(speedRegions);
@@ -173,7 +185,8 @@ export function useTimelineDndBindings({
 		(id: string, span: ClipSequenceSpan, rowId?: string) => {
 			const itemKind = resolveItemKind(id);
 			if (itemKind === "zoom") {
-				onZoomSpanChange(id, span);
+				const nextTrackIndex = resolveTrackIndex("zoom", id, rowId);
+				onZoomSpanChange(id, span, nextTrackIndex);
 			} else if (itemKind === "trim") {
 				onTrimSpanChange?.(id, span);
 			} else if (itemKind === "clip") {
