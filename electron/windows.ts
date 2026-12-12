@@ -84,6 +84,7 @@ let hudOverlayInteractiveBounds: Array<{
 	shape?: "ellipse" | "rect";
 }> | null = null;
 let countdownWindow: BrowserWindow | null = null;
+let sourceSelectorWindow: BrowserWindow | null = null;
 let capturePickerWindows: BrowserWindow[] = [];
 let areaRecordingBorderWindow: BrowserWindow | null = null;
 let recordingFocusWindows: {
@@ -546,6 +547,8 @@ ipcMain.on("hud-overlay-drag", (event, phase: string, screenX: number, screenY: 
 ipcMain.on("hud-overlay-hide", (event) => {
 	const window = getHudOverlayWindow();
 	if (!window || window.webContents !== event.sender || !window.isVisible()) return;
+	// The picker is owned by the HUD flow; hiding the HUD must not orphan it.
+	closeSourceSelectorWindow();
 	hiddenHud = { window, restoreOnActivation: true };
 	window.hide();
 });
@@ -888,6 +891,7 @@ export function createHudOverlayWindow(): BrowserWindow {
 
 	win.on("closed", () => {
 		stopPointerRecovery();
+		closeSourceSelectorWindow();
 		ipcMain.removeListener("hud-overlay-renderer-ready", handleHudRendererReady);
 		screen.removeListener("display-added", handleDisplayMetricsChanged);
 		screen.removeListener("display-removed", handleDisplayRemoved);
@@ -1595,6 +1599,14 @@ export function closeOnboardingWindow(): void {
 	if (onboardingWindow && !onboardingWindow.isDestroyed()) onboardingWindow.close();
 }
 
+/** Dismisses the source picker if it is open (e.g. the HUD was hidden or closed). */
+export function closeSourceSelectorWindow(): void {
+	if (sourceSelectorWindow && !sourceSelectorWindow.isDestroyed()) {
+		sourceSelectorWindow.close();
+	}
+	sourceSelectorWindow = null;
+}
+
 export function createSourceSelectorWindow(): BrowserWindow {
 	const { width, height } = getScreen().getPrimaryDisplay().workAreaSize;
 
@@ -1619,6 +1631,11 @@ export function createSourceSelectorWindow(): BrowserWindow {
 			nodeIntegration: false,
 			contextIsolation: true,
 		},
+	});
+
+	sourceSelectorWindow = win;
+	win.on("closed", () => {
+		if (sourceSelectorWindow === win) sourceSelectorWindow = null;
 	});
 
 	win.webContents.on("did-finish-load", () => {
