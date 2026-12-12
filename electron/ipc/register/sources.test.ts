@@ -329,6 +329,28 @@ it("hides helper windows with tiny thumbnails at picker sizes only", async () =>
 	);
 	expect(probeSources.map((source) => source.id)).toEqual(["window:501:0", "window:502:0"]);
 });
+
+it("hides blank-thumbnail helper windows and known Switch USB surfaces", async () => {
+	Object.defineProperty(process, "platform", { value: "win32" });
+	const blankThumb = {
+		isEmpty: () => false,
+		getSize: () => ({ width: 160, height: 90 }),
+		toBitmap: () => Buffer.alloc(160 * 90 * 4, 200),
+		toDataURL: () => "data:image/png;base64,x",
+	};
+	mocks.sources.mockResolvedValue([
+		{ id: "window:601:0", name: "Tray helper", display_id: "", thumbnail: blankThumb },
+		{ id: "window:602:0", name: "Switch USB", display_id: "" },
+		{ id: "window:603:0", name: "Document", display_id: "", thumbnail: blankThumb },
+	]);
+	const sources = await getDesktopSources(
+		{ types: ["window"], thumbnailSize: { width: 160, height: 90 } },
+		{ strict: true },
+	);
+	// Blank thumbnails are dropped regardless of title; 603 shares the blank
+	// thumbnail here to prove the rule is content-based, not name-based.
+	expect(sources.map((source) => source.id)).toEqual([]);
+});
 it("does not probe Win32 window styles on other platforms", async () => {
 	mocks.sources.mockResolvedValue([]);
 	await getDesktopSources({ types: ["window"] }, { strict: true });
