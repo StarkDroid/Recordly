@@ -67,6 +67,10 @@ const UNRECORDABLE_WINDOW_NAMES = new Set([
 	"shell experience host",
 	"desktop window manager",
 	"windows push notifications",
+	"lockapp",
+	"logonui",
+	"secure desktop",
+	"windows lock screen",
 ]);
 
 export function broadcastSelectedSourceChange() {
@@ -195,6 +199,9 @@ async function loadDesktopSources(
 	const thumbnailsRequested = Boolean(
 		opts?.thumbnailSize && opts.thumbnailSize.width > 0 && opts.thumbnailSize.height > 0,
 	);
+	// Thumbnail *content* checks are only meaningful at picker sizes; a 1x1
+	// validation probe would make every real window look like a helper.
+	const meaningfulThumbnails = thumbnailsRequested && (opts?.thumbnailSize?.width ?? 0) >= 24;
 	const electronTypes = [
 		...(includeScreens ? ["screen" as const] : []),
 		...(includeWindows ? ["window" as const] : []),
@@ -236,6 +243,22 @@ async function loadDesktopSources(
 			.filter(Boolean),
 	);
 	const ownAppName = normalizeDesktopSourceName(app.getName());
+	// Title matching misses our own windows with custom titles (onboarding,
+	// countdown, toasts). Native handles are exact on Windows.
+	const ownWindowHandleIds = new Set<string>();
+	if (process.platform === "win32") {
+		for (const win of BrowserWindow.getAllWindows()) {
+			if (win.isDestroyed()) continue;
+			try {
+				const handle = win.getNativeWindowHandle();
+				if (handle.length >= 8)
+					ownWindowHandleIds.add(handle.readBigUInt64LE(0).toString());
+				else if (handle.length >= 4) ownWindowHandleIds.add(String(handle.readUInt32LE(0)));
+			} catch {
+				// Title matching below still applies.
+			}
+		}
+	}
 
 	const displays = includeScreens
 		? [...getScreen().getAllDisplays()]
@@ -311,6 +334,13 @@ async function loadDesktopSources(
 					return false;
 				}
 
+				if (!ALLOW_RECORDLY_WINDOW_CAPTURE && ownWindowHandleIds.size > 0) {
+					const handleId = /^window:(\d+)/.exec(source.id)?.[1];
+					if (handleId && ownWindowHandleIds.has(handleId)) {
+						return false;
+					}
+				}
+
 				if (ALLOW_RECORDLY_WINDOW_CAPTURE && normalizedName.includes("recordly")) {
 					return true;
 				}
@@ -327,6 +357,12 @@ async function loadDesktopSources(
 				// were actually requested.
 				if (thumbnailsRequested && source.thumbnail?.isEmpty?.()) {
 					return false;
+				}
+				if (meaningfulThumbnails) {
+					const thumbSize = source.thumbnail?.getSize?.();
+					if (thumbSize && (thumbSize.width < 24 || thumbSize.height < 24)) {
+						return false;
+					}
 				}
 
 				return true;
@@ -444,6 +480,14 @@ async function loadDesktopSources(
 						normalizedName.includes(ownName) ||
 						ownName.includes(normalizedName)
 					) {
+						return false;
+					}
+				}
+
+				if (meaningfulThumbnails) {
+					if (source.thumbnail?.isEmpty?.()) return false;
+					const thumbSize = source.thumbnail?.getSize?.();
+					if (thumbSize && (thumbSize.width < 24 || thumbSize.height < 24)) {
 						return false;
 					}
 				}
