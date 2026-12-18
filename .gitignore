@@ -54,6 +54,7 @@ electron/native/bin/*/whisper-*
 electron/native/bin/*/whisper-runtime.json
 electron/native/bin/win32-*/*.dll
 electron/native/bin/darwin-*/recordly-saved-sign-in.node
+electron/native/bin/darwin-*/recordly-metal-export
 
 # Native helper binaries and their generated manifest are built locally per
 # platform (npm run build:platform-native-helpers). Never commit them.
@@ -83,3 +84,6 @@ aside-react/extracted/
 # Local screenshot-generation harnesses; keep private paths out of source PRs.
 tests/ui/hero-frame.capture.spec.ts
 tests/ui/hero-capture.config.ts
+
+# Workspace-local agent configuration contains absolute paths.
+/.codex/config.toml*

@@ -9,6 +9,7 @@ import { Check, Copy, SignOut } from "@/components/ui/icons";
 import { RecordlyDemoVideo } from "@/components/ui/RecordlyDemoVideo";
 import { SlidingHighlight } from "@/components/ui/sliding-highlight";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
+import { diskFullErrorCode } from "@/hooks/recordingError";
 import { captureAuthFailure, recordAuthEvent, type SignInAction } from "@/lib/auth/authDiagnostics";
 import {
 	getEnabledSignInProviders,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/auth/recordlyAuth";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { beginAppOperation } from "@/lib/feedback/diagnostics";
+import { uiEntrance } from "@/lib/uiSpring";
 import { isMac } from "@/utils/platformUtils";
 import {
 	OnboardingBody,
@@ -68,6 +70,10 @@ function friendlyAuthError(
 	ot: ReturnType<typeof useScopedT>,
 ): string {
 	const message = error instanceof Error ? error.message : String(error);
+	if (diskFullErrorCode(message)) return t("notifications.diskFull");
+	if ((error as { code?: string } | null)?.code === "secure_storage_unavailable")
+		return ot("secureStorageUnavailable");
+	if (action === "verify") return ot("invalidCode");
 	if (/unsupported provider|provider is not enabled/i.test(message)) {
 		if (action === "google") {
 			return t("editor.cloud.googleUnavailable");
@@ -315,11 +321,7 @@ export function RecordlySignInDialog({
 					setBrowserSignIn({ url: error.url, openFailed: true });
 				} else {
 					setReportDiagnostic(diagnostic);
-					setMessage(
-						label === "verify"
-							? ot("invalidCode")
-							: friendlyAuthError(error, label, t, ot),
-					);
+					setMessage(friendlyAuthError(error, label, t, ot));
 				}
 			}
 			return false;
@@ -351,9 +353,9 @@ export function RecordlySignInDialog({
 			: "signInBrowserPending";
 
 	const reduceMotion = useReducedMotion();
-	const transition = { duration: reduceMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] as const };
+	const transition = reduceMotion ? { duration: 0 } : uiEntrance;
 	const reveal = {
-		initial: { opacity: 0, y: reduceMotion ? 0 : 10 },
+		initial: { opacity: reduceMotion ? 1 : 0, y: reduceMotion ? 0 : 10 },
 		animate: { opacity: 1, y: 0 },
 		transition,
 	};
@@ -458,11 +460,17 @@ export function RecordlySignInDialog({
 									setLinkSent(false);
 									setMessage(undefined);
 								}}
-								onRequestCode={(captchaToken) =>
-									run("code", () =>
-										sendSignInCode(email.trim(), consent, captchaToken),
-									)
-								}
+								onRequestCode={async (captchaToken) => {
+									let resendDelay = 0;
+									const ready = await run("code", async () => {
+										resendDelay = await sendSignInCode(
+											email.trim(),
+											consent,
+											captchaToken,
+										);
+									});
+									return ready && { resendDelay };
+								}}
 								onVerifyCode={(targetEmail, code) =>
 									run("verify", async () => {
 										await verifySignInCode(targetEmail, code);

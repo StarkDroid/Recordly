@@ -9,6 +9,7 @@ import { beginAppOperation, recordAppDiagnostic } from "@/lib/feedback/diagnosti
 import { LOCAL_MODE } from "@/lib/localMode";
 import { AppFrameHeader } from "../layout/AppFrameHeader";
 import { AppUpdateButton } from "../layout/AppUpdateButton";
+import { InstallMcp } from "../layout/InstallMcp";
 import { DashboardAnnouncements } from "./DashboardAnnouncements";
 import { DashboardFilters } from "./DashboardFilters";
 import { DashboardGrid } from "./DashboardGrid";
@@ -35,6 +36,7 @@ export function Dashboard(props: DashboardProps) {
 		<>
 			<Modal isOpen={props.open} onOpenChange={props.onOpenChange}>
 				<Modal.Backdrop
+					isKeyboardDismissDisabled
 					variant="transparent"
 					className="app-frame-overlay dashboard-page-overlay"
 				>
@@ -58,6 +60,7 @@ export function Dashboard(props: DashboardProps) {
 													? uiText("ui.sharedLinks")
 													: uiText("ui.library"))}
 									</span>
+									<InstallMcp />
 								</div>
 								<div className="sliding-highlight-group flex items-center gap-3">
 									<SlidingHighlight items=".button--ghost" />
@@ -110,14 +113,22 @@ export function Dashboard(props: DashboardProps) {
 												config={props.announcementConfig}
 											/>
 											<DashboardToolbar
+												key={model.section}
 												{...view}
 												title={model.activeFolder?.name}
 												count={model.visible.length}
-											/>
-											<DashboardFilters
-												{...view}
-												onCleanup={() => model.setCleanupOpen(true)}
-											/>
+												selecting={model.selecting}
+												optionsActive={
+													model.period !== "all" ||
+													model.sort !== "recent" ||
+													model.sortDirection !== "desc"
+												}
+											>
+												<DashboardFilters
+													{...view}
+													onCleanup={() => model.setCleanupOpen(true)}
+												/>
+											</DashboardToolbar>
 										</>
 									)}
 									<DashboardGrid {...view} />

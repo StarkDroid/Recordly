@@ -13,6 +13,7 @@ vi.mock("@/contexts/I18nContext", () => ({
 	},
 }));
 const billing = () => ({
+	officialRelease: true,
 	catalog: {
 		prices: [
 			{
@@ -105,7 +106,7 @@ describe.each(SUPPORTED_LOCALES)("billing UI in %s", (locale) => {
 		expect(markup).toContain(active.messages.testimonials);
 		if (locale !== "en") {
 			expect(markup).not.toContain(
-				"Commercial use requires an active Recordly Plus subscription.",
+				"Commercial use requires an active Recordly Cloud subscription.",
 			);
 			expect(markup).not.toContain("Community testimonials");
 		}

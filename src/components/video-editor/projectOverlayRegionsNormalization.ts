@@ -1,4 +1,5 @@
 import { normalizeDrawingStrokes } from "@/shared/drawingStrokes";
+import { normalizeAnnotationMotion } from "./annotationMotion";
 import type { ProjectEditorState } from "./projectPersistenceTypes";
 import { clamp, isFiniteNumber } from "./projectPersistenceUtils";
 import {
@@ -30,6 +31,10 @@ export function normalizeProjectOverlayRegions(editor: Partial<ProjectEditorStat
 						id: region.id,
 						startMs,
 						endMs,
+						motion:
+							region.type === "blur"
+								? undefined
+								: normalizeAnnotationMotion(region.motion),
 						type:
 							region.type === "image" ||
 							region.type === "figure" ||
@@ -37,7 +42,12 @@ export function normalizeProjectOverlayRegions(editor: Partial<ProjectEditorStat
 							region.type === "drawing"
 								? region.type
 								: "text",
-						content: typeof region.content === "string" ? region.content : "",
+						content:
+							typeof region.content === "string"
+								? region.content
+								: region.type === "image" && typeof region.imageContent === "string"
+									? region.imageContent
+									: "",
 						textContent:
 							typeof region.textContent === "string" ? region.textContent : undefined,
 						imageContent:
@@ -88,6 +98,9 @@ export function normalizeProjectOverlayRegions(editor: Partial<ProjectEditorStat
 							typeof region.blurColor === "string" ? region.blurColor : undefined,
 						...(region.type === "drawing"
 							? { drawingStrokes: normalizeDrawingStrokes(region.drawingStrokes) }
+							: {}),
+						...(region.blurMode === "pixelate"
+							? { blurMode: "pixelate" as const }
 							: {}),
 						trackIndex: isFiniteNumber(region.trackIndex)
 							? Math.max(0, Math.floor(region.trackIndex))

@@ -1,11 +1,17 @@
 import { expect, type Page, test } from "@playwright/test";
 import { installDesktopBridge, installDesktopBridgeOverrides } from "./bridge";
 
-async function openUpgrade(page: Page, yearly = false) {
+async function openUpgrade(page: Page, yearly = false, official = false, sales = false) {
 	await installDesktopBridge(page);
 	await installDesktopBridgeOverrides(
 		page,
-		({ yearly }) => {
+		({ yearly, official, sales }) => {
+			window.electronAPI.isOfficialRelease = async () => official;
+			if (sales)
+				window.electronAPI.desktopLicense = async () => ({
+					state: "inactive",
+					checkoutReady: true,
+				});
 			const prices = [
 				{
 					interval: "monthly",
@@ -16,7 +22,7 @@ async function openUpgrade(page: Page, yearly = false) {
 				},
 				...(yearly ? [{ interval: "yearly", unitAmount: 10800, currency: "usd" }] : []),
 			];
-			window.electronAPI.cloudBilling = async ({ action, interval }) => {
+			window.electronAPI.cloudBilling = async ({ action, interval, devices, total }) => {
 				if (action === "catalog")
 					return {
 						success: true,
@@ -34,6 +40,7 @@ async function openUpgrade(page: Page, yearly = false) {
 						success: true,
 						billing: {
 							plan: "free",
+							...(sales ? { desktopOffer: "usd69-v1" as const } : {}),
 							subscriptionStatus: null,
 							currentPeriodEnd: null,
 							cancelAtPeriodEnd: false,
@@ -51,18 +58,26 @@ async function openUpgrade(page: Page, yearly = false) {
 						},
 					};
 				document.documentElement.dataset.billingAction = action;
+				if (action === "desktop")
+					document.documentElement.dataset.purchase = JSON.stringify({ devices, total });
 				document.documentElement.dataset.billingInterval = interval;
 				return { success: true };
 			};
 		},
-		{ yearly },
+		{ yearly, official, sales },
 	);
 	await page.goto("/tests/ui/billing-usage.html");
 	await page.getByRole("button", { name: "Open test pricing", exact: true }).click();
-	const dialog = page.getByRole("dialog", { name: "Recordly Plus", exact: true });
+	const dialog = page.getByRole("dialog", {
+		name: official ? "Upgrade Recordly" : "Recordly Cloud",
+		exact: true,
+	});
 	await expect(page.getByTestId("verified-plan")).toHaveText("free");
 	await expect(
-		dialog.getByRole("button", { name: "Continue to checkout", exact: true }),
+		dialog.getByRole("button", {
+			name: official ? "Start subscription" : "Continue to checkout",
+			exact: true,
+		}),
 	).toBeEnabled();
 	return dialog;
 }
@@ -78,7 +93,7 @@ for (const viewport of [
 		await page.setViewportSize(viewport);
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		const dialog = await openUpgrade(page);
-		const heading = dialog.getByRole("heading", { name: "Upgrade to Plus", exact: true });
+		const heading = dialog.getByRole("heading", { name: "Upgrade to Cloud", exact: true });
 		await expect(heading).toBeVisible();
 		const icon = dialog.locator(".split-upgrade-icon");
 		await expect(icon).toBeInViewport();
@@ -87,21 +102,23 @@ for (const viewport of [
 		await expect(
 			dialog.getByText("For professionals and small teams", { exact: true }),
 		).toBeVisible();
-		await expect(heading).not.toHaveCSS("font-family", /^Inter,/);
+		await expect(heading).toHaveCSS("font-family", /^"Open Runde",/);
 		await expect
 			.poll(() =>
-				page.evaluate(async () => (await document.fonts.load("400 13px Inter")).length),
+				page.evaluate(
+					async () => (await document.fonts.load('400 13px "Open Runde"')).length,
+				),
 			)
 			.toBeGreaterThan(0);
 		await expect(dialog.locator("video")).toHaveCount(0);
 		await expect(dialog.getByRole("navigation", { name: "Legal and support" })).toHaveCount(0);
 		await expect(dialog.locator(".pricing-legal-consent")).toHaveCount(0);
+		await expect(dialog.getByText(/self-built versions remain AGPLv3/i)).toHaveCount(0);
 		await expect(dialog.getByRole("switch", { name: "Yearly" })).toHaveCount(0);
-		const benefits = dialog.getByRole("list", { name: "Your Plus benefits" });
+		const benefits = dialog.getByRole("list", { name: "Your Cloud benefits" });
 		await expect(benefits).toBeVisible();
 		await expect(benefits).toHaveCSS("font-family", /^Inter,/);
 		await expect(dialog.locator(".split-upgrade-benefits li")).toHaveText([
-			"Use Recordly for commercial projects",
 			"Unlimited links with 1080p playback",
 			"Store everything on the cloud",
 		]);
@@ -113,15 +130,18 @@ for (const viewport of [
 		const price = plan.locator(".pricing-price");
 		const period = plan.locator(".split-upgrade-price-period");
 		const purchase = footer.getByRole("button", { name: "Continue to checkout", exact: true });
-		await expect(purchase).not.toHaveCSS("font-family", /^Inter,/);
+		await expect(purchase).toHaveCSS("font-family", /^"Open Runde",/);
 		await expect(price).toHaveText("$9");
-		await expect(price).not.toHaveCSS("font-family", /^Inter,/);
+		await expect(price).toHaveCSS("font-family", /^"Open Runde",/);
 		await expect(period).toHaveText("first month");
 		await expect(period).toHaveCSS("font-family", /^Inter,/);
-		await expect(dialog.locator(".split-upgrade-price-note")).toHaveText("Then $15/month");
-		await expect(dialog.locator(".split-upgrade-early-bird")).toHaveText(
-			"Early bird price ends with Recordly 2.0",
+		const renewal = dialog.locator(".split-upgrade-price-note");
+		await expect(renewal).toHaveText("Then $15/month");
+		await expect(renewal).toHaveCSS(
+			"color",
+			await period.evaluate((el) => getComputedStyle(el).color),
 		);
+		await expect(dialog.getByText("Early bird price ends with Recordly 2.0")).toHaveCount(0);
 		const trust = dialog.getByText("Cancel anytime · Secure checkout by Stripe", {
 			exact: true,
 		});
@@ -191,10 +211,10 @@ test("the redesign defaults to verified yearly billing and checks out the picked
 	await expect(savings.getByText("-40%", { exact: true })).toBeVisible();
 	await expect(savings).toHaveCSS("transform", "none");
 	await expect(yearly).toBeChecked();
-	await expect(dialog.locator(".pricing-price")).toHaveText("$108");
-	await expect(dialog.getByText("$9/month", { exact: true })).toHaveCount(0);
+	await expect(dialog.locator(".pricing-price")).toHaveText("$9");
+	await expect(dialog.getByText("$9/month", { exact: true })).toBeVisible();
 	await expect(dialog.locator("del")).toHaveCount(0);
-	await expect(dialog.getByText("Billed yearly", { exact: true })).toBeVisible();
+	await expect(dialog.getByText("$108 billed yearly", { exact: true })).toBeVisible();
 
 	const thumb = period.locator('[data-slot="switch-thumb"]');
 	const yearlyThumb = (await thumb.boundingBox())!;
@@ -238,4 +258,56 @@ test("the redesign defaults to verified yearly billing and checks out the picked
 	await expect(page.locator("html")).toHaveAttribute("data-billing-interval", "yearly");
 	await switchControl.click();
 	await expect(returnToCheckout).toBeVisible();
+});
+
+for (const width of [1440, 390, 320]) {
+	test(
+		"changing devices preserves the one-time caption and Cloud checkout at " + width + "px",
+		async ({ page }) => {
+			await page.setViewportSize({ width, height: 740 });
+			await page.emulateMedia({ reducedMotion: "reduce" });
+			const dialog = await openUpgrade(page, true, true);
+			const desktop = dialog.getByRole("region", { name: "Desktop license" });
+			const cloud = dialog.getByRole("region", { name: "Cloud" });
+			await expect(desktop.getByText("$69", { exact: true })).toHaveCount(1);
+			await expect(
+				desktop.getByRole("button", { name: "Retry loading pricing" }),
+			).toBeEnabled();
+			const caption = desktop.getByText("One-time payment", { exact: true });
+			await expect(caption).toBeVisible();
+			const slider = desktop.getByRole("slider");
+			await slider.press("ArrowRight");
+			await expect(caption).toBeVisible();
+			await slider.press("ArrowRight");
+			await expect(caption).toBeVisible();
+			await expect(desktop.getByText("$128.34", { exact: true })).toHaveCount(1);
+			await expect(cloud.getByText("$108 billed yearly")).toBeVisible();
+			await cloud.getByText("Monthly", { exact: true }).click();
+			await expect(cloud.getByText("Then $15/month")).toBeVisible();
+			await expect(desktop.getByText("$128.34", { exact: true })).toHaveCount(1);
+			if (width < 720) {
+				await desktop.getByRole("button", { name: "What’s included" }).click();
+			}
+			await expect(desktop.getByText("Commercial desktop use")).toBeVisible();
+			expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+			await expect(page.locator("html")).not.toHaveAttribute("data-billing-action");
+			await cloud.getByRole("button", { name: "Start subscription" }).click();
+			await expect(page.locator("html")).toHaveAttribute("data-billing-interval", "monthly");
+			await expect(page.getByRole("button", { name: "Return to checkout" })).toBeVisible();
+		},
+	);
+}
+
+test("sends the selected desktop quote without starting a subscription", async ({ page }) => {
+	const dialog = await openUpgrade(page, true, true, true);
+	const desktop = dialog.getByRole("region", { name: "Desktop license" });
+	const slider = desktop.getByRole("slider");
+	await slider.press("ArrowRight");
+	await slider.press("ArrowRight");
+	await desktop.getByRole("button", { name: "Buy now" }).click();
+	await expect(page.locator("html")).toHaveAttribute("data-billing-action", "desktop");
+	await expect(page.locator("html")).toHaveAttribute(
+		"data-purchase",
+		JSON.stringify({ devices: 3, total: 12834 }),
+	);
 });

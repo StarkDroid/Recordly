@@ -8,8 +8,8 @@ import { supportsHudCaptureProtection } from "@/lib/hudCaptureProtection";
 import { LOCAL_MODE } from "@/lib/localMode";
 import { SettingsRow } from "../SettingsRow";
 import { SettingsCategory, type SettingsSection, SettingsSections } from "../SettingsSections";
+import { AgentSettings } from "./AgentSettings";
 import { AppUpdateSettings } from "./AppUpdateSettings";
-import { SettingsSidebarFooter } from "./SettingsSidebarFooter";
 import { ThemeAppearancePicker } from "./ThemeAppearancePicker";
 import "./DashboardSettings.css";
 export const DashboardSettingsContext = createContext<ReactNode>(null);
@@ -128,16 +128,8 @@ export function DashboardSettings({
 			aria-label={t("settings.dashboard.label", "Dashboard settings")}
 			className="dashboard-settings"
 		>
-			<h1 className="dashboard-settings-title">
-				{t("settings.dashboard.title", "Settings")}
-			</h1>
 			<SettingsSections
 				variant="tabs"
-				sidebarHeader={
-					LOCAL_MODE
-						? undefined
-						: (select) => <SettingsSidebarFooter onAccount={() => select("account")} />
-				}
 				initialCategory={
 					initialCategory === "appearance" ||
 					initialCategory === "files" ||
@@ -152,6 +144,7 @@ export function DashboardSettings({
 					"recording",
 					"motion",
 					"shortcuts",
+					...(window.electronAPI?.agentSettings ? ["agents" as const] : []),
 					...(LOCAL_MODE ? [] : ["account" as const]),
 					...(import.meta.env.DEV && !LOCAL_MODE ? ["developer" as const] : []),
 				]}
@@ -412,6 +405,12 @@ export function DashboardSettings({
 							{t("settings.application.retry", "Try again")}
 						</Button>
 					)}
+				</SettingsCategory>
+				<SettingsCategory category="agents">
+					<header className="dashboard-settings-group">
+						<h2>{t("settings.categories.agents", "Agents")}</h2>
+					</header>
+					<AgentSettings />
 				</SettingsCategory>
 				<SettingsCategory category="general">
 					{!LOCAL_MODE && <AppUpdateSettings />}
