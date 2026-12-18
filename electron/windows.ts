@@ -1498,6 +1498,35 @@ export function replayOnboardingIntro(owner: BrowserWindow): boolean {
 	return true;
 }
 
+/**
+ * Play the launch logo reveal without an onboarding popup. Packaged launches
+ * get the reveal through showOnboardingWindow; development launches use this
+ * so closing and reopening the app still shows it before the HUD. Calls
+ * onClosed once the reveal window is gone.
+ */
+export function playStartupIntro(onClosed: () => void): boolean {
+	if (
+		app.isPackaged ||
+		!VITE_DEV_SERVER_URL ||
+		(process.platform !== "darwin" && process.platform !== "win32")
+	) {
+		return false;
+	}
+	const intro = startOnboardingIntro(
+		getScreen().getPrimaryDisplay().bounds,
+		path.join(electronWindowsDir, "preload.js"),
+		(backdrop) => {
+			void backdrop
+				.loadURL(`${VITE_DEV_SERVER_URL}?windowType=onboarding-intro`)
+				.catch(() => {
+					if (!backdrop.isDestroyed()) backdrop.destroy();
+				});
+		},
+	);
+	intro.once("closed", onClosed);
+	return true;
+}
+
 export function showOnboardingWindow(options?: {
 	preview?: boolean;
 	intro?: boolean;

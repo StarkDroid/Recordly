@@ -115,6 +115,7 @@ import {
 	hideUpdateToastWindow,
 	isHudHiddenByUser,
 	isHudOverlayMousePassthroughSupported,
+	playStartupIntro,
 	reassertHudOverlayMousePassthrough as reassertHudOverlayMouseState,
 	replayOnboardingIntro,
 	revealStartupOnboardingWindow,
@@ -567,6 +568,17 @@ function createWindow() {
 			if (!isAppQuitting) createRecordingControls();
 		});
 		return;
+	}
+
+	// Every fresh launch shows the logo reveal before the HUD, in development too.
+	if (IS_DEV && claimStartupIntro()) {
+		if (
+			playStartupIntro(() => {
+				if (!isAppQuitting) createRecordingControls();
+			})
+		) {
+			return;
+		}
 	}
 
 	createRecordingControls();
