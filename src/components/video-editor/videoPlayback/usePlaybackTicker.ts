@@ -5,6 +5,7 @@ import { type ZoomFocus } from "../types";
 import { computeCameraTransform, resolveCameraTargetFocus } from "./cameraTransform";
 import { type CursorFollowCameraState, createCursorFollowCameraState } from "./cursorFollowCamera";
 import { getFrameMotionSample } from "./frameMotionSample";
+import { getSplitFollowScale } from "./layoutUtils";
 import { createCameraSampler, MOTION_STEP_MS } from "./mediaMotion";
 import type { PlaybackProps } from "./playbackProps";
 import { createPreviewRenderLoop } from "./previewRenderLoop";
@@ -69,6 +70,11 @@ export type usePlaybackTickerInput = Pick<
 	| "springXRef"
 	| "springYRef"
 	| "applyWebcamBubbleLayout"
+	| "webcamLayout"
+	| "webcamSplitHeight"
+	| "webcamCoverFit"
+	| "webcamFollowCursor"
+	| "videoSizeRef"
 	| "cursorOverlayRef"
 	| "showCursorRef"
 	| "updatePreviewTextureRef"
@@ -120,6 +126,11 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 		springXRef,
 		springYRef,
 		applyWebcamBubbleLayout,
+		webcamLayout,
+		webcamSplitHeight,
+		webcamCoverFit,
+		webcamFollowCursor,
+		videoSizeRef,
 		cursorOverlayRef,
 		showCursorRef,
 		updatePreviewTextureRef,
@@ -291,7 +302,24 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 				timeMs: number,
 				cursorTimeMs: number,
 				cursorFollowCamera: CursorFollowCameraState,
-			) => resolveSceneZoomTarget({ ...options, timeMs, cursorTimeMs, cursorFollowCamera });
+			) =>
+				resolveSceneZoomTarget({
+					...options,
+					timeMs,
+					cursorTimeMs,
+					cursorFollowCamera,
+					coverFollowScale: webcamFollowCursor
+						? getSplitFollowScale({
+								stageWidth: stageSizeRef.current.width,
+								stageHeight: stageSizeRef.current.height,
+								splitBandFrac:
+									webcamLayout === "split" ? webcamSplitHeight / 100 : 0,
+								videoWidth: videoSizeRef.current.width,
+								videoHeight: videoSizeRef.current.height,
+							})
+						: undefined,
+				});
+
 			const target =
 				pose?.target ??
 				resolveTarget(
@@ -325,6 +353,16 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 								zoomProgress: previousTarget.progress,
 								focusX: previousFocus.cx,
 								focusY: previousFocus.cy,
+								center: webcamCoverFit
+									? {
+											x:
+												baseMaskRef.current.x +
+												baseMaskRef.current.width / 2,
+											y:
+												baseMaskRef.current.y +
+												baseMaskRef.current.height / 2,
+										}
+									: undefined,
 							}),
 							deltaMs: frameSample.deltaMs,
 						}
@@ -352,6 +390,12 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 					deltaMs,
 					snap: motionMode === "snap",
 					zoomSmoothness: zoomSmoothnessRef.current,
+					center: webcamCoverFit
+						? {
+								x: baseMaskRef.current.x + baseMaskRef.current.width / 2,
+								y: baseMaskRef.current.y + baseMaskRef.current.height / 2,
+							}
+						: undefined,
 					tuning: {
 						stiffnessMultiplier: cameraSpringStiffnessMultiplierRef.current,
 						dampingMultiplier: cameraSpringDampingMultiplierRef.current,
@@ -470,6 +514,11 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 		springScaleRef,
 		springXRef,
 		springYRef,
+		webcamLayout,
+		webcamSplitHeight,
+		webcamCoverFit,
+		webcamFollowCursor,
+		videoSizeRef,
 		cursorOverlayRef,
 		showCursorRef,
 		updatePreviewTextureRef,

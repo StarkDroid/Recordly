@@ -1,9 +1,15 @@
 import { computeCameraTransform } from "@/components/video-editor/videoPlayback/cameraTransform";
 import {
 	computePaddedLayout,
+	getSplitFollowScale,
 	scalePreviewBorderRadius,
 } from "@/components/video-editor/videoPlayback/layoutUtils";
 import { resolveSceneZoomTarget } from "@/components/video-editor/videoPlayback/sceneMotion";
+import {
+	getWebcamCoverFit,
+	getWebcamSplitBandFrac,
+	isWebcamCursorFollowEnabled,
+} from "@/components/video-editor/webcamOverlay";
 import { drawSquircleOnGraphics } from "@/lib/geometry/squircle";
 import type { LegacyFrameRendererContext } from "./legacyFrameRendererContext";
 
@@ -34,6 +40,8 @@ export function updateLayout(
 		cropRegion,
 		videoWidth,
 		videoHeight,
+		splitBandFrac: getWebcamSplitBandFrac(context.config.webcam),
+		coverFit: getWebcamCoverFit(context.config.webcam),
 	});
 
 	context.videoSprite.scale.set(layout.scale);
@@ -108,6 +116,15 @@ export function updateAnimationState(
 		cursorTelemetry: context.config.cursorTelemetry,
 		cursorFollowCamera: context.cursorFollowCamera,
 		sourceCrop: context.config.cropRegion,
+		coverFollowScale: isWebcamCursorFollowEnabled(context.config.webcam)
+			? getSplitFollowScale({
+					stageWidth: context.layoutCache.stageSize.width,
+					stageHeight: context.layoutCache.stageSize.height,
+					splitBandFrac: getWebcamSplitBandFrac(context.config.webcam) ?? 0,
+					videoWidth: context.layoutCache.videoSize.width,
+					videoHeight: context.layoutCache.videoSize.height,
+				})
+			: undefined,
 	});
 
 	const state = context.animationState;
@@ -134,6 +151,12 @@ export function updateAnimationState(
 		deltaMs,
 		snap: context.config.zoomClassicMode,
 		zoomSmoothness: context.config.zoomSmoothness,
+		center: getWebcamCoverFit(context.config.webcam)
+			? {
+					x: context.layoutCache.maskRect.x + context.layoutCache.maskRect.width / 2,
+					y: context.layoutCache.maskRect.y + context.layoutCache.maskRect.height / 2,
+				}
+			: undefined,
 		tuning: {
 			stiffnessMultiplier: context.config.cameraSpringStiffnessMultiplier,
 			dampingMultiplier: context.config.cameraSpringDampingMultiplier,

@@ -8,10 +8,7 @@ import {
 } from "react";
 import { getErrorMessage } from "@/hooks/recordingError";
 import { acquireWebcamCapture, type WebcamCapture } from "../../../hooks/webcamCapture";
-import {
-	loadEditorPreferences,
-	saveEditorPreferences,
-} from "../../video-editor/editorPreferences";
+import { loadEditorPreferences, saveEditorPreferences } from "../../video-editor/editorPreferences";
 import { canShowFloatingWebcamPreview } from "../floatingWebcamPreview";
 import { useWebcamPreviewGeometry } from "./useWebcamPreviewGeometry";
 import { useWebcamPreviewPointer } from "./useWebcamPreviewPointer";

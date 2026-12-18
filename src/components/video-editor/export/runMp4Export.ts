@@ -2,6 +2,7 @@ import { toast } from "@/components/ui/toast";
 import { translate } from "@/i18n/runtime";
 import { exportCloudVideo } from "@/lib/exporter/cloudVideoExporter";
 import { getMp4ExportBitrate } from "@/lib/exporter/exportBitrate";
+import { resolveExportLoudnessTargetLufs } from "@/lib/exporter/loudness";
 import { exportMp4WithRecovery } from "@/lib/exporter/modernExportRecovery";
 import { DEFAULT_MP4_CODEC } from "@/lib/exporter/mp4Support";
 import { getCloudShareBitrate } from "../cloud/shareBitrate";
@@ -118,6 +119,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 		sharing
 			? { pipelineModel: "modern", backendPreference: "breeze" }
 			: { pipelineModel, backendPreference },
+		...(options?.aspectRatio ? ([options.aspectRatio] as const) : []),
 	);
 	if (exportWasCancelled()) return { exit: true };
 	const { width: exportWidth, height: exportHeight } = supportedSourceDimensions;
@@ -204,6 +206,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 		sourceAudioFallbackStartDelayMsByPath: audio.sourceAudioFallbackStartDelayMsByPath,
 		sourceAudioTrackSettings: sourceAudioTrackSettingsForExport,
 		sourceAudioTrackSettingsByClip: timeline.sourceAudioTrackSettingsByClip,
+		loudnessTargetLufs: resolveExportLoudnessTargetLufs(settings.loudnessNormalization),
 	};
 
 	// Start where this device last needed to be, instead of rediscovering each fallback.
@@ -275,7 +278,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 			: undefined;
 
 	if (result.success && (result.blob || result.tempFilePath)) {
-		const fileName = getExportFileName(input.projectName, "mp4");
+		const fileName = options?.fileName ?? getExportFileName(input.projectName, "mp4");
 		if (options?.destination === "share") {
 			diagnostics.stage("prepare-share-file");
 			if (result.tempFilePath) return { exit: true, path: result.tempFilePath };
@@ -317,6 +320,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 				outputPath: smokeExportConfig.enabled
 					? smokeExportConfig.outputPath
 					: (options?.agentOutputPath ?? null),
+				besidePath: options?.saveBesidePath,
 				captionSidecar: sidecarForThisExport,
 			});
 			if (exportWasCancelled()) {
@@ -344,6 +348,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 					: (options?.agentOutputPath ?? null),
 				sidecarForThisExport,
 				diagnostics,
+				...(options?.saveBesidePath ? ([options.saveBesidePath] as const) : []),
 			);
 			if (exportWasCancelled()) {
 				await discardCancelledTemp(blobSave.pendingSave);
@@ -414,6 +419,7 @@ export async function runMp4Export(context: ExportBranchContext): Promise<Export
 			recordSuccessfulExport();
 			showCaptionSidecarWarning(saveResult);
 			setExportedFilePath(saveResult.path);
+			options?.onSaved?.(saveResult.path);
 			if (options?.agentOutputPath) return { exit: true, path: saveResult.path };
 			if (smokeExportConfig.enabled) {
 				window.close();

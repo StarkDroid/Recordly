@@ -438,6 +438,7 @@ export function EditorShell(props: Props) {
 						exportSession={exportSession}
 						exportDimensions={exportDimensions}
 						exportStatus={exportStatus}
+						aspectRatio={ui.aspectRatio}
 						hasCaptionsForSidecar={hasCaptionsForSidecar}
 						nvidiaCudaExportAvailable={nvidiaCudaExportAvailable}
 						experimentalNvidiaCudaExport={experimentalNvidiaCudaExport}
@@ -553,6 +554,7 @@ export function EditorShell(props: Props) {
 								addMenuTriggerRef={addMenuTriggerRef}
 								onOpenClips={() => library.setOpen(true)}
 								onImportVideoFile={() => void library.importVideoFile()}
+								onIdleClipEdit={clipCommands.handleIdleClipEdit}
 								canImportVideoFile={
 									Boolean(project.videoSourcePath) &&
 									!library.busy &&

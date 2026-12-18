@@ -253,6 +253,11 @@
 		"webcamCustomPosition": "Özel konum",
 		"webcamHorizontal": "Yatay",
 		"webcamVertical": "Dikey",
+		"webcamLayout": "Layout",
+		"followCursor": "Follow cursor",
+		"webcamLayoutOverlay": "Overlay",
+		"webcamLayoutSplit": "Split",
+		"webcamSplitHeight": "Split height",
 		"webcamMargin": "Kenar Payı"
 	},
 	"sections": {
@@ -405,6 +410,7 @@
 		"loadProject": "Projeyi Yükle",
 		"saveProject": "Projeyi Kaydet",
 		"exportVideo": "{{format}} Dışa Aktar",
+		"exportVideos": "{{count}} videoyu dışa aktar",
 		"reportBug": "Hata Bildir",
 		"starOnGithub": "GitHub'da Yıldızla",
 		"estimatedFileSize": "Tahmini dosya boyutu",
@@ -425,6 +431,13 @@
 			"title": "Altyazı dosyasını dışa aktar",
 			"hint": "Dışa aktarılan videonuzun yanına .srt ve .vtt dosyalarını kaydedin."
 		},
+		"loudness": {
+			"title": "Ses yüksekliği",
+			"off": "Kapalı",
+			"social": "Sosyal medya",
+			"podcast": "Podcast",
+			"hint": "Ses seviyesini seçilen hedefe göre dengeler ve tepe noktalarını -1 dBTP altında tutar."
+		},
 		"size": "Boyut",
 		"optimizeTargetHint": "Renkleri ve çözünürlüğü azaltarak %90 daha küçük boyutu hedefler. Gerçek boyut farklılık gösterebilir.",
 		"optimizeSize": "Boyutu optimize et",
@@ -438,6 +451,12 @@
 			"fast": "Hızlı",
 			"balanced": "Dengeli",
 			"quality": "Kalite"
+		},
+		"aspectRatios": {
+			"title": "En boy oranları",
+			"current": "{{ratio}} (geçerli)",
+			"auto": "Otomatik",
+			"hint": "Her ek oran, ilk dosyanın yanına adında oran bulunan ayrı bir dosya olarak kaydedilir."
 		}
 	},
 	"audio": {

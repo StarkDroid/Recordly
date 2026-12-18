@@ -24,9 +24,9 @@ import {
 	setPendingCursorSamples,
 	windowsNativeCaptureActive,
 } from "../../state";
+import { closeDrawingOverlay, setRecordingDrawingShortcutActive } from "../drawingOverlay";
 import { recordingFocus } from "../focus";
 import { isLinuxPortalCaptureActive } from "../linuxPortal";
-import { closeDrawingOverlay, setRecordingDrawingShortcutActive } from "../drawingOverlay";
 import { setRecordingZoomShortcutActive } from "../zoomShortcut";
 
 import type { RecordingHandlerContext } from "./handlerContext";

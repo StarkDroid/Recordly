@@ -3,6 +3,8 @@ import {
 	ANNOTATION_ROW_PREFIX,
 	AUDIO_ROW_ID,
 	AUDIO_ROW_PREFIX,
+	ZOOM_ROW_ID,
+	ZOOM_ROW_PREFIX,
 } from "./constants";
 
 export function getAnnotationTrackRowId(trackIndex: number) {
@@ -36,5 +38,24 @@ export function getAudioTrackIndex(rowId: string) {
 	}
 
 	const parsed = Number.parseInt(rowId.slice(AUDIO_ROW_PREFIX.length), 10);
+	return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+}
+
+/** Track 0 keeps the historical bare row id so single-track projects are unchanged. */
+export function getZoomTrackRowId(trackIndex: number) {
+	const track = Math.max(0, Math.floor(trackIndex));
+	return track === 0 ? ZOOM_ROW_ID : `${ZOOM_ROW_PREFIX}${track}`;
+}
+
+export function isZoomTrackRowId(rowId: string) {
+	return rowId === ZOOM_ROW_ID || rowId.startsWith(ZOOM_ROW_PREFIX);
+}
+
+export function getZoomTrackIndex(rowId: string) {
+	if (rowId === ZOOM_ROW_ID) {
+		return 0;
+	}
+
+	const parsed = Number.parseInt(rowId.slice(ZOOM_ROW_PREFIX.length), 10);
 	return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
 }

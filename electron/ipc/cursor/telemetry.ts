@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
-import { type DrawingStroke, normalizeDrawingStrokes } from "../../../src/shared/drawingStrokes";
 import { isCursorVisualType } from "../../../src/shared/cursorVisualTypes";
+import { type DrawingStroke, normalizeDrawingStrokes } from "../../../src/shared/drawingStrokes";
 import {
 	CURSOR_SAMPLE_INTERVAL_MS,
 	CURSOR_TELEMETRY_VERSION,
@@ -11,7 +11,6 @@ import {
 	LINUX_PORTAL_SCREEN_SOURCE_ID,
 } from "../register/sourceMapping";
 import { getSourceArea } from "../sourceArea";
-import { parseJsonWithByteOrderMark } from "../utils";
 import {
 	activeCursorSamples,
 	currentCursorVisualType,
@@ -34,7 +33,7 @@ import {
 	windowsWindowCaptureSize,
 } from "../state";
 import type { CursorInteractionType, CursorTelemetryPoint, CursorVisualType } from "../types";
-import { getScreen, getTelemetryPathForVideo } from "../utils";
+import { getScreen, getTelemetryPathForVideo, parseJsonWithByteOrderMark } from "../utils";
 
 let activeRecordingZoomMarkers: CursorTelemetryPoint[] = [];
 let activeRecordingDrawings: DrawingStroke[] = [];

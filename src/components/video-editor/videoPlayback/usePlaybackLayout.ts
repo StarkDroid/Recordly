@@ -38,6 +38,9 @@ export type usePlaybackLayoutInput = Pick<
 	| "selectedZoomIdRef"
 	| "zoomRegionsRef"
 	| "applyWebcamBubbleLayout"
+	| "webcamLayout"
+	| "webcamSplitHeight"
+	| "webcamCoverFit"
 	| "animationStateRef"
 	| "annotationFrameStore"
 	| "motionBlurStateRef"
@@ -78,6 +81,9 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 		selectedZoomIdRef,
 		zoomRegionsRef,
 		applyWebcamBubbleLayout,
+		webcamLayout,
+		webcamSplitHeight,
+		webcamCoverFit,
 		animationStateRef,
 		annotationFrameStore,
 		motionBlurStateRef,
@@ -202,6 +208,8 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 			borderRadius,
 			padding,
 			frameInsets: null,
+			splitBandFrac: webcamLayout === "split" ? webcamSplitHeight / 100 : undefined,
+			coverFit: webcamCoverFit,
 			resolution: (window.devicePixelRatio || 1) * previewResolutionScaleRef.current,
 		});
 
@@ -283,6 +291,9 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 		cropRegion,
 		borderRadius,
 		padding,
+		webcamLayout,
+		webcamSplitHeight,
+		webcamCoverFit,
 		applyWebcamBubbleLayout,
 		syncPreviewMotionBlurQuality,
 		containerRef,

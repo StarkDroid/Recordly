@@ -232,6 +232,11 @@
 		"webcamCustomPosition": "カスタム位置",
 		"webcamHorizontal": "水平",
 		"webcamVertical": "垂直",
+		"webcamLayout": "Layout",
+		"followCursor": "Follow cursor",
+		"webcamLayoutOverlay": "Overlay",
+		"webcamLayoutSplit": "Split",
+		"webcamSplitHeight": "Split height",
 		"webcamMargin": "マージン",
 		"webcamVideo": "ウェブカメラの動画",
 		"webcamSource": "ウェブカメラのソース",
@@ -405,6 +410,7 @@
 		"loadProject": "プロジェクトを開く",
 		"saveProject": "プロジェクトを保存",
 		"exportVideo": "{{format}}を書き出し",
+		"exportVideos": "{{count}} 本の動画を書き出し",
 		"reportBug": "不具合を報告",
 		"starOnGithub": "GitHubでスターを付ける",
 		"estimatedFileSize": "推定ファイルサイズ",
@@ -425,6 +431,13 @@
 			"title": "字幕ファイルを書き出し",
 			"hint": "書き出した動画と同じ場所に.srtと.vttファイルを保存します。"
 		},
+		"loudness": {
+			"title": "ラウドネス",
+			"off": "オフ",
+			"social": "SNS",
+			"podcast": "ポッドキャスト",
+			"hint": "選択した目標に合わせて音量をそろえ、ピークを -1 dBTP 以下に抑えます。"
+		},
 		"size": "サイズ",
 		"optimizeTargetHint": "色数と解像度を減らし、90%のサイズ削減を目指します。実際のサイズは異なる場合があります。",
 		"optimizeSize": "サイズを最適化",
@@ -438,6 +451,12 @@
 			"fast": "速度優先",
 			"balanced": "バランス",
 			"quality": "画質優先"
+		},
+		"aspectRatios": {
+			"title": "アスペクト比",
+			"current": "{{ratio}}（現在）",
+			"auto": "自動",
+			"hint": "追加したアスペクト比ごとに、最初のファイルと同じ場所へ比率入りの名前で個別に保存されます。"
 		}
 	},
 	"audio": {

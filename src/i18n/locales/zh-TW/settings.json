@@ -214,6 +214,11 @@
 		"webcamCustomPosition": "自訂位置",
 		"webcamHorizontal": "水平",
 		"webcamVertical": "垂直",
+		"webcamLayout": "Layout",
+		"followCursor": "Follow cursor",
+		"webcamLayoutOverlay": "Overlay",
+		"webcamLayoutSplit": "Split",
+		"webcamSplitHeight": "Split height",
 		"webcamMargin": "邊距",
 		"webcamVideo": "攝影機影片",
 		"webcamSource": "網路攝影機來源",
@@ -387,6 +392,7 @@
 		"loadProject": "載入專案",
 		"saveProject": "儲存專案",
 		"exportVideo": "匯出 {{format}}",
+		"exportVideos": "匯出 {{count}} 部影片",
 		"reportBug": "回報錯誤",
 		"starOnGithub": "在 GitHub 給星",
 		"estimatedFileSize": "預估檔案大小",
@@ -407,6 +413,13 @@
 			"title": "匯出字幕檔案",
 			"hint": "將 .srt 和 .vtt 檔案儲存至匯出影片所在的資料夾。"
 		},
+		"loudness": {
+			"title": "響度",
+			"off": "關閉",
+			"social": "社群媒體",
+			"podcast": "Podcast",
+			"hint": "將音量統一到所選目標，並將峰值控制在 -1 dBTP 以下。"
+		},
 		"size": "大小",
 		"optimizeTargetHint": "透過減少顏色和降低解析度，目標是將大小縮減 90%。實際大小可能有所不同。",
 		"optimizeSize": "最佳化大小",
@@ -420,6 +433,12 @@
 			"fast": "快速",
 			"balanced": "平衡",
 			"quality": "畫質"
+		},
+		"aspectRatios": {
+			"title": "長寬比",
+			"current": "{{ratio}}（目前）",
+			"auto": "自動",
+			"hint": "每個額外的長寬比都會另存為獨立檔案，放在第一個檔案旁，檔名包含該比例。"
 		}
 	},
 	"audio": {

@@ -11,6 +11,7 @@ import { RecordlyMark } from "@/components/ui/RecordlyMark";
 import type { useI18n } from "@/contexts/I18nContext";
 import { LOCAL_MODE } from "@/lib/localMode";
 import { captureProjectThumbnailCanvas } from "@/lib/projectThumbnailCanvas";
+import type { AspectRatio } from "@/utils/aspectRatioUtils";
 import { uiSpring } from "@/lib/uiSpring";
 import { CloudShareButton } from "../cloud/CloudShareButton";
 import { getProjectShare, isProjectShareStale } from "../cloud/projectShareLinks";
@@ -35,6 +36,7 @@ type Props = {
 	exportSession: ReturnType<typeof useExportSession>;
 	exportDimensions: ReturnType<typeof useExportDimensions>;
 	exportStatus: ReturnType<typeof useExportStatusViewModel>;
+	aspectRatio?: AspectRatio;
 	hasCaptionsForSidecar: boolean;
 	nvidiaCudaExportAvailable: boolean;
 	experimentalNvidiaCudaExport: boolean;
@@ -231,6 +233,8 @@ export function EditorExportMenu(props: Props) {
 			onExportEncodingModeChange={setExportEncodingMode}
 			mp4FrameRate={mp4FrameRate}
 			onMp4FrameRateChange={setMp4FrameRate}
+			loudnessNormalization={exportSettings.loudnessNormalization}
+			onLoudnessNormalizationChange={exportSettings.setLoudnessNormalization}
 			exportPipelineModel={exportPipelineModel}
 			experimentalNvidiaCudaExport={experimentalNvidiaCudaExport && nvidiaCudaExportAvailable}
 			onExperimentalNvidiaCudaExportChange={setExperimentalNvidiaCudaExport}
@@ -250,6 +254,9 @@ export function EditorExportMenu(props: Props) {
 			includeCaptionSidecar={includeCaptionSidecar}
 			onIncludeCaptionSidecarChange={setIncludeCaptionSidecar}
 			mp4OutputDimensions={mp4OutputDimensions}
+			currentAspectRatio={props.aspectRatio}
+			extraAspectRatios={exportSettings.extraExportAspectRatios}
+			onExtraAspectRatiosChange={exportSettings.setExtraExportAspectRatios}
 			onExport={() => {
 				captureThumbnail();
 				handleStartExportFromDropdown();

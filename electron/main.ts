@@ -49,10 +49,10 @@ import {
 	registerIpcHandlers,
 } from "./ipc/handlers";
 import { prewarmMonitorHandles } from "./ipc/monitorResolver";
+import { setRecordingDrawingShortcutActive } from "./ipc/recording/drawingOverlay";
 import { pruneOrphanProjectThumbnails } from "./ipc/project/manager";
 import { recordingFocus } from "./ipc/recording/focus";
 import { clearRecordingTrashUndo } from "./ipc/recording/library";
-import { setRecordingDrawingShortcutActive } from "./ipc/recording/drawingOverlay";
 import { setRecordingZoomShortcutActive } from "./ipc/recording/zoomShortcut";
 import {
 	drainAppProcessDiagnostics,

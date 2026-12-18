@@ -18,7 +18,9 @@ function runScript(scriptName) {
 	console.log(`[postinstall] Running npm script: ${scriptName}`);
 	const result = spawnSync(npmInvoker.command, [...npmInvoker.argsPrefix, "run", scriptName], {
 		stdio: "inherit",
-		env: process.env,
+		// Nested npm scripts get their own `npm_lifecycle_event`, so pass an
+		// explicit flag that lets them know they still run as part of install.
+		env: { ...process.env, RECORDLY_POSTINSTALL: "1" },
 		shell: npmInvoker.shell,
 	});
 

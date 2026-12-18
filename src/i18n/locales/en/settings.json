@@ -257,6 +257,11 @@
 		"webcamCustomPosition": "Custom position",
 		"webcamHorizontal": "Horizontal",
 		"webcamVertical": "Vertical",
+		"webcamLayout": "Layout",
+		"followCursor": "Follow cursor",
+		"webcamLayoutOverlay": "Overlay",
+		"webcamLayoutSplit": "Split",
+		"webcamSplitHeight": "Split height",
 		"webcamMargin": "Margin"
 	},
 	"sections": {
@@ -409,6 +414,7 @@
 		"loadProject": "Load Project",
 		"saveProject": "Save Project",
 		"exportVideo": "Export {{format}}",
+		"exportVideos": "Export {{count}} videos",
 		"reportBug": "Report Bug",
 		"starOnGithub": "Star on GitHub",
 		"estimatedFileSize": "Estimated file size",
@@ -429,6 +435,13 @@
 			"title": "Export captions file",
 			"hint": "Save .srt and .vtt files next to your exported video."
 		},
+		"loudness": {
+			"title": "Loudness",
+			"off": "Off",
+			"social": "Social",
+			"podcast": "Podcast",
+			"hint": "Evens out audio volume for the selected target and keeps peaks below -1 dBTP."
+		},
 		"size": "Size",
 		"optimizeTargetHint": "Targets 90% smaller by reducing colors and resolution. Actual size may vary.",
 		"optimizeSize": "Optimize size",
@@ -442,6 +455,12 @@
 			"fast": "Fast",
 			"balanced": "Balanced",
 			"quality": "Quality"
+		},
+		"aspectRatios": {
+			"title": "Aspect ratios",
+			"current": "{{ratio}} (current)",
+			"auto": "Auto",
+			"hint": "Each extra ratio is saved as its own file next to the first one, named with the ratio."
 		}
 	},
 	"audio": {

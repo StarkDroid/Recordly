@@ -11,6 +11,7 @@ import {
 	type ZoomRegion,
 } from "../types";
 import { getZoomFocusSpace } from "../videoPlayback/focusUtils";
+import { assignZoomTrackIndex } from "../videoPlayback/zoomRegionUtils";
 
 interface UseZoomRegionCommandsParams {
 	setSelectedClipId: Dispatch<SetStateAction<string | null>>;
@@ -72,7 +73,10 @@ export function useZoomRegionCommands({
 				// Mode describes camera tracking behavior, not how the region was created.
 				mode: "auto",
 			};
-			setZoomRegions((current) => [...current, newRegion]);
+			setZoomRegions((current) => [
+				...current,
+				{ ...newRegion, trackIndex: assignZoomTrackIndex(current, newRegion) },
+			]);
 			setSelectedZoomId(id);
 			setSelectedAnnotationId(null);
 			setSelectedClipId(null);
@@ -100,14 +104,17 @@ export function useZoomRegionCommands({
 				focusSpace: "source",
 				mode,
 			};
-			setZoomRegions((current) => [...current, newRegion]);
+			setZoomRegions((current) => [
+				...current,
+				{ ...newRegion, trackIndex: assignZoomTrackIndex(current, newRegion) },
+			]);
 			return newRegion.id;
 		},
 		[nextZoomIdRef, setZoomRegions],
 	);
 
 	const handleZoomSpanChange = useCallback(
-		(id: string, span: Span) => {
+		(id: string, span: Span, trackIndex?: number) => {
 			setZoomRegions((current) =>
 				current.map((region) =>
 					region.id === id
@@ -115,6 +122,7 @@ export function useZoomRegionCommands({
 								...region,
 								startMs: Math.round(span.start),
 								endMs: Math.round(span.end),
+								...(trackIndex !== undefined ? { trackIndex } : {}),
 							}
 						: region,
 				),

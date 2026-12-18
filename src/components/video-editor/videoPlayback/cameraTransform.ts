@@ -59,6 +59,7 @@ export function computeCameraTransform({
 	snap = false,
 	zoomSmoothness,
 	tuning,
+	center,
 }: {
 	target: SceneZoomTarget;
 	stageSize: { width: number; height: number };
@@ -70,6 +71,7 @@ export function computeCameraTransform({
 	snap?: boolean;
 	zoomSmoothness?: number;
 	tuning?: CursorSpringTuning;
+	center?: { x: number; y: number };
 }) {
 	let scale = target.scale;
 	const goal = resolveCameraTargetFocus(target, stageSize, baseMask);
@@ -110,5 +112,6 @@ export function computeCameraTransform({
 		zoomProgress: target.progress,
 		focusX: focus.cx,
 		focusY: focus.cy,
+		center,
 	});
 }

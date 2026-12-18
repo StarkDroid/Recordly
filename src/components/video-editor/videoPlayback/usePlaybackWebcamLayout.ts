@@ -7,15 +7,19 @@ import {
 	DEFAULT_WEBCAM_ROUNDNESS,
 	DEFAULT_WEBCAM_SHADOW,
 	DEFAULT_WEBCAM_SIZE,
+	DEFAULT_WEBCAM_SPLIT_HEIGHT,
 } from "../types";
 import { getWebcamEdgeFeatherPixels } from "../webcamEdgeFeather";
 import {
 	getCropMatchedWebcamHeightPercent,
 	getWebcamClipPath,
 	getWebcamCornerRadiusPx,
+	getWebcamCoverFit,
 	getWebcamCropSourceRect,
+	getWebcamEffectiveShape,
 	getWebcamOverlayDimensionsPx,
 	getWebcamOverlayPosition,
+	isWebcamCursorFollowEnabled,
 	scaleWebcamOverlayPixels,
 } from "../webcamOverlay";
 import { findPreviewClipAtTimelineTime } from "./clipPlayback";
@@ -70,6 +74,11 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 
 	const webcamEnabled = webcam?.enabled ?? false;
 	const webcamShape = webcam?.shape ?? "squircle";
+	const webcamLayout = webcam?.layout;
+	const webcamCoverFit = getWebcamCoverFit(webcam);
+	const webcamFollowCursor = isWebcamCursorFollowEnabled(webcam);
+	const webcamSplitHeight = webcam?.splitHeight ?? DEFAULT_WEBCAM_SPLIT_HEIGHT;
+	const effectiveWebcamShape = getWebcamEffectiveShape(webcamShape, webcamLayout);
 
 	const webcamMargin = webcam?.margin ?? 24;
 
@@ -102,7 +111,7 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 		webcamVideoDimensions?.width,
 		webcamVideoDimensions?.height,
 		webcamCropRegion,
-		webcamShape,
+		effectiveWebcamShape,
 	);
 
 	const webcamCropPreviewContentStyle = useMemo<React.CSSProperties>(() => {
@@ -115,10 +124,16 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 			webcamVideoDimensions.width,
 			webcamVideoDimensions.height,
 		);
+		const splitBandAspect =
+			webcamLayout === "split" && overlayRef.current && overlayRef.current.clientHeight > 0
+				? overlayRef.current.clientWidth /
+					Math.max(1, (overlayRef.current.clientHeight * webcamSplitHeight) / 100)
+				: null;
 		const targetAspect =
-			webcamShape === "circle"
+			splitBandAspect ??
+			(effectiveWebcamShape === "circle"
 				? 1
-				: Math.max(0.01, webcamWidth) / Math.max(0.01, webcamHeight);
+				: Math.max(0.01, webcamWidth) / Math.max(0.01, webcamHeight));
 		const coverScale = Math.max(targetAspect / sw, 1 / sh);
 		const drawWidth = webcamVideoDimensions.width * coverScale;
 		const drawHeight = webcamVideoDimensions.height * coverScale;
@@ -133,7 +148,16 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 			maxWidth: "none",
 			willChange: "left, top, width, height",
 		};
-	}, [webcamCropRegion, webcamHeight, webcamVideoDimensions, webcamWidth, webcamShape]);
+	}, [
+		webcamCropRegion,
+		webcamHeight,
+		webcamVideoDimensions,
+		webcamWidth,
+		effectiveWebcamShape,
+		webcamLayout,
+		webcamSplitHeight,
+		overlayRef,
+	]);
 
 	const applyWebcamBubbleLayout = useCallback(
 		(zoomScale: number) => {
@@ -164,7 +188,7 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 			const scaledMargin = scaleWebcamOverlayPixels(webcamMargin, overlay.clientWidth);
 
 			const scaledDimensions = getWebcamOverlayDimensionsPx({
-				shape: webcamShape,
+				shape: effectiveWebcamShape,
 				containerWidth: overlay.clientWidth,
 				containerHeight: overlay.clientHeight,
 				widthPercent: webcamWidth,
@@ -172,12 +196,14 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 				margin: scaledMargin,
 				zoomScale,
 				reactToZoom: webcamReactToZoom,
+				layout: webcamLayout,
+				splitHeight: webcamSplitHeight,
 			});
 			const scaledRadius = getWebcamCornerRadiusPx(
 				webcamRoundness,
 				scaledDimensions.width,
 				scaledDimensions.height,
-				webcamShape,
+				effectiveWebcamShape,
 			);
 			const { x, y } = getWebcamOverlayPosition({
 				containerWidth: overlay.clientWidth,
@@ -189,6 +215,7 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 				positionX: webcamPositionX,
 				positionY: webcamPositionY,
 				legacyCorner: webcamCorner,
+				layout: webcamLayout,
 			});
 
 			bubble.style.display = "block";
@@ -201,7 +228,7 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 				webcamRoundness,
 				scaledDimensions.width,
 				scaledDimensions.height,
-				webcamShape,
+				effectiveWebcamShape,
 			);
 			const shadowSize = Math.min(scaledDimensions.width, scaledDimensions.height);
 			bubble.style.filter = getWebcamShadowFilter(shadowSize, webcamShadow);
@@ -221,7 +248,7 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 				const contour = getWebcamGlassRimPath({
 					...scaledDimensions,
 					radius: scaledRadius,
-					shape: webcamShape,
+					shape: effectiveWebcamShape,
 				});
 				if (path) {
 					const strokeWidth = String(
@@ -252,7 +279,7 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 							layout: { x, y, ...scaledDimensions, radius: scaledRadius },
 							// Supersample small cameras even on standard-density displays.
 							resolution: Math.max(2, window.devicePixelRatio || 1),
-							shape: webcamShape,
+							shape: effectiveWebcamShape,
 							timeMs: timelineTimeRef.current * 1000,
 							playing: isPlayingRef.current && !isSeekingRef.current,
 							amount: zoomMotionBlurRef.current,
@@ -300,7 +327,9 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 			webcamCorner,
 			webcamRoundness,
 			webcam,
-			webcamShape,
+			effectiveWebcamShape,
+			webcamLayout,
+			webcamSplitHeight,
 			webcamEnabled,
 			webcamMargin,
 			webcamPositionPreset,
@@ -356,5 +385,9 @@ export function usePlaybackWebcamLayout(input: usePlaybackWebcamLayoutInput) {
 		webcamHeight,
 		webcamCropPreviewContentStyle,
 		applyWebcamBubbleLayout,
+		webcamLayout,
+		webcamSplitHeight,
+		webcamCoverFit,
+		webcamFollowCursor,
 	};
 }

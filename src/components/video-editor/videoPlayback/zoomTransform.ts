@@ -44,6 +44,7 @@ interface TransformParams {
 	zoomProgress?: number;
 	focusX: number;
 	focusY: number;
+	center?: { x: number; y: number };
 	isPlaying: boolean;
 	motionBlurAmount?: number;
 	motionBlurTuning?: ZoomMotionBlurTuning;
@@ -68,6 +69,8 @@ interface ZoomTransformGeometry {
 	zoomProgress?: number;
 	focusX: number;
 	focusY: number;
+	/** Point the focus maps to; defaults to the stage center. Split layout uses the screen region center. */
+	center?: { x: number; y: number };
 }
 
 function resetMotionEffects(
@@ -112,6 +115,7 @@ export function computeZoomTransform({
 	zoomProgress = 1,
 	focusX,
 	focusY,
+	center,
 }: ZoomTransformGeometry): AppliedTransform {
 	if (
 		stageSize.width <= 0 ||
@@ -125,8 +129,8 @@ export function computeZoomTransform({
 	const progress = Math.min(1, Math.max(0, zoomProgress));
 	const focusStagePxX = baseMask.x + focusX * baseMask.width;
 	const focusStagePxY = baseMask.y + focusY * baseMask.height;
-	const stageCenterX = stageSize.width / 2;
-	const stageCenterY = stageSize.height / 2;
+	const stageCenterX = center?.x ?? stageSize.width / 2;
+	const stageCenterY = center?.y ?? stageSize.height / 2;
 	const scale = 1 + (zoomScale - 1) * progress;
 	const finalX = stageCenterX - focusStagePxX * zoomScale;
 	const finalY = stageCenterY - focusStagePxY * zoomScale;
@@ -176,6 +180,7 @@ export function applyZoomTransform({
 	zoomProgress = 1,
 	focusX,
 	focusY,
+	center,
 	isPlaying,
 	motionBlurAmount = 0,
 	motionBlurTuning,
@@ -205,6 +210,7 @@ export function applyZoomTransform({
 			zoomProgress,
 			focusX,
 			focusY,
+			center,
 		});
 
 	cameraContainer.scale.set(transform.scale);
