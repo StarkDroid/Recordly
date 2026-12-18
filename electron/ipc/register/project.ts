@@ -1509,7 +1509,12 @@ export function registerProjectHandlers() {
 		const resolved = await resolveApprovedLocalMediaPath(filePath);
 		if (!resolved) {
 			const normalized = path.resolve(filePath);
-			console.warn(`[get-local-media-url] Blocked disallowed path: ${normalized}`);
+			// Missing files are routine: callers probe several companion layouts
+			// (for example .wav and .m4a audio sidecars). Only an existing file
+			// that the policy rejects is worth a warning.
+			if (await fs.stat(normalized).catch(() => null)) {
+				console.warn(`[get-local-media-url] Blocked disallowed path: ${normalized}`);
+			}
 			return { success: false as const };
 		}
 		return { success: true as const, url: buildMediaUrl(baseUrl, resolved) };
