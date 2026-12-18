@@ -1581,9 +1581,11 @@ export function showOnboardingWindow(options?: {
 		win.setBounds(bounds);
 		bringOnboardingWindowForward(win);
 	};
+	// The logo reveal is a launch experience: only the startup path claims it
+	// (see claimStartupIntro). Opening onboarding later, for example from the
+	// dashboard, must not replay it.
 	const playIntro =
-		(process.platform === "darwin" || process.platform === "win32") &&
-		(options?.intro || (!permissionsOnly && !app.isPackaged && options?.preview));
+		(process.platform === "darwin" || process.platform === "win32") && options?.intro === true;
 	const playIntroWithoutPopup = options?.startup && permissionsOnly;
 	if (playIntro) {
 		const intro = startOnboardingIntro(
