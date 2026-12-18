@@ -10,6 +10,7 @@ import { getErrorMessage } from "@/hooks/recordingError";
 import { acquireWebcamCapture, type WebcamCapture } from "../../../hooks/webcamCapture";
 import { loadEditorPreferences, saveEditorPreferences } from "../../video-editor/editorPreferences";
 import { canShowFloatingWebcamPreview } from "../floatingWebcamPreview";
+import { DEFAULT_WEBCAM_SPLIT_HEIGHT } from "../../video-editor/types";
 import { useWebcamPreviewGeometry } from "./useWebcamPreviewGeometry";
 import { useWebcamPreviewPointer } from "./useWebcamPreviewPointer";
 
@@ -55,6 +56,10 @@ export function useWebcamPreviewOverlay({
 	);
 	const webcamPreviewRoundness = webcamPreviewSettings.roundness;
 	const webcamPreviewShape = webcamPreviewSettings.shape;
+	const webcamPreviewLayout = webcamPreviewSettings.layout ?? "overlay";
+	const webcamPreviewSize = webcamPreviewSettings.width ?? webcamPreviewSettings.size;
+	const webcamPreviewSplitHeight =
+		webcamPreviewSettings.splitHeight ?? DEFAULT_WEBCAM_SPLIT_HEIGHT;
 	const updateWebcamPreviewSettings = useCallback(
 		(patch: Partial<typeof webcamPreviewSettings>) => {
 			saveEditorPreferences({ webcam: patch });
@@ -220,6 +225,9 @@ export function useWebcamPreviewOverlay({
 				: null),
 		webcamPreviewRoundness,
 		webcamPreviewShape,
+		webcamPreviewLayout,
+		webcamPreviewSize,
+		webcamPreviewSplitHeight,
 		updateWebcamPreviewSettings,
 		showFloatingWebcamPreview,
 		setShowFloatingWebcamPreview,

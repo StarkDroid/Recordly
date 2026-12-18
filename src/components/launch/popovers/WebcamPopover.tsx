@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/icons";
 import { Slider } from "@/components/ui/slider";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
-import type { WebcamShape } from "../../video-editor/types";
+import type { WebcamLayout, WebcamShape } from "../../video-editor/types";
 import { getWebcamClipPath, getWebcamRoundnessValue } from "../../video-editor/webcamOverlay";
 import { WebcamUnavailable } from "../WebcamUnavailable";
 import { useLaunchPopoverCoordinator } from "./LaunchPopoverCoordinator";
@@ -30,6 +30,11 @@ export function WebcamPopover({
 	roundness,
 	shape,
 	onRoundnessChange,
+	layout,
+	size,
+	splitHeight,
+	onSizeChange,
+	onSplitHeightChange,
 	setWebcamPreviewNode,
 	videoDevices,
 	webcamDeviceId,
@@ -49,6 +54,11 @@ export function WebcamPopover({
 	roundness: number;
 	shape?: WebcamShape;
 	onRoundnessChange?: (roundness: number) => void;
+	layout?: WebcamLayout;
+	size: number;
+	splitHeight: number;
+	onSizeChange?: (size: number) => void;
+	onSplitHeightChange?: (value: number) => void;
 	setWebcamPreviewNode: (node: HTMLVideoElement | null) => void;
 	videoDevices: DeviceOption[];
 	webcamDeviceId?: string;
@@ -138,6 +148,44 @@ export function WebcamPopover({
 							/>
 						</div>
 					)}
+				</div>
+			)}
+			{webcamEnabled && layout === "split" && onSplitHeightChange && (
+				<div className="space-y-2 px-3 py-2" data-hud-interactive>
+					<div className="flex items-center justify-between text-[11px] font-medium text-[var(--launch-text-muted)]">
+						<span>{appT("settings.effects.webcamSplitHeight", "Split height")}</span>
+						<span className="tabular-nums">{Math.round(splitHeight)}%</span>
+					</div>
+					<Slider
+						aria-label={appT("settings.effects.webcamSplitHeight", "Split height")}
+						min={10}
+						max={90}
+						step={1}
+						value={[splitHeight]}
+						onValueChange={([value]) => {
+							const next = Math.max(10, Math.min(90, Number(value) || 0));
+							onSplitHeightChange(next);
+						}}
+					/>
+				</div>
+			)}
+			{webcamEnabled && layout !== "split" && onSizeChange && (
+				<div className="space-y-2 px-3 py-2" data-hud-interactive>
+					<div className="flex items-center justify-between text-[11px] font-medium text-[var(--launch-text-muted)]">
+						<span>{appT("settings.effects.webcamWidth", "Webcam size")}</span>
+						<span className="tabular-nums">{Math.round(size)}%</span>
+					</div>
+					<Slider
+						aria-label={appT("settings.effects.webcamWidth", "Webcam size")}
+						min={10}
+						max={100}
+						step={1}
+						value={[size]}
+						onValueChange={([value]) => {
+							const next = Math.max(10, Math.min(100, Number(value) || 0));
+							onSizeChange(next);
+						}}
+					/>
 				</div>
 			)}
 			{webcamEnabled && onRoundnessChange && (
