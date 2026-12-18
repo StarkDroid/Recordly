@@ -6,6 +6,8 @@ import { autoUpdater } from "electron-updater";
 import { USER_DATA_PATH } from "./appPaths";
 import { readAppSetting, writeAppSetting } from "./appSettingsStore";
 import { nativeNumber, nativeT } from "./nativeI18n";
+import { readPackagedRelease } from "./packagedRelease";
+import { findReleaseUpdateFeed } from "./releaseVersions";
 import { getUpdateChannelConfiguration } from "./updateChannel";
 import {
 	type PreparedWindowsUpdate,
@@ -19,6 +21,7 @@ const INITIAL_UPDATE_CHECK_DELAY_MS = 1500;
 export const UPDATE_REMINDER_DELAY_MS = 3 * 60 * 60 * 1000;
 const AUTO_UPDATES_DISABLED = process.env.RECORDLY_DISABLE_AUTO_UPDATES === "1";
 const UPDATE_FEED_URL_OVERRIDE = process.env.RECORDLY_UPDATE_FEED_URL?.trim() ?? "";
+const packagedRelease = app.isPackaged ? readPackagedRelease(process.resourcesPath) : null;
 const UPDATER_LOG_PATH =
 	process.env.RECORDLY_UPDATER_LOG_PATH?.trim() || path.join(USER_DATA_PATH, "updater.log");
 const DEV_UPDATE_PREVIEW_VERSION = "9.9.9";
@@ -83,8 +86,8 @@ type UpdateToastSender = (
 type UpdateActionResult = { success: boolean; message?: string; code?: "restart-blocked" };
 
 let updaterInitialized = false;
-let updateCheckInProgress = false;
-let manualCheckRequested = false;
+let updateCheckInProgress: Promise<void> | undefined;
+let menuCheckInProgress = false;
 let periodicCheckTimer: NodeJS.Timeout | null = null;
 let initialCheckTimer: NodeJS.Timeout | null = null;
 let deferredReminderTimer: NodeJS.Timeout | null = null;
@@ -147,7 +150,7 @@ function writeUpdaterLog(message: string, detail?: unknown) {
 }
 
 function configureUpdateFeed() {
-	if (!UPDATE_FEED_URL_OVERRIDE) {
+	if (!UPDATE_FEED_URL_OVERRIDE || packagedRelease?.official) {
 		writeUpdaterLog("Using published GitHub update feed.");
 		return;
 	}
@@ -160,9 +163,17 @@ function configureUpdateFeed() {
 	writeUpdaterLog(`Using overridden update feed: ${UPDATE_FEED_URL_OVERRIDE}`);
 }
 
+export function isOfficialRelease() {
+	return packagedRelease?.official === true;
+}
+
 export function getExperimentalUpdatesEnabled() {
-	if (process.windowsStore) return false;
+	if (!supportsExperimentalUpdates()) return false;
 	return readAppSetting(EXPERIMENTAL_UPDATES_SETTING_KEY) === true;
+}
+
+export function supportsExperimentalUpdates() {
+	return isAutoUpdateFeatureEnabled() && !packagedRelease?.official && !process.mas;
 }
 
 export function getAutomaticUpdateDownloadsEnabled() {
@@ -183,7 +194,10 @@ export function setAutomaticUpdateDownloadsEnabled(
 
 function applyExperimentalUpdatesPreference() {
 	const enabled = getExperimentalUpdatesEnabled();
-	const { channel, allowPrerelease, allowDowngrade } = getUpdateChannelConfiguration(enabled);
+	const { channel, allowPrerelease, allowDowngrade } = getUpdateChannelConfiguration(
+		enabled,
+		packagedRelease?.official,
+	);
 	autoUpdater.channel = channel;
 	autoUpdater.allowPrerelease = allowPrerelease;
 	// Changing channels enables downgrades inside electron-updater. Recordly never
@@ -209,11 +223,11 @@ function recheckChangedChannel() {
 }
 
 export function setExperimentalUpdatesEnabled(enabled: boolean) {
-	if (process.windowsStore) return false;
+	if (!supportsExperimentalUpdates()) return false;
 	writeAppSetting(EXPERIMENTAL_UPDATES_SETTING_KEY, enabled);
 	applyExperimentalUpdatesPreference();
 	skippedVersion = null;
-	channelRecheckRequested = downloadInProgress || updateCheckInProgress;
+	channelRecheckRequested = downloadInProgress || Boolean(updateCheckInProgress);
 	if (
 		!enabled &&
 		(isExperimentalVersion(availableVersion) || isExperimentalVersion(pendingDownloadedVersion))
@@ -236,7 +250,9 @@ function canUseAutoUpdates() {
 
 export function isAutoUpdateFeatureEnabled() {
 	// Store packages must never replace themselves with the direct-download installer.
-	return !AUTO_UPDATES_DISABLED && !process.windowsStore;
+	return (
+		!AUTO_UPDATES_DISABLED && !process.windowsStore && Boolean(packagedRelease?.hasUpdateFeed)
+	);
 }
 
 function getDialogWindow(getMainWindow: () => BrowserWindow | null) {
@@ -552,6 +568,7 @@ export function installDownloadedUpdateNow(sendToRenderer?: UpdateToastSender) {
 			writeUpdaterLog("Could not activate the prepared Windows update.", error);
 			preparedWindowsUpdate.cancel();
 			preparedWindowsUpdate = undefined;
+			publishDownloadedUpdate(pendingDownloadedVersion, sendToRenderer);
 			return { success: false, message: nativeT("updatePreparationFailed") };
 		}
 		preparedWindowsUpdate = undefined;
@@ -994,6 +1011,33 @@ async function showUpdateErrorDialog(
 	});
 }
 
+// The tray and Help menu have no inline status, and a hidden renderer can
+// accept a toast without displaying it. Give these checks a native result.
+export async function checkForUpdatesFromMenu(getMainWindow: () => BrowserWindow | null) {
+	if (menuCheckInProgress) return;
+	menuCheckInProgress = true;
+	try {
+		await checkForAppUpdates(getMainWindow, { manual: true });
+		if (!canUseAutoUpdates()) return;
+		const { status, detail, availableVersion: version } = getUpdateStatusSummary();
+		if (status === "ready" && version) {
+			await showDownloadedUpdateDialog(getMainWindow, version);
+		} else if (status === "available" && version) {
+			await showAvailableUpdateDialog(getMainWindow, version, updaterSender);
+		} else if (status === "error") {
+			await showMessageBox(getMainWindow, {
+				type: "error",
+				message: nativeT("updateFailed"),
+				detail,
+			});
+		} else if (detail) {
+			await showMessageBox(getMainWindow, { type: "info", message: detail });
+		}
+	} finally {
+		menuCheckInProgress = false;
+	}
+}
+
 export async function checkForAppUpdates(
 	getMainWindow: () => BrowserWindow | null,
 	options?: { manual?: boolean },
@@ -1011,29 +1055,64 @@ export async function checkForAppUpdates(
 				type: "info",
 				title: nativeT("updatesDisabled"),
 				message: nativeT("packagedOnly"),
-				detail: AUTO_UPDATES_DISABLED ? nativeT("disabledBuild") : nativeT("devMetadata"),
+				detail: app.isPackaged ? nativeT("disabledBuild") : nativeT("devMetadata"),
 			});
 		}
 		return;
 	}
 
-	if (updateCheckInProgress || downloadInProgress || pendingDownloadedVersion) {
+	if (options?.manual) skippedVersion = null;
+	if (updateCheckInProgress) return updateCheckInProgress;
+	if (downloadInProgress || pendingDownloadedVersion) {
 		writeUpdaterLog("Skipped update check because a previous check is still running.");
 		return;
 	}
 
-	manualCheckRequested = Boolean(options?.manual);
-	updateCheckInProgress = true;
-	applyExperimentalUpdatesPreference();
+	// Keep menu callers joined until the result belongs to the selected channel.
+	updateCheckInProgress = (async () => {
+		await runUpdateCheck(Boolean(options?.manual));
+		while (channelRecheckRequested && !downloadInProgress && !pendingDownloadedVersion) {
+			await new Promise<void>((resolve) => setImmediate(resolve));
+			if (downloadInProgress || pendingDownloadedVersion) break;
+			channelRecheckRequested = false;
+			await runUpdateCheck(Boolean(options?.manual));
+		}
+	})();
+	try {
+		await updateCheckInProgress;
+	} finally {
+		updateCheckInProgress = undefined;
+		recheckChangedChannel();
+	}
+}
+
+async function runUpdateCheck(manual: boolean) {
+	const experimental = applyExperimentalUpdatesPreference();
 	setUpdateStatusSummary({ status: "checking", detail: nativeT("checkingUpdates") });
-	writeUpdaterLog(`Starting ${manualCheckRequested ? "manual" : "automatic"} update check.`);
+	writeUpdaterLog(`Starting ${manual ? "manual" : "automatic"} update check.`);
 
 	try {
+		if (!UPDATE_FEED_URL_OVERRIDE || isOfficialRelease()) {
+			const { channel } = getUpdateChannelConfiguration(experimental, isOfficialRelease());
+			const feed = await findReleaseUpdateFeed(process.platform, process.arch, channel);
+			if (channelRecheckRequested) {
+				return;
+			}
+			if (!feed) {
+				markAppUpToDate(updaterSender);
+				return;
+			}
+			autoUpdater.channel = feed.channel;
+			autoUpdater.allowDowngrade = false;
+			autoUpdater.setFeedURL({
+				provider: "generic",
+				url: feed.url,
+				useMultipleRangeRequest: false,
+			});
+		}
 		await autoUpdater.checkForUpdates();
 		writeUpdaterLog("Update check request completed.");
 	} catch (error) {
-		updateCheckInProgress = false;
-		manualCheckRequested = false;
 		setUpdateStatusSummary({
 			status: "error",
 			availableVersion,
@@ -1041,9 +1120,22 @@ export async function checkForAppUpdates(
 		});
 		writeUpdaterLog("Update check failed.", error);
 		console.error("Auto-update check failed:", error);
-	} finally {
-		recheckChangedChannel();
 	}
+}
+
+function markAppUpToDate(sendToRenderer?: UpdateToastSender) {
+	writeUpdaterLog("No update available.");
+	availableVersion = null;
+	cancelWindowsPreparation();
+	pendingDownloadedVersion = null;
+	downloadInProgress = false;
+	downloadToastDismissed = false;
+	setUpdateStatusSummary({
+		status: "up-to-date",
+		availableVersion: null,
+		detail: nativeT("upToDate", { version: app.getVersion() ?? "" }),
+	});
+	clearVisibleUpdateToast(sendToRenderer);
 }
 
 export function setupAutoUpdates(
@@ -1081,14 +1173,11 @@ export function setupAutoUpdates(
 
 	autoUpdater.on("update-available", (info) => {
 		writeUpdaterLog(`Update available: version=${info.version}`);
-		updateCheckInProgress = false;
 		if (isExperimentalVersion(info.version) && !getExperimentalUpdatesEnabled()) {
-			manualCheckRequested = false;
 			setUpdateStatusSummary({ status: "idle", availableVersion: null, detail: undefined });
 			return;
 		}
 		if (downloadInProgress || pendingDownloadedVersion) {
-			manualCheckRequested = false;
 			return;
 		}
 		availableVersion = info.version;
@@ -1101,35 +1190,21 @@ export function setupAutoUpdates(
 			detail: nativeT("versionAvailable", { version: info.version ?? "" }),
 		});
 		if (skippedVersion === info.version) {
-			manualCheckRequested = false;
 			return;
 		}
 
 		if (getAutomaticUpdateDownloadsEnabled()) {
 			void downloadAvailableUpdate(sendToRenderer);
 		} else if (
+			!menuCheckInProgress &&
 			!emitUpdateToastState(sendToRenderer, createAvailableUpdateToastPayload(info.version))
 		) {
 			void showAvailableUpdateDialog(getMainWindow, info.version, sendToRenderer);
 		}
-		manualCheckRequested = false;
 	});
 
 	autoUpdater.on("update-not-available", () => {
-		writeUpdaterLog("No update available.");
-		updateCheckInProgress = false;
-		availableVersion = null;
-		cancelWindowsPreparation();
-		pendingDownloadedVersion = null;
-		downloadInProgress = false;
-		downloadToastDismissed = false;
-		setUpdateStatusSummary({
-			status: "up-to-date",
-			availableVersion: null,
-			detail: nativeT("upToDate", { version: app.getVersion() ?? "" }),
-		});
-		clearVisibleUpdateToast(sendToRenderer);
-		manualCheckRequested = false;
+		markAppUpToDate(sendToRenderer);
 	});
 
 	autoUpdater.on("download-progress", (progress) => {
@@ -1163,8 +1238,6 @@ export function setupAutoUpdates(
 	});
 
 	autoUpdater.on("error", (error) => {
-		updateCheckInProgress = false;
-		manualCheckRequested = false;
 		if (channelRecheckRequested && !availableVersion) {
 			writeUpdaterLog("Ignored error from an update invalidated by a channel change.", error);
 			return;
@@ -1191,8 +1264,6 @@ export function setupAutoUpdates(
 
 	autoUpdater.on("update-downloaded", (info) => {
 		writeUpdaterLog(`Update downloaded: version=${info.version}`);
-		updateCheckInProgress = false;
-		manualCheckRequested = false;
 		downloadInProgress = false;
 		downloadToastDismissed = false;
 		if (isExperimentalVersion(info.version) && !getExperimentalUpdatesEnabled()) return;
