@@ -289,6 +289,8 @@
 		"checkingDeletion": "Checking source files and cloud links…",
 		"checkingDeletionLocal": "Checking source files…",
 		"reviewSources": "Source recordings to remove: {{count}}. Shared source files kept: {{kept}}.",
+		"reviewSourcesLocal": "Source recordings to remove: {{count}}.",
+		"reviewSourcesLocalKept": "Source recordings to remove: {{count}}. Kept because still in use: {{kept}}.",
 		"cloudDeleteFailed": "Could not delete the cloud video for {{name}}. Its project and source recordings were kept.",
 		"sharedSourcesKept": "Source files kept: {{count}}.",
 		"signInToDeleteCloud": "Sign in to the account that owns the shared video before deleting {{name}}.",

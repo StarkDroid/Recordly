@@ -16,6 +16,30 @@ export function DashboardLibraryActions({
 }) {
 	const { t, locale } = useI18n();
 	const { pendingDelete, isRaw, busy } = model;
+
+	const sourceReviewText = () => {
+		if (model.checkingDeletion) {
+			return LOCAL_MODE
+				? t("ui.cleanup.checkingDeletionLocal", "Checking source files…")
+				: t("ui.cleanup.checkingDeletion");
+		}
+		const { sourceCount, preservedSourceCount } = model.deletionReview;
+		if (!LOCAL_MODE) {
+			return t("ui.cleanup.reviewSources", undefined, {
+				count: sourceCount,
+				kept: preservedSourceCount,
+			});
+		}
+		return preservedSourceCount > 0
+			? t(
+					"ui.cleanup.reviewSourcesLocalKept",
+					"Source recordings to remove: {{count}}. Kept because still in use: {{kept}}.",
+					{ count: sourceCount, kept: preservedSourceCount },
+				)
+			: t("ui.cleanup.reviewSourcesLocal", "Source recordings to remove: {{count}}.", {
+					count: sourceCount,
+				});
+	};
 	return (
 		<>
 			{model.cleanupOpen && (
@@ -104,18 +128,7 @@ export function DashboardLibraryActions({
 											</p>
 										)}
 										<p className="text-sm text-muted-foreground">
-											{model.checkingDeletion
-												? LOCAL_MODE
-													? t(
-															"ui.cleanup.checkingDeletionLocal",
-															"Checking source files…",
-														)
-													: t("ui.cleanup.checkingDeletion")
-												: t("ui.cleanup.reviewSources", undefined, {
-														count: model.deletionReview.sourceCount,
-														kept: model.deletionReview
-															.preservedSourceCount,
-													})}
+											{sourceReviewText()}
 										</p>
 									</>
 								)}
