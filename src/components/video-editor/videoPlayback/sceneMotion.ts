@@ -137,7 +137,10 @@ export function resolveSceneZoomTarget({
 				coverFollowScale,
 				1,
 				DEFAULT_FOCUS,
-				{ snapToEdgesRatio: SNAP_TO_EDGES_RATIO_AUTO, sourceCrop, zoomingOut: false },
+				// Lock the pointer to the center of the cover view instead of the
+				// zoom safe zone: the whole point of the vertical crop is that the
+				// area around the pointer stays visible.
+				{ snapToEdgesRatio: 0, sourceCrop, zoomingOut: false },
 			);
 			return {
 				scale: 1,

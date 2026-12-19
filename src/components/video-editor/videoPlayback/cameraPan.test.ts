@@ -346,3 +346,30 @@ describe("cover fit camera", () => {
 		expect(transform.x).toBeLessThan(-400);
 	});
 });
+
+describe("cover fit spring guard", () => {
+	it("never lets the pointer leave the frame while the spring catches up", () => {
+		const springX = createSpringState(0.5);
+		const springY = createSpringState(0.5);
+		const cursor = { cx: 0.9, cy: 0.5 };
+		const target = resolveSceneZoomTarget({
+			zoomRegions: [],
+			timeMs: 0,
+			cursorFollowCamera: createCursorFollowCameraState(),
+			cursorTelemetry: [{ timeMs: 0, cx: cursor.cx, cy: cursor.cy }],
+			coverFollowScale: 2,
+		});
+		computeCameraTransform({
+			target,
+			stageSize: { width: 900, height: 1600 },
+			baseMask: { x: 0, y: 0, width: 1600, height: 900 },
+			springScale: createSpringState(1),
+			springX,
+			springY,
+			deltaMs: 16,
+			cursor,
+		});
+		const halfSpan = 1 / (2 * 2);
+		expect(Math.abs(cursor.cx - springX.value)).toBeLessThanOrEqual(halfSpan);
+	});
+});

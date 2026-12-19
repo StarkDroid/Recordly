@@ -41,7 +41,9 @@ export function resolveCameraTargetFocus(
 		// stage. Clamp each overflowing axis so the visible crop stays in the source.
 		const clampAxis = (value: number, stage: number, mask: number) => {
 			if (mask <= stage) return value;
-			const margin = Math.min(0.5, stage / (2 * target.focusScale! * mask));
+			// The zoom scale is 1 under cover fit, so the visible half-span comes
+			// straight from the cover magnification.
+			const margin = Math.min(0.5, 1 / (2 * target.focusScale!));
 			return Math.max(margin, Math.min(value, 1 - margin));
 		};
 		return {
@@ -74,6 +76,7 @@ export function computeCameraTransform({
 	zoomSmoothness,
 	tuning,
 	center,
+	cursor,
 }: {
 	target: SceneZoomTarget;
 	stageSize: { width: number; height: number };
@@ -86,6 +89,8 @@ export function computeCameraTransform({
 	zoomSmoothness?: number;
 	tuning?: CursorSpringTuning;
 	center?: { x: number; y: number };
+	/** Pointer position in viewport coordinates, used to keep it inside the frame. */
+	cursor?: { cx: number; cy: number } | null;
 }) {
 	let scale = target.scale;
 	const goal = resolveCameraTargetFocus(target, stageSize, baseMask);
@@ -111,10 +116,32 @@ export function computeCameraTransform({
 	}
 
 	// A shrinking zoom has tighter focus bounds; a trailing pan must stay inside them.
-	const focus = clampFocusToScale(
+	let focus = clampFocusToScale(
 		{ cx: focusX, cy: focusY },
 		target.focusScale ?? scale,
 	);
+	if (cursor && target.focusScale) {
+		// The spring can lag a fast pointer. Pull the composed camera back so the
+		// pointer never leaves the visible frame, and adopt the correction so the
+		// spring does not immediately pull it out again.
+		const followScale = target.focusScale;
+		const halfSpan = 1 / (2 * followScale);
+		const inset = halfSpan * 0.15;
+		const keepInside = (value: number, pointer: number) => {
+			if (pointer < value - halfSpan + inset) return pointer + halfSpan - inset;
+			if (pointer > value + halfSpan - inset) return pointer - halfSpan + inset;
+			return value;
+		};
+		const guarded = clampFocusToScale(
+			{ cx: keepInside(focus.cx, cursor.cx), cy: keepInside(focus.cy, cursor.cy) },
+			followScale,
+		);
+		if (guarded.cx !== focus.cx || guarded.cy !== focus.cy) {
+			Object.assign(springX, { value: guarded.cx, velocity: 0, initialized: true });
+			Object.assign(springY, { value: guarded.cy, velocity: 0, initialized: true });
+			focus = guarded;
+		}
+	}
 	if (snap || deltaMs <= 0) {
 		// A composed seek is the next spring's starting position. Leaving it
 		// uninitialized would snap again to a moving goal on the first resumed frame.

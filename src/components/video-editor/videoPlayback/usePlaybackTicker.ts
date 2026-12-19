@@ -4,6 +4,8 @@ import { requiresClipTimelineRendering } from "@/lib/exporter/clipTimeline";
 import { type ZoomFocus } from "../types";
 import { computeCameraTransform, resolveCameraTargetFocus } from "./cameraTransform";
 import { type CursorFollowCameraState, createCursorFollowCameraState } from "./cursorFollowCamera";
+import { interpolateCursorPosition } from "./cursorPosition";
+import { projectCursorPositionToViewport } from "./cursorViewport";
 import { getFrameMotionSample } from "./frameMotionSample";
 import { getSplitFollowScale } from "./layoutUtils";
 import { createCameraSampler, MOTION_STEP_MS } from "./mediaMotion";
@@ -205,6 +207,18 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 			// advance cursor springs or clear the blur calculated for that frame.
 			const contentTimeMs = timelineTimeRef.current * 1000;
 			const portraitStage = stageSizeRef.current.height > stageSizeRef.current.width;
+			const cursorViewport = (() => {
+				const position = interpolateCursorPosition(
+					cursorTelemetryRef.current ?? [],
+					currentTimeRef.current,
+				);
+				if (!position) return null;
+				const projected = projectCursorPositionToViewport(
+					position,
+					baseMaskRef.current.sourceCrop,
+				);
+				return projected.visible ? { cx: projected.cx, cy: projected.cy } : null;
+			})();
 			const previousContentTimeMs = lastRenderedContentTimeRef.current;
 			const deltaMs =
 				previousContentTimeMs !== null ? contentTimeMs - previousContentTimeMs : 1000 / 60;
@@ -398,6 +412,7 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 								y: baseMaskRef.current.y + baseMaskRef.current.height / 2,
 							}
 						: undefined,
+					cursor: cursorViewport,
 					tuning: {
 						stiffnessMultiplier: cameraSpringStiffnessMultiplierRef.current,
 						dampingMultiplier: cameraSpringDampingMultiplierRef.current,
