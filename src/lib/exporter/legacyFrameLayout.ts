@@ -1,3 +1,4 @@
+import { Rectangle } from "pixi.js";
 import { computeCameraTransform } from "@/components/video-editor/videoPlayback/cameraTransform";
 import { interpolateCursorPosition } from "@/components/video-editor/videoPlayback/cursorPosition";
 import { projectCursorPositionToViewport } from "@/components/video-editor/videoPlayback/cursorViewport";
@@ -18,7 +19,13 @@ import type { LegacyFrameRendererContext } from "./legacyFrameRendererContext";
 export function updateLayout(
 	context: Pick<
 		LegacyFrameRendererContext,
-		"app" | "videoSprite" | "maskGraphics" | "videoContainer" | "config" | "layoutCache"
+		| "app"
+		| "videoSprite"
+		| "maskGraphics"
+		| "videoContainer"
+		| "videoEffectsContainer"
+		| "config"
+		| "layoutCache"
 	>,
 ): void {
 	if (!context.app || !context.videoSprite || !context.maskGraphics || !context.videoContainer)
@@ -67,6 +74,19 @@ export function updateLayout(
 		radius: scaledBorderRadius,
 	});
 	context.maskGraphics.fill({ color: 0xffffff });
+
+	// The filter area is transformed by the camera container, so it must be the
+	// content rect (the mask), not the stage rect: a stage-sized area drifts off
+	// the video as soon as the camera pans or zooms and the filter pass then
+	// clips the video to a sliver.
+	if (context.videoEffectsContainer) {
+		context.videoEffectsContainer.filterArea = new Rectangle(
+			layout.centerOffsetX,
+			layout.centerOffsetY,
+			layout.croppedDisplayWidth,
+			layout.croppedDisplayHeight,
+		);
+	}
 
 	// Cache layout info
 	context.layoutCache = {

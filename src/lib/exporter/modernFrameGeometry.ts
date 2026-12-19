@@ -1,3 +1,4 @@
+import { Rectangle } from "pixi.js";
 import {
 	computePaddedLayout,
 	scalePreviewBorderRadius,
@@ -64,6 +65,19 @@ export class FrameGeometry {
 			radius: scaledBorderRadius,
 		});
 		this.context.scene.videoMaskGraphics.fill({ color: 0xffffff });
+
+		// The filter area is transformed by the camera container, so it must be
+		// the content rect (the mask), not the stage rect: a stage-sized area
+		// drifts off the video as soon as the camera pans or zooms and the
+		// filter pass then clips the video to a sliver.
+		if (this.context.scene.videoEffectsContainer) {
+			this.context.scene.videoEffectsContainer.filterArea = new Rectangle(
+				layout.centerOffsetX,
+				layout.centerOffsetY,
+				layout.croppedDisplayWidth,
+				layout.croppedDisplayHeight,
+			);
+		}
 
 		this.context.shadows.updateVideoShadowLayout({
 			maskX: layout.centerOffsetX,
