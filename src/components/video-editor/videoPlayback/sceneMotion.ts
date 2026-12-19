@@ -18,6 +18,8 @@ export type SceneZoomTarget = {
 	connected?: boolean;
 	cinematic?: boolean;
 	automatic?: boolean;
+	/** Magnification the focus must respect when `scale` itself stays at 1 (cover fit). */
+	focusScale?: number;
 };
 
 export type PreviewMotionMode = "spring" | "snap" | "preserve";
@@ -137,7 +139,14 @@ export function resolveSceneZoomTarget({
 				DEFAULT_FOCUS,
 				{ snapToEdgesRatio: SNAP_TO_EDGES_RATIO_AUTO, sourceCrop, zoomingOut: false },
 			);
-			return { scale: 1, focus, progress: 1, automatic: true, connected: true };
+			return {
+				scale: 1,
+				focus,
+				progress: 1,
+				automatic: true,
+				connected: true,
+				focusScale: coverFollowScale,
+			};
 		}
 		// A later zoom-in must not inherit the previous zoom-out's frozen focus.
 		resetCursorFollowCamera(cursorFollowCamera);

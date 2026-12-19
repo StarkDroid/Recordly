@@ -320,3 +320,29 @@ describe("connected pan physics", () => {
 		expect(inGap.transform.x).toBeLessThan(-130);
 	});
 });
+
+describe("cover fit camera", () => {
+	it("follows the pointer instead of pinning the view to center", () => {
+		const target = resolveSceneZoomTarget({
+			zoomRegions: [],
+			timeMs: 0,
+			cursorFollowCamera: createCursorFollowCameraState(),
+			cursorTelemetry: [{ timeMs: 0, cx: 0.8, cy: 0.5 }],
+			coverFollowScale: 2,
+		});
+		expect(target.focus.cx).toBeGreaterThan(0.65);
+
+		const transform = computeCameraTransform({
+			target,
+			stageSize: { width: 900, height: 1600 },
+			baseMask: { x: 0, y: 0, width: 1600, height: 900 },
+			springScale: createSpringState(1),
+			springX: createSpringState(0.5),
+			springY: createSpringState(0.5),
+			deltaMs: 16,
+			snap: true,
+		});
+		// Center would be 450 - 800 = -350; following the pointer shifts further left.
+		expect(transform.x).toBeLessThan(-400);
+	});
+});

@@ -36,6 +36,20 @@ export function resolveCameraTargetFocus(
 	const { focus } = target;
 	if (!target.automatic || stageSize.width <= 0 || stageSize.height <= 0) return focus;
 
+	if (target.focusScale) {
+		// Cover fit keeps `scale` at 1; the crop comes from the mask overflowing the
+		// stage. Clamp each overflowing axis so the visible crop stays in the source.
+		const clampAxis = (value: number, stage: number, mask: number) => {
+			if (mask <= stage) return value;
+			const margin = Math.min(0.5, stage / (2 * target.focusScale! * mask));
+			return Math.max(margin, Math.min(value, 1 - margin));
+		};
+		return {
+			cx: clampAxis(focus.cx, stageSize.width, baseMask.width),
+			cy: clampAxis(focus.cy, stageSize.height, baseMask.height),
+		};
+	}
+
 	const widthFraction = baseMask.width / stageSize.width;
 	const heightFraction = baseMask.height / stageSize.height;
 	if (Math.abs(widthFraction - heightFraction) < 0.001) return focus;
@@ -97,7 +111,10 @@ export function computeCameraTransform({
 	}
 
 	// A shrinking zoom has tighter focus bounds; a trailing pan must stay inside them.
-	const focus = clampFocusToScale({ cx: focusX, cy: focusY }, scale);
+	const focus = clampFocusToScale(
+		{ cx: focusX, cy: focusY },
+		target.focusScale ?? scale,
+	);
 	if (snap || deltaMs <= 0) {
 		// A composed seek is the next spring's starting position. Leaving it
 		// uninitialized would snap again to a moving goal on the first resumed frame.
