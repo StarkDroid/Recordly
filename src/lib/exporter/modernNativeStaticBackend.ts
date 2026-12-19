@@ -4,6 +4,7 @@ import {
 	scalePreviewBorderRadius,
 } from "@/components/video-editor/videoPlayback/layoutUtils";
 import { getSceneEffectMetrics } from "@/components/video-editor/videoPlayback/sceneEffects";
+import { getWebcamCoverFit } from "@/components/video-editor/webcamOverlay";
 import { redactDiagnostic } from "@/lib/feedback/diagnosticRedaction";
 import { DEFAULT_WALLPAPER_PATH } from "@/lib/wallpapers";
 import { normalizeLightningRuntimePlatform } from "./backendPolicy";
@@ -162,6 +163,12 @@ export async function exportNativeStaticLayout(
 		cropRegion: session.config.cropRegion,
 		videoWidth: videoInfo.width,
 		videoHeight: videoInfo.height,
+		// Match the editor preview: a vertical frame covers the screen instead
+		// of letterboxing it into a strip the camera can pan off.
+		coverFit: getWebcamCoverFit(session.config.webcam, {
+			width: session.config.width,
+			height: session.config.height,
+		}),
 	});
 	const contentSize = roundNativeStaticLayoutContentSize({
 		width: layout.croppedDisplayWidth,

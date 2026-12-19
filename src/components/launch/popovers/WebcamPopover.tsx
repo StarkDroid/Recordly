@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/icons";
 import { Slider } from "@/components/ui/slider";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
-import type { WebcamShape } from "../../video-editor/types";
+import type { WebcamLayout, WebcamShape } from "../../video-editor/types";
 import { getWebcamClipPath, getWebcamRoundnessValue } from "../../video-editor/webcamOverlay";
 import { WebcamUnavailable } from "../WebcamUnavailable";
 import { useLaunchPopoverCoordinator } from "./LaunchPopoverCoordinator";
@@ -15,6 +15,39 @@ import type { DeviceOption } from "./launchPopoverTypes";
 import { DropdownItem, HudPopover } from "./PopoverScaffold";
 
 const POPOVER_ID = "webcam";
+
+function PopoverSlider({
+	label,
+	value,
+	min,
+	max,
+	onChange,
+}: {
+	label: string;
+	value: number;
+	min: number;
+	max: number;
+	onChange: (value: number) => void;
+}) {
+	return (
+		<div className="space-y-2 px-3 py-2" data-hud-interactive>
+			<div className="flex items-center justify-between text-[11px] font-medium text-[var(--launch-text-muted)]">
+				<span>{label}</span>
+				<span className="tabular-nums">{Math.round(value)}%</span>
+			</div>
+			<Slider
+				aria-label={label}
+				min={min}
+				max={max}
+				step={1}
+				value={[value]}
+				onValueChange={([next]) => {
+					onChange(Math.max(min, Math.min(max, Number(next) || 0)));
+				}}
+			/>
+		</div>
+	);
+}
 
 export function WebcamPopover({
 	trigger,
@@ -30,6 +63,11 @@ export function WebcamPopover({
 	roundness,
 	shape,
 	onRoundnessChange,
+	layout,
+	size,
+	splitHeight,
+	onSizeChange,
+	onSplitHeightChange,
 	setWebcamPreviewNode,
 	videoDevices,
 	webcamDeviceId,
@@ -49,6 +87,11 @@ export function WebcamPopover({
 	roundness: number;
 	shape?: WebcamShape;
 	onRoundnessChange?: (roundness: number) => void;
+	layout?: WebcamLayout;
+	size: number;
+	splitHeight: number;
+	onSizeChange?: (size: number) => void;
+	onSplitHeightChange?: (value: number) => void;
 	setWebcamPreviewNode: (node: HTMLVideoElement | null) => void;
 	videoDevices: DeviceOption[];
 	webcamDeviceId?: string;
@@ -140,24 +183,32 @@ export function WebcamPopover({
 					)}
 				</div>
 			)}
+			{webcamEnabled && layout === "split" && onSplitHeightChange && (
+				<PopoverSlider
+					label={appT("settings.effects.webcamSplitHeight", "Split height")}
+					value={splitHeight}
+					min={10}
+					max={90}
+					onChange={onSplitHeightChange}
+				/>
+			)}
+			{webcamEnabled && layout !== "split" && onSizeChange && (
+				<PopoverSlider
+					label={appT("settings.effects.webcamWidth", "Webcam size")}
+					value={size}
+					min={10}
+					max={100}
+					onChange={onSizeChange}
+				/>
+			)}
 			{webcamEnabled && onRoundnessChange && (
-				<div className="space-y-2 px-3 py-2" data-hud-interactive>
-					<div className="flex items-center justify-between text-[11px] font-medium text-[var(--launch-text-muted)]">
-						<span>{appT("settings.effects.webcamRoundness", "Corner radius")}</span>
-						<span className="tabular-nums">{Math.round(roundnessValue)}%</span>
-					</div>
-					<Slider
-						aria-label={appT("settings.effects.webcamRoundness", "Corner radius")}
-						min={0}
-						max={100}
-						step={1}
-						value={[roundnessValue]}
-						onValueChange={([value]) => {
-							const next = Math.max(0, Math.min(100, Number(value) || 0));
-							onRoundnessChange(next);
-						}}
-					/>
-				</div>
+				<PopoverSlider
+					label={appT("settings.effects.webcamRoundness", "Corner radius")}
+					value={roundnessValue}
+					min={0}
+					max={100}
+					onChange={onRoundnessChange}
+				/>
 			)}
 			{cameraAllowed &&
 				videoDevices.map((device) => (

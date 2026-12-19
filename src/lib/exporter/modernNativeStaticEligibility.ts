@@ -163,6 +163,14 @@ export function getNativeStaticLayoutSkipReasons(
 		reasons.push("odd-output-dimensions");
 	}
 
+	// Vertical framing drives a pointer-locked camera whose output must match the
+	// editor preview exactly. The native compositor has its own shutter and mask
+	// pass, so route portrait projects through the shared renderer until it
+	// reproduces that framing.
+	if (session.config.height > session.config.width) {
+		reasons.push("vertical-framing-uses-shared-renderer");
+	}
+
 	if (!canUseNativeStaticLayoutAudioPlan(session, hooks, audioPlan)) {
 		reasons.push(`unsupported-audio-mode:${audioPlan.audioMode}`);
 	}

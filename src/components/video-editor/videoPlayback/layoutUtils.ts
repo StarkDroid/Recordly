@@ -1,4 +1,4 @@
-import { Application, Graphics, Sprite } from "pixi.js";
+import { Application, Graphics, Rectangle, Sprite } from "pixi.js";
 import { drawSquircleOnGraphics, getClampedCornerRadius } from "@/lib/geometry/squircle";
 import { ADVANCED_VERTICAL_PADDING_MAX, type CropRegion, type Padding } from "../types";
 
@@ -59,6 +59,27 @@ export interface PaddedLayoutResult {
 	cropStartY: number;
 }
 
+/**
+ * Effective magnification of the split cover-fit over a contain-fit. The split
+ * follow camera clamps panning by this scale, so it can use the overflow the
+ * cover fit created. 1 when the region and source aspects already match.
+ */
+export function getSplitFollowScale(params: {
+	stageWidth: number;
+	stageHeight: number;
+	splitBandFrac: number;
+	videoWidth: number;
+	videoHeight: number;
+}): number {
+	const { stageWidth, stageHeight, splitBandFrac, videoWidth, videoHeight } = params;
+	const regionHeight = stageHeight * (1 - splitBandFrac);
+	if (stageWidth <= 0 || regionHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) return 1;
+	const regionAspect = stageWidth / regionHeight;
+	const sourceAspect = videoWidth / videoHeight;
+	const ratio = regionAspect / sourceAspect;
+	return Math.max(ratio, 1 / ratio);
+}
+
 export function computePaddedLayout(params: {
 	width: number;
 	height: number;
@@ -67,8 +88,22 @@ export function computePaddedLayout(params: {
 	cropRegion: CropRegion;
 	videoWidth: number;
 	videoHeight: number;
+	/** Fraction of frame height reserved for the split webcam band. Cover-fits the screen into the rest. */
+	splitBandFrac?: number;
+	/** Cover-fit the screen into the padded frame instead of letterboxing. */
+	coverFit?: boolean;
 }): PaddedLayoutResult {
-	const { width, height, padding, frameInsets, cropRegion, videoWidth, videoHeight } = params;
+	const {
+		width,
+		height,
+		padding,
+		frameInsets,
+		cropRegion,
+		videoWidth,
+		videoHeight,
+		splitBandFrac,
+		coverFit,
+	} = params;
 
 	// Apply asymmetrical padding
 	const p =
@@ -95,8 +130,13 @@ export function computePaddedLayout(params: {
 	const availableFracW = Math.max(0, 1.0 - leftPadFrac - rightPadFrac);
 	const availableFracH = Math.max(0, 1.0 - topPadFrac - bottomPadFrac);
 
+	const splitFrac = splitBandFrac && splitBandFrac > 0 && splitBandFrac < 1 ? splitBandFrac : 0;
+	const regionHeight = splitFrac ? height * (1 - splitFrac) : height;
+
 	const maxDisplayWidth = width * availableFracW;
-	const maxDisplayHeight = height * availableFracH;
+	const maxDisplayHeight = splitFrac
+		? regionHeight * Math.max(0, 1 - topPadFrac)
+		: height * availableFracH;
 
 	const crop = cropRegion;
 	const croppedVideoWidth = videoWidth * crop.width;
@@ -109,10 +149,16 @@ export function computePaddedLayout(params: {
 	const fullFrameVideoW = croppedVideoWidth / screenFracW;
 	const fullFrameVideoH = croppedVideoHeight / screenFracH;
 
-	const scale = Math.min(
-		fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
-		fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
-	);
+	const scale =
+		splitFrac || coverFit
+			? Math.max(
+					fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
+					fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
+				)
+			: Math.min(
+					fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
+					fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
+				);
 
 	const fullVideoDisplayWidth = videoWidth * scale;
 	const fullVideoDisplayHeight = videoHeight * scale;
@@ -123,18 +169,20 @@ export function computePaddedLayout(params: {
 	const fullFrameDisplayH = fullFrameVideoH * scale;
 
 	const availableCenterX = leftPadFrac * width + maxDisplayWidth / 2;
-	const availableCenterY = isAdvancedPadding
-		? (() => {
-				const verticalTravel = Math.max(0, height - fullFrameDisplayH);
-				const centeredOffsetY = verticalTravel / 2;
-				const directionalOffsetY =
-					centeredOffsetY +
-					((topPercent - bottomPercent) / ADVANCED_VERTICAL_PADDING_MAX) *
-						centeredOffsetY;
-				const frameOffsetY = Math.min(verticalTravel, Math.max(0, directionalOffsetY));
-				return frameOffsetY + fullFrameDisplayH / 2;
-			})()
-		: topPadFrac * height + maxDisplayHeight / 2;
+	const availableCenterY = splitFrac
+		? topPadFrac * regionHeight + maxDisplayHeight / 2
+		: isAdvancedPadding
+			? (() => {
+					const verticalTravel = Math.max(0, height - fullFrameDisplayH);
+					const centeredOffsetY = verticalTravel / 2;
+					const directionalOffsetY =
+						centeredOffsetY +
+						((topPercent - bottomPercent) / ADVANCED_VERTICAL_PADDING_MAX) *
+							centeredOffsetY;
+					const frameOffsetY = Math.min(verticalTravel, Math.max(0, directionalOffsetY));
+					return frameOffsetY + fullFrameDisplayH / 2;
+				})()
+			: topPadFrac * height + maxDisplayHeight / 2;
 
 	const frameCenterX = availableCenterX - fullFrameDisplayW / 2;
 	const frameCenterY = availableCenterY - fullFrameDisplayH / 2;
@@ -175,6 +223,12 @@ interface LayoutParams {
 	padding?: Padding | number;
 	/** Screen insets from the active device frame, used to scale/center the full frame */
 	frameInsets?: { top: number; right: number; bottom: number; left: number } | null;
+	/** Fraction of frame height reserved for the split webcam band (cover-fit screen above it). */
+	splitBandFrac?: number;
+	/** Cover-fit the screen into the padded frame instead of letterboxing. */
+	coverFit?: boolean;
+	/** Container whose filter area should track the drawn content mask. */
+	filterAreaTarget?: { filterArea?: Rectangle } | null;
 }
 
 interface LayoutResult {
@@ -192,6 +246,69 @@ interface LayoutResult {
 	cropBounds: { startX: number; endX: number; startY: number; endY: number };
 }
 
+interface VideoContentTarget {
+	scale: { set(x: number, y?: number): unknown };
+	position: { set(x: number, y?: number): unknown };
+}
+
+/**
+ * Places the video content on the stage and draws its mask. One implementation
+ * for the editor preview and both export renderers so their framing can never
+ * drift apart.
+ *
+ * @returns the scaled corner radius used by the mask.
+ */
+export function applyVideoContentLayout({
+	layout,
+	videoSprite,
+	maskGraphics,
+	filterAreaTarget,
+	borderRadius = 0,
+	stageSize,
+}: {
+	layout: PaddedLayoutResult;
+	videoSprite: VideoContentTarget;
+	maskGraphics: Graphics;
+	filterAreaTarget?: { filterArea?: Rectangle } | null;
+	borderRadius?: number;
+	stageSize: { width: number; height: number };
+}): number {
+	videoSprite.scale.set(layout.scale);
+	videoSprite.position.set(layout.spriteX, layout.spriteY);
+
+	const scaledBorderRadius = scalePreviewBorderRadius(
+		layout.croppedDisplayWidth,
+		layout.croppedDisplayHeight,
+		borderRadius,
+		stageSize,
+	);
+
+	maskGraphics.clear();
+	drawSquircleOnGraphics(maskGraphics, {
+		x: layout.centerOffsetX,
+		y: layout.centerOffsetY,
+		width: layout.croppedDisplayWidth,
+		height: layout.croppedDisplayHeight,
+		radius: scaledBorderRadius,
+	});
+	maskGraphics.fill({ color: 0xffffff });
+
+	// The filter area is transformed by the camera container, so it must be the
+	// content rect (the mask), not the stage rect: a stage-sized area drifts off
+	// the video as soon as the camera pans or zooms and the filter pass then
+	// clips the video to a sliver.
+	if (filterAreaTarget) {
+		filterAreaTarget.filterArea = new Rectangle(
+			layout.centerOffsetX,
+			layout.centerOffsetY,
+			layout.croppedDisplayWidth,
+			layout.croppedDisplayHeight,
+		);
+	}
+
+	return scaledBorderRadius;
+}
+
 export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 	const {
 		container,
@@ -205,6 +322,9 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		borderRadius = 0,
 		padding = 0,
 		frameInsets,
+		splitBandFrac,
+		coverFit,
+		filterAreaTarget,
 	} = params;
 
 	const videoWidth = lockedVideoDimensions?.width || videoElement.videoWidth;
@@ -234,25 +354,18 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		cropRegion: crop,
 		videoWidth,
 		videoHeight,
+		splitBandFrac,
+		coverFit,
 	});
 
-	videoSprite.scale.set(layout.scale);
-	videoSprite.position.set(layout.spriteX, layout.spriteY);
-
-	maskGraphics.clear();
-	drawSquircleOnGraphics(maskGraphics, {
-		x: layout.centerOffsetX,
-		y: layout.centerOffsetY,
-		width: layout.croppedDisplayWidth,
-		height: layout.croppedDisplayHeight,
-		radius: scalePreviewBorderRadius(
-			layout.croppedDisplayWidth,
-			layout.croppedDisplayHeight,
-			borderRadius,
-			{ width, height },
-		),
+	applyVideoContentLayout({
+		layout,
+		videoSprite,
+		maskGraphics,
+		filterAreaTarget,
+		borderRadius,
+		stageSize: { width, height },
 	});
-	maskGraphics.fill({ color: 0xffffff });
 
 	return {
 		stageSize: { width, height },

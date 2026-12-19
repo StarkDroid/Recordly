@@ -44,6 +44,7 @@ interface TransformParams {
 	zoomProgress?: number;
 	focusX: number;
 	focusY: number;
+	center?: { x: number; y: number };
 	isPlaying: boolean;
 	motionBlurAmount?: number;
 	motionBlurTuning?: ZoomMotionBlurTuning;
@@ -68,6 +69,14 @@ interface ZoomTransformGeometry {
 	zoomProgress?: number;
 	focusX: number;
 	focusY: number;
+	/** Point the focus maps to; defaults to the stage center. Split layout uses the screen region center. */
+	center?: { x: number; y: number };
+	/**
+	 * Keep the focus centered at every progress step instead of ramping the
+	 * translation from the neutral view. Used when the focus already is the
+	 * pointer in a locked vertical frame.
+	 */
+	lockFocusToCenter?: boolean;
 }
 
 function resetMotionEffects(
@@ -112,6 +121,8 @@ export function computeZoomTransform({
 	zoomProgress = 1,
 	focusX,
 	focusY,
+	center,
+	lockFocusToCenter = false,
 }: ZoomTransformGeometry): AppliedTransform {
 	if (
 		stageSize.width <= 0 ||
@@ -125,16 +136,21 @@ export function computeZoomTransform({
 	const progress = Math.min(1, Math.max(0, zoomProgress));
 	const focusStagePxX = baseMask.x + focusX * baseMask.width;
 	const focusStagePxY = baseMask.y + focusY * baseMask.height;
-	const stageCenterX = stageSize.width / 2;
-	const stageCenterY = stageSize.height / 2;
+	const stageCenterX = center?.x ?? stageSize.width / 2;
+	const stageCenterY = center?.y ?? stageSize.height / 2;
 	const scale = 1 + (zoomScale - 1) * progress;
-	const finalX = stageCenterX - focusStagePxX * zoomScale;
-	const finalY = stageCenterY - focusStagePxY * zoomScale;
+	// A cursor-locked frame must stay on the pointer through the whole zoom
+	// envelope: derive the translation from the interpolated scale instead of
+	// fading the final translation in from the neutral view.
+	const translationScale = lockFocusToCenter ? scale : zoomScale;
+	const finalX = stageCenterX - focusStagePxX * translationScale;
+	const finalY = stageCenterY - focusStagePxY * translationScale;
+	const translationProgress = lockFocusToCenter ? 1 : progress;
 
 	return {
 		scale,
-		x: finalX * progress,
-		y: finalY * progress,
+		x: finalX * translationProgress,
+		y: finalY * translationProgress,
 	};
 }
 
@@ -166,6 +182,36 @@ export function computeFocusFromTransform({
 	};
 }
 
+/**
+ * Last-mile coverage guard: pull a camera translation back so the scaled video
+ * content stays under the stage. When an axis cannot be covered (content smaller
+ * than the stage), the nearest uncovering position is kept instead of moving the
+ * content somewhere it was not asked to go.
+ */
+export function clampCameraTranslation(params: {
+	stageSize: { width: number; height: number };
+	baseMask: { x: number; y: number; width: number; height: number };
+	scale: number;
+	x: number;
+	y: number;
+}): { x: number; y: number } {
+	const { stageSize, baseMask, scale, x, y } = params;
+	if (!(scale > 0)) return { x, y };
+	const axis = (offset: number, stage: number, start: number, size: number) => {
+		if (stage <= 0 || size <= 0 || !Number.isFinite(offset)) return offset;
+		// The drawn content spans [start*scale + offset, (start+size)*scale + offset].
+		const min = stage - (start + size) * scale;
+		const max = -start * scale;
+		const lo = Math.min(min, max) + 0;
+		const hi = Math.max(min, max) + 0;
+		return Math.max(lo, Math.min(hi, offset)) + 0;
+	};
+	return {
+		x: axis(x, stageSize.width, baseMask.x, baseMask.width),
+		y: axis(y, stageSize.height, baseMask.y, baseMask.height),
+	};
+}
+
 export function applyZoomTransform({
 	cameraContainer,
 	zoomBlurFilter,
@@ -176,6 +222,7 @@ export function applyZoomTransform({
 	zoomProgress = 1,
 	focusX,
 	focusY,
+	center,
 	isPlaying,
 	motionBlurAmount = 0,
 	motionBlurTuning,
@@ -196,7 +243,7 @@ export function applyZoomTransform({
 		return { scale: 1, x: 0, y: 0 };
 	}
 
-	const transform =
+	const resolved =
 		transformOverride ??
 		computeZoomTransform({
 			stageSize,
@@ -205,7 +252,19 @@ export function applyZoomTransform({
 			zoomProgress,
 			focusX,
 			focusY,
+			center,
 		});
+	const guarded =
+		stageSize.height > stageSize.width
+			? clampCameraTranslation({
+					stageSize,
+					baseMask,
+					scale: resolved.scale,
+					x: resolved.x,
+					y: resolved.y,
+				})
+			: { x: resolved.x, y: resolved.y };
+	const transform = { scale: resolved.scale, x: guarded.x, y: guarded.y };
 
 	cameraContainer.scale.set(transform.scale);
 	cameraContainer.position.set(transform.x, transform.y);

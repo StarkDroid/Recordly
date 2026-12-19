@@ -54,6 +54,53 @@ function softClampToRange(value: number, min: number, max: number, softness: num
 	return clamped;
 }
 
+export interface FocusBounds {
+	minX: number;
+	maxX: number;
+	minY: number;
+	maxY: number;
+}
+
+/**
+ * Focus bounds that keep the visible camera window inside the displayed video
+ * content. `mask` is the video content rect on the stage (it can overflow the
+ * stage on one axis and be shorter on another). An axis whose content cannot
+ * cover the stage has a single stable position: centered.
+ */
+export function getVisibleContentFocusBounds(params: {
+	stageSize: StageSize;
+	mask: { width: number; height: number };
+	scale: number;
+}): FocusBounds {
+	const { stageSize, mask, scale } = params;
+	const safeScale = Math.max(1e-3, scale);
+	const axis = (stage: number, size: number) => {
+		if (stage <= 0 || size <= 0) return { min: 0.5, max: 0.5 };
+		const halfSpan = stage / (2 * safeScale * size);
+		if (!Number.isFinite(halfSpan) || halfSpan >= 0.5) return { min: 0.5, max: 0.5 };
+		return { min: halfSpan, max: 1 - halfSpan };
+	};
+	const x = axis(stageSize.width, mask.width);
+	const y = axis(stageSize.height, mask.height);
+	return { minX: x.min, maxX: x.max, minY: y.min, maxY: y.max };
+}
+
+export function clampFocusToBounds(focus: ZoomFocus, bounds: FocusBounds): ZoomFocus {
+	return {
+		cx: clamp(focus.cx, bounds.minX, bounds.maxX),
+		cy: clamp(focus.cy, bounds.minY, bounds.maxY),
+	};
+}
+
+/** Half of the visible source span per axis, derived from the focus bounds. */
+export function getBoundsHalfSpan(bounds: FocusBounds): { x: number; y: number } {
+	const axis = (min: number, max: number) => {
+		if (max <= min) return 0;
+		return Math.max(0, (1 - (max - min)) / 2);
+	};
+	return { x: axis(bounds.minX, bounds.maxX), y: axis(bounds.minY, bounds.maxY) };
+}
+
 function getFocusBounds(depth: ZoomDepth) {
 	const zoomScale = ZOOM_DEPTH_SCALES[depth];
 	return getFocusBoundsForScale(zoomScale);

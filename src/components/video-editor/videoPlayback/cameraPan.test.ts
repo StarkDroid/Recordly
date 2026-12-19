@@ -88,7 +88,7 @@ function warmToBeforeIncoming(camera: ReturnType<typeof createCamera>, fps: numb
 }
 
 describe("letterboxed automatic framing", () => {
-	it.each(["auto", "manual"] as const)("uses a smooth endpoint for %s zooms", (mode) => {
+	it.each(["auto", "manual"] as const)("keeps a %s zoom's mask on the stage", (mode) => {
 		const square = { width: 400, height: 400 };
 		const mask = { x: 0, y: 87.5, width: 400, height: 225 };
 		const target = resolveSceneZoomTarget({
@@ -97,6 +97,7 @@ describe("letterboxed automatic framing", () => {
 			cursorFollowCamera: createCursorFollowCameraState(),
 		});
 
+		let previousTop = mask.y;
 		for (const progress of [0.25, 0.5, 0.75, 1]) {
 			const transform = computeCameraTransform({
 				target: { ...target, progress },
@@ -109,8 +110,26 @@ describe("letterboxed automatic framing", () => {
 				snap: true,
 			});
 			const top = mask.y * transform.scale + transform.y;
-			expect(top).toBeCloseTo(mode === "auto" ? mask.y * (1 - progress) : mask.y);
+			// The content eases onto the stage edge instead of overshooting.
+			expect(top).toBeLessThanOrEqual(previousTop + 0.005);
+			previousTop = top;
 		}
+		// The endpoint is the edge of the content: the mask covers the stage.
+		const settled = computeCameraTransform({
+			target: { ...target, progress: 1 },
+			stageSize: square,
+			baseMask: mask,
+			springScale: createSpringState(1),
+			springX: createSpringState(0.5),
+			springY: createSpringState(0.5),
+			deltaMs: 1000 / 60,
+			snap: true,
+		});
+		const settledTop = mask.y * settled.scale + settled.y;
+		expect(settledTop).toBeLessThanOrEqual(0.005);
+		expect(settledTop + mask.height * settled.scale).toBeGreaterThanOrEqual(
+			square.height - 0.005,
+		);
 	});
 });
 
@@ -318,5 +337,201 @@ describe("connected pan physics", () => {
 		const inGap = camera.sample(3100);
 		expect(inGap.target.focus.cx).toBeGreaterThan(outgoing.focus.cx);
 		expect(inGap.transform.x).toBeLessThan(-130);
+	});
+});
+
+describe("cover fit camera", () => {
+	it("follows the pointer instead of pinning the view to center", () => {
+		const target = resolveSceneZoomTarget({
+			zoomRegions: [],
+			timeMs: 0,
+			cursorFollowCamera: createCursorFollowCameraState(),
+			cursorTelemetry: [{ timeMs: 0, cx: 0.8, cy: 0.5 }],
+			coverFollowScale: 2,
+		});
+		expect(target.focus.cx).toBeGreaterThan(0.65);
+
+		const transform = computeCameraTransform({
+			target,
+			stageSize: { width: 900, height: 1600 },
+			baseMask: { x: 0, y: 0, width: 1600, height: 900 },
+			springScale: createSpringState(1),
+			springX: createSpringState(0.5),
+			springY: createSpringState(0.5),
+			deltaMs: 16,
+			snap: true,
+		});
+		// Center would be 450 - 800 = -350; following the pointer shifts further left.
+		expect(transform.x).toBeLessThan(-400);
+	});
+});
+
+describe("cover fit spring guard", () => {
+	it("never lets the pointer leave the frame while the spring catches up", () => {
+		const stage = { width: 900, height: 1600 };
+		const mask = { x: 0, y: 0, width: 1600, height: 900 };
+		const springX = { ...createSpringState(0.5), initialized: true };
+		const springY = { ...createSpringState(0.5), initialized: true };
+		const cursor = { cx: 0.9, cy: 0.5 };
+		const target = resolveSceneZoomTarget({
+			zoomRegions: [],
+			timeMs: 0,
+			cursorFollowCamera: createCursorFollowCameraState(),
+			cursorTelemetry: [{ timeMs: 0, cx: cursor.cx, cy: cursor.cy }],
+			coverFollowScale: 2,
+			stageSize: stage,
+			baseMask: mask,
+			lockCursorToCenter: true,
+		});
+		const laggingSpringX = springX.value;
+		const transform = computeCameraTransform({
+			target,
+			stageSize: stage,
+			baseMask: mask,
+			springScale: createSpringState(1),
+			springX,
+			springY,
+			deltaMs: 16,
+			cursor,
+		});
+		const cursorStageX =
+			mask.x * transform.scale + transform.x + cursor.cx * mask.width * transform.scale;
+		expect(cursorStageX).toBeGreaterThanOrEqual(0);
+		expect(cursorStageX).toBeLessThanOrEqual(stage.width);
+		// The composed pose is corrected without yanking the spring off its path.
+		expect(springX.value).toBeCloseTo(laggingSpringX, 1);
+	});
+});
+
+describe("vertical framing", () => {
+	// 9:16 stage with a landscape source cover-fitted into it.
+	const stage = { width: 600, height: 960 };
+	const mask = { x: -467.1, y: 0, width: 1534.2, height: 960 };
+
+	it("keeps the content under the frame and the pointer inside it across a fast pan", () => {
+		const region: ZoomRegion = {
+			id: "vertical",
+			startMs: 0,
+			endMs: 5000,
+			depth: 3,
+			focus: { cx: 0.5, cy: 0.5 },
+			mode: "auto",
+		};
+		const cursorFollowCamera = createCursorFollowCameraState();
+		const springScale = createSpringState(1);
+		const springX = createSpringState(0.5);
+		const springY = createSpringState(0.5);
+		const fps = 60;
+		for (let frame = 0; frame <= fps * 2; frame += 1) {
+			const timeMs = (frame * 1000) / fps;
+			// Sweep most of the source width in half a second, then settle.
+			const cx = Math.min(0.92, 0.08 + Math.max(0, timeMs - 500) * 0.002);
+			const cy = 0.5 + 0.2 * Math.sin(timeMs / 300);
+			const cursor = { cx, cy };
+			const target = resolveSceneZoomTarget({
+				zoomRegions: [region],
+				timeMs,
+				cursorTimeMs: timeMs,
+				zoomInDurationMs: 200,
+				zoomOutDurationMs: 300,
+				cursorTelemetry: [{ timeMs, cx, cy }],
+				cursorFollowCamera,
+				stageSize: stage,
+				baseMask: mask,
+				lockCursorToCenter: true,
+			});
+			const transform = computeCameraTransform({
+				target,
+				stageSize: stage,
+				baseMask: mask,
+				springScale,
+				springX,
+				springY,
+				deltaMs: 1000 / fps,
+				cursor,
+			});
+			const left = mask.x * transform.scale + transform.x;
+			const top = mask.y * transform.scale + transform.y;
+			const right = left + mask.width * transform.scale;
+			const bottom = top + mask.height * transform.scale;
+			// No background may show where the recording should be.
+			expect(left).toBeLessThanOrEqual(0.5);
+			expect(right).toBeGreaterThanOrEqual(stage.width - 0.5);
+			expect(top).toBeLessThanOrEqual(0.5);
+			expect(bottom).toBeGreaterThanOrEqual(stage.height - 0.5);
+			// Once the zoom has settled, the pointer never leaves the frame. During
+			// the entrance ramp the camera is still between the full view and the
+			// target, where a pointer near the source edge cannot be framed without
+			// exposing background.
+			if (target.progress >= 0.99) {
+				const cursorX = left + cursor.cx * mask.width * transform.scale;
+				const cursorY = top + cursor.cy * mask.height * transform.scale;
+				expect(cursorX).toBeGreaterThanOrEqual(-0.5);
+				expect(cursorX).toBeLessThanOrEqual(stage.width + 0.5);
+				expect(cursorY).toBeGreaterThanOrEqual(-0.5);
+				expect(cursorY).toBeLessThanOrEqual(stage.height + 0.5);
+			}
+		}
+	});
+
+	it("centers the pointer away from the content edges", () => {
+		const target = resolveSceneZoomTarget({
+			zoomRegions: [
+				{
+					id: "vertical",
+					startMs: 0,
+					endMs: 5000,
+					depth: 3,
+					focus: { cx: 0.5, cy: 0.5 },
+					mode: "auto",
+				},
+			],
+			timeMs: 1000,
+			cursorFollowCamera: createCursorFollowCameraState(),
+			cursorTelemetry: [{ timeMs: 0, cx: 0.5, cy: 0.5 }],
+			stageSize: stage,
+			baseMask: mask,
+			lockCursorToCenter: true,
+		});
+		const transform = computeCameraTransform({
+			target,
+			stageSize: stage,
+			baseMask: mask,
+			springScale: createSpringState(1),
+			springX: createSpringState(0.5),
+			springY: createSpringState(0.5),
+			deltaMs: 1000 / 60,
+			snap: true,
+		});
+		const left = mask.x * transform.scale + transform.x;
+		const cursorX = left + 0.5 * mask.width * transform.scale;
+		expect(cursorX).toBeCloseTo(stage.width / 2, 0);
+	});
+
+	it("pushes in so the pointer can stay centered near the content edge", () => {
+		const target = resolveSceneZoomTarget({
+			zoomRegions: [],
+			timeMs: 1000,
+			cursorFollowCamera: createCursorFollowCameraState(),
+			cursorTelemetry: [{ timeMs: 0, cx: 0.1, cy: 0.5 }],
+			coverFollowScale: 2,
+			stageSize: stage,
+			baseMask: mask,
+			lockCursorToCenter: true,
+		});
+		expect(target.trackingScaleFloor ?? 1).toBeGreaterThan(1);
+		const transform = computeCameraTransform({
+			target,
+			stageSize: stage,
+			baseMask: mask,
+			springScale: createSpringState(target.trackingScaleFloor ?? 1),
+			springX: createSpringState(target.focus.cx),
+			springY: createSpringState(target.focus.cy),
+			deltaMs: 16,
+			cursor: { cx: 0.1, cy: 0.5 },
+		});
+		const left = mask.x * transform.scale + transform.x;
+		const cursorX = left + 0.1 * mask.width * transform.scale;
+		expect(cursorX).toBeCloseTo(stage.width / 2, 0);
 	});
 });

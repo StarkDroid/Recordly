@@ -201,6 +201,11 @@
 		"webcamCustomPosition": "Своё положение",
 		"webcamHorizontal": "По горизонтали",
 		"webcamVertical": "По вертикали",
+		"webcamLayout": "Layout",
+		"followCursor": "Follow cursor",
+		"webcamLayoutOverlay": "Overlay",
+		"webcamLayoutSplit": "Split",
+		"webcamSplitHeight": "Split height",
 		"webcamMargin": "Отступ"
 	},
 	"sections": {
@@ -311,6 +316,7 @@
 		"loadProject": "Загрузить проект",
 		"saveProject": "Сохранить проект",
 		"exportVideo": "Экспортировать {{format}}",
+		"exportVideos": "Экспортировать видео: {{count}}",
 		"reportBug": "Сообщить об ошибке",
 		"starOnGithub": "Оценить на GitHub",
 		"estimatedFileSize": "Примерный размер файла",
@@ -331,6 +337,13 @@
 			"title": "Экспорт файла субтитров",
 			"hint": "Сохранить файлы .srt и .vtt рядом с экспортированным видео."
 		},
+		"loudness": {
+			"title": "Громкость",
+			"off": "Выкл.",
+			"social": "Соцсети",
+			"podcast": "Подкаст",
+			"hint": "Выравнивает громкость звука под выбранную цель и удерживает пики ниже -1 dBTP."
+		},
 		"size": "Размер",
 		"optimizeTargetHint": "Цель — уменьшить размер на 90% за счёт цветов и разрешения. Фактический размер может отличаться.",
 		"optimizeSize": "Оптимизировать размер",
@@ -344,6 +357,12 @@
 			"fast": "Быстрое",
 			"balanced": "Сбалансированное",
 			"quality": "Качество"
+		},
+		"aspectRatios": {
+			"title": "Соотношения сторон",
+			"current": "{{ratio}} (текущее)",
+			"auto": "Авто",
+			"hint": "Каждое дополнительное соотношение сохраняется отдельным файлом рядом с первым, с соотношением в имени."
 		}
 	},
 	"audio": {

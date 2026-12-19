@@ -1,16 +1,29 @@
 import { computeCameraTransform } from "@/components/video-editor/videoPlayback/cameraTransform";
+import { interpolateCursorPosition } from "@/components/video-editor/videoPlayback/cursorPosition";
+import { projectCursorPositionToViewport } from "@/components/video-editor/videoPlayback/cursorViewport";
 import {
+	applyVideoContentLayout,
 	computePaddedLayout,
-	scalePreviewBorderRadius,
+	getSplitFollowScale,
 } from "@/components/video-editor/videoPlayback/layoutUtils";
 import { resolveSceneZoomTarget } from "@/components/video-editor/videoPlayback/sceneMotion";
-import { drawSquircleOnGraphics } from "@/lib/geometry/squircle";
+import {
+	getWebcamCoverFit,
+	getWebcamSplitBandFrac,
+	isWebcamCursorFollowEnabled,
+} from "@/components/video-editor/webcamOverlay";
 import type { LegacyFrameRendererContext } from "./legacyFrameRendererContext";
 
 export function updateLayout(
 	context: Pick<
 		LegacyFrameRendererContext,
-		"app" | "videoSprite" | "maskGraphics" | "videoContainer" | "config" | "layoutCache"
+		| "app"
+		| "videoSprite"
+		| "maskGraphics"
+		| "videoContainer"
+		| "videoEffectsContainer"
+		| "config"
+		| "layoutCache"
 	>,
 ): void {
 	if (!context.app || !context.videoSprite || !context.maskGraphics || !context.videoContainer)
@@ -34,29 +47,20 @@ export function updateLayout(
 		cropRegion,
 		videoWidth,
 		videoHeight,
+		splitBandFrac: getWebcamSplitBandFrac(context.config.webcam),
+		coverFit: getWebcamCoverFit(context.config.webcam, { width, height }),
 	});
 
-	context.videoSprite.scale.set(layout.scale);
-	context.videoSprite.position.set(layout.spriteX, layout.spriteY);
+	applyVideoContentLayout({
+		layout,
+		videoSprite: context.videoSprite,
+		maskGraphics: context.maskGraphics,
+		filterAreaTarget: context.videoEffectsContainer,
+		borderRadius,
+		stageSize: { width, height },
+	});
 
 	context.videoContainer.position.set(0, 0);
-
-	const scaledBorderRadius = scalePreviewBorderRadius(
-		layout.croppedDisplayWidth,
-		layout.croppedDisplayHeight,
-		borderRadius,
-		{ width, height },
-	);
-
-	context.maskGraphics.clear();
-	drawSquircleOnGraphics(context.maskGraphics, {
-		x: layout.centerOffsetX,
-		y: layout.centerOffsetY,
-		width: layout.croppedDisplayWidth,
-		height: layout.croppedDisplayHeight,
-		radius: scaledBorderRadius,
-	});
-	context.maskGraphics.fill({ color: 0xffffff });
 
 	// Cache layout info
 	context.layoutCache = {
@@ -108,6 +112,22 @@ export function updateAnimationState(
 		cursorTelemetry: context.config.cursorTelemetry,
 		cursorFollowCamera: context.cursorFollowCamera,
 		sourceCrop: context.config.cropRegion,
+		stageSize: context.layoutCache.stageSize,
+		baseMask: context.layoutCache.maskRect,
+		lockCursorToCenter:
+			context.layoutCache.stageSize.height > context.layoutCache.stageSize.width,
+		coverFollowScale: isWebcamCursorFollowEnabled(context.config.webcam, {
+			width: context.layoutCache.stageSize.width,
+			height: context.layoutCache.stageSize.height,
+		})
+			? getSplitFollowScale({
+					stageWidth: context.layoutCache.stageSize.width,
+					stageHeight: context.layoutCache.stageSize.height,
+					splitBandFrac: getWebcamSplitBandFrac(context.config.webcam) ?? 0,
+					videoWidth: context.layoutCache.videoSize.width,
+					videoHeight: context.layoutCache.videoSize.height,
+				})
+			: undefined,
 	});
 
 	const state = context.animationState;
@@ -124,6 +144,13 @@ export function updateAnimationState(
 	const deltaMs =
 		context.lastContentTimeMs !== null ? timeMs - context.lastContentTimeMs : 1000 / 60;
 	context.lastContentTimeMs = timeMs;
+	const cursorPosition = interpolateCursorPosition(
+		context.config.cursorTelemetry ?? [],
+		cursorTimeMs,
+	);
+	const projectedCursor = cursorPosition
+		? projectCursorPositionToViewport(cursorPosition, context.config.cropRegion)
+		: null;
 	const transform = computeCameraTransform({
 		target,
 		stageSize: context.layoutCache.stageSize,
@@ -134,6 +161,19 @@ export function updateAnimationState(
 		deltaMs,
 		snap: context.config.zoomClassicMode,
 		zoomSmoothness: context.config.zoomSmoothness,
+		cursor:
+			projectedCursor && projectedCursor.visible
+				? { cx: projectedCursor.cx, cy: projectedCursor.cy }
+				: null,
+		center: getWebcamCoverFit(context.config.webcam, {
+			width: context.layoutCache.stageSize.width,
+			height: context.layoutCache.stageSize.height,
+		})
+			? {
+					x: context.layoutCache.maskRect.x + context.layoutCache.maskRect.width / 2,
+					y: context.layoutCache.maskRect.y + context.layoutCache.maskRect.height / 2,
+				}
+			: undefined,
 		tuning: {
 			stiffnessMultiplier: context.config.cameraSpringStiffnessMultiplier,
 			dampingMultiplier: context.config.cameraSpringDampingMultiplier,

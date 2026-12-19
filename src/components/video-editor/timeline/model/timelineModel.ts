@@ -11,12 +11,13 @@ import {
 	getClipSourceEndMs,
 	getClipSourceStartMs,
 } from "../../types";
-import { CAPTION_ROW_ID, CLIP_ROW_ID, ZOOM_ROW_ID } from "../core/constants";
+import { CAPTION_ROW_ID, CLIP_ROW_ID } from "../core/constants";
 import {
 	getAnnotationTrackIndex,
 	getAnnotationTrackRowId,
 	getAudioTrackIndex,
 	getAudioTrackRowId,
+	getZoomTrackRowId,
 	isAnnotationTrackRowId,
 	isAudioTrackRowId,
 } from "../core/rows";
@@ -59,7 +60,7 @@ export function buildTimelineItems(params: {
 	const { zoomRegions, clipRegions, annotationRegions, audioRegions, captionCues = [] } = params;
 	const zooms: TimelineRenderItem[] = zoomRegions.map((region, index) => ({
 		id: region.id,
-		rowId: ZOOM_ROW_ID,
+		rowId: getZoomTrackRowId(region.trackIndex ?? 0),
 		span: { start: region.startMs, end: region.endMs },
 		label: `Zoom ${index + 1}`,
 		zoomDepth: region.depth,
@@ -134,7 +135,7 @@ export function buildAllRegionSpans(params: {
 		id: r.id,
 		start: r.startMs,
 		end: r.endMs,
-		rowId: ZOOM_ROW_ID,
+		rowId: getZoomTrackRowId(r.trackIndex ?? 0),
 	}));
 	const clips = clipRegions.map((r) => ({
 		id: r.id,

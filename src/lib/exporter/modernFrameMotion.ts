@@ -3,6 +3,9 @@ import {
 	type CursorFollowCameraState,
 	createCursorFollowCameraState,
 } from "@/components/video-editor/videoPlayback/cursorFollowCamera";
+import { interpolateCursorPosition } from "@/components/video-editor/videoPlayback/cursorPosition";
+import { projectCursorPositionToViewport } from "@/components/video-editor/videoPlayback/cursorViewport";
+import { getSplitFollowScale } from "@/components/video-editor/videoPlayback/layoutUtils";
 import {
 	createSpringState,
 	type SpringState,
@@ -12,6 +15,11 @@ import {
 	createMotionBlurState,
 	type MotionBlurState,
 } from "@/components/video-editor/videoPlayback/zoomTransform";
+import {
+	getWebcamCoverFit,
+	getWebcamSplitBandFrac,
+	isWebcamCursorFollowEnabled,
+} from "@/components/video-editor/webcamOverlay";
 import type { FrameRenderContext } from "./modernFrameRenderer";
 import type { AnimationState } from "./modernFrameTypes";
 import { createAnimationState } from "./modernFrameUtils";
@@ -54,6 +62,23 @@ export class FrameMotion {
 			cursorTelemetry: this.context.config.cursorTelemetry,
 			cursorFollowCamera: this.cursorFollowCamera,
 			sourceCrop: this.context.config.cropRegion,
+			stageSize: this.context.geometry.layoutCache.stageSize,
+			baseMask: this.context.geometry.layoutCache.maskRect,
+			lockCursorToCenter:
+				this.context.geometry.layoutCache.stageSize.height >
+				this.context.geometry.layoutCache.stageSize.width,
+			coverFollowScale: isWebcamCursorFollowEnabled(this.context.config.webcam, {
+				width: this.context.geometry.layoutCache.stageSize.width,
+				height: this.context.geometry.layoutCache.stageSize.height,
+			})
+				? getSplitFollowScale({
+						stageWidth: this.context.geometry.layoutCache.stageSize.width,
+						stageHeight: this.context.geometry.layoutCache.stageSize.height,
+						splitBandFrac: getWebcamSplitBandFrac(this.context.config.webcam) ?? 0,
+						videoWidth: this.context.geometry.layoutCache.videoSize.width,
+						videoHeight: this.context.geometry.layoutCache.videoSize.height,
+					})
+				: undefined,
 		});
 
 		const state = this.animationState;
@@ -69,6 +94,13 @@ export class FrameMotion {
 		const deltaMs =
 			this.lastContentTimeMs !== null ? timeMs - this.lastContentTimeMs : 1000 / 60;
 		this.lastContentTimeMs = timeMs;
+		const cursorPosition = interpolateCursorPosition(
+			this.context.config.cursorTelemetry ?? [],
+			cursorTimeMs,
+		);
+		const projectedCursor = cursorPosition
+			? projectCursorPositionToViewport(cursorPosition, this.context.config.cropRegion)
+			: null;
 		const transform = computeCameraTransform({
 			target,
 			stageSize: this.context.geometry.layoutCache.stageSize,
@@ -79,6 +111,23 @@ export class FrameMotion {
 			deltaMs,
 			snap: this.context.config.zoomClassicMode,
 			zoomSmoothness: this.context.config.zoomSmoothness,
+			cursor:
+				projectedCursor && projectedCursor.visible
+					? { cx: projectedCursor.cx, cy: projectedCursor.cy }
+					: null,
+			center: getWebcamCoverFit(this.context.config.webcam, {
+				width: this.context.geometry.layoutCache.stageSize.width,
+				height: this.context.geometry.layoutCache.stageSize.height,
+			})
+				? {
+						x:
+							this.context.geometry.layoutCache.maskRect.x +
+							this.context.geometry.layoutCache.maskRect.width / 2,
+						y:
+							this.context.geometry.layoutCache.maskRect.y +
+							this.context.geometry.layoutCache.maskRect.height / 2,
+					}
+				: undefined,
 			tuning: {
 				stiffnessMultiplier: this.context.config.cameraSpringStiffnessMultiplier,
 				dampingMultiplier: this.context.config.cameraSpringDampingMultiplier,

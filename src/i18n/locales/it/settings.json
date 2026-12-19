@@ -214,6 +214,11 @@
 		"webcamCustomPosition": "Posizione personalizzata",
 		"webcamHorizontal": "Orizzontale",
 		"webcamVertical": "Verticale",
+		"webcamLayout": "Layout",
+		"followCursor": "Follow cursor",
+		"webcamLayoutOverlay": "Overlay",
+		"webcamLayoutSplit": "Split",
+		"webcamSplitHeight": "Split height",
 		"webcamMargin": "Margine",
 		"webcamVideo": "Video della webcam",
 		"webcamSource": "Sorgente webcam",
@@ -387,6 +392,7 @@
 		"loadProject": "Carica progetto",
 		"saveProject": "Salva progetto",
 		"exportVideo": "Esporta {{format}}",
+		"exportVideos": "Esporta {{count}} video",
 		"reportBug": "Segnala bug",
 		"starOnGithub": "Metti una stella su GitHub",
 		"estimatedFileSize": "Dimensione stimata del file",
@@ -407,6 +413,13 @@
 			"title": "Esporta file dei sottotitoli",
 			"hint": "Salva i file .srt e .vtt accanto al video esportato."
 		},
+		"loudness": {
+			"title": "Loudness",
+			"off": "Disattivata",
+			"social": "Social",
+			"podcast": "Podcast",
+			"hint": "Uniforma il volume dell'audio al target scelto e mantiene i picchi sotto -1 dBTP."
+		},
 		"size": "Dimensione",
 		"optimizeTargetHint": "Mira a ridurre le dimensioni del 90% diminuendo colori e risoluzione. Le dimensioni effettive possono variare.",
 		"optimizeSize": "Ottimizza dimensioni",
@@ -420,6 +433,12 @@
 			"fast": "Veloce",
 			"balanced": "Bilanciata",
 			"quality": "Qualità"
+		},
+		"aspectRatios": {
+			"title": "Proporzioni",
+			"current": "{{ratio}} (attuale)",
+			"auto": "Auto",
+			"hint": "Ogni proporzione aggiuntiva viene salvata in un file separato accanto al primo, con la proporzione nel nome."
 		}
 	},
 	"audio": {

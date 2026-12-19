@@ -15,6 +15,9 @@ pull request becomes a release; there is no separate manual version bump.
    **minor**, everything else is **patch**.
 3. A patch on a prerelease finalizes it: `2.0.0-beta.3` + patch becomes `2.0.0`.
 
+A PR labeled `skip-release` does not release at all: the `Release on merge`
+workflow skips it. Use it for upstream syncs and other mechanical merges.
+
 The version lives in `package.json` (and `package-lock.json`). The app reads it
 through Electron's `app.getVersion()`, so the in-app version, installer names and
 update metadata all follow the released tag.

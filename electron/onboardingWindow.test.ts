@@ -212,7 +212,7 @@ it("replays only the reveal, keeps existing windows open, and lets it play again
 	expect(windows.at(-1)?.isDestroyed()).toBe(true);
 });
 
-it("hides every other app window and loads the dev preview", async () => {
+it("hides every other app window and loads the dev preview without replaying the intro", async () => {
 	const { focusOnboardingWindow, showOnboardingWindow } = await import("./windows");
 	const editor = new FakeWindow();
 	const hud = new FakeWindow();
@@ -224,17 +224,11 @@ it("hides every other app window and loads the dev preview", async () => {
 	}
 	expect(onboarding.isDestroyed()).toBe(false);
 	expect(onboarding.loadURL).toHaveBeenCalledWith(
-		process.platform === "darwin" || process.platform === "win32"
-			? "http://localhost:5173?windowType=onboarding&onboardingPreview=1&welcomeSoundtrack=intro"
-			: "http://localhost:5173?windowType=onboarding&onboardingPreview=1",
+		"http://localhost:5173?windowType=onboarding&onboardingPreview=1",
 	);
-	if (process.platform === "darwin" || process.platform === "win32") {
-		expect(windows.at(-1)?.loadURL).toHaveBeenCalledWith(
-			"http://localhost:5173?windowType=onboarding-intro",
-		);
-		focusOnboardingWindow();
-		expect(onboarding.show).not.toHaveBeenCalled();
-	}
+	expect(windows.at(-1)).toBe(onboarding);
+	focusOnboardingWindow();
+	expect(onboarding.show).toHaveBeenCalled();
 });
 
 it("restarts an existing onboarding preview and hides newly opened windows", async () => {
@@ -329,9 +323,7 @@ it("keeps explicit real authentication distinct from the optional development to
 	const onboarding = showOnboardingWindow({ preview: true }) as unknown as FakeWindow;
 	expect(showOnboardingWindow({ preview: false })).toBe(onboarding);
 	expect(onboarding.loadURL).toHaveBeenLastCalledWith(
-		process.platform === "darwin" || process.platform === "win32"
-			? "http://localhost:5173?windowType=onboarding&onboardingPreview=0&welcomeSoundtrack=intro"
-			: "http://localhost:5173?windowType=onboarding&onboardingPreview=0",
+		"http://localhost:5173?windowType=onboarding&onboardingPreview=0",
 	);
 });
 

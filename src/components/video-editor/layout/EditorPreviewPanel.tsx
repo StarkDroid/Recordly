@@ -19,6 +19,7 @@ import {
 	Crop,
 	FilmStrip,
 	FolderOpen,
+	Gauge,
 	MagicWand,
 	MagnifyingGlassPlus,
 	MusicNotes,
@@ -49,6 +50,7 @@ import { usePlaybackResolution } from "../hooks/usePlaybackResolution";
 import { useProxySourceDetails } from "../hooks/useProxySourceDetails";
 import type { useTimelineProjection } from "../hooks/useTimelineProjection";
 import type { useZoomRegionCommands } from "../hooks/useZoomRegionCommands";
+import type { IdleClipEditMode } from "../idleClipEdit";
 import { formatPlaybackTime } from "../playbackTime";
 import { fromFileUrl } from "../projectMediaPaths";
 import { UnsplashWallpaperCredit } from "../settings/UnsplashWallpaperCredit";
@@ -120,6 +122,7 @@ type Props = {
 	onOpenClips: () => void;
 	onImportVideoFile: () => void;
 	canImportVideoFile: boolean;
+	onIdleClipEdit: (mode: IdleClipEditMode) => void;
 };
 
 export function EditorPreviewPanel(props: Props) {
@@ -260,6 +263,9 @@ export function EditorPreviewPanel(props: Props) {
 	const importFromDeviceLabel = t("ui.importFromDevice");
 	const annotationLabel = t("timeline.annotation.label");
 	const audioLabel = t("timeline.audio.label");
+	const idlePartsLabel = t("timeline.idle.menu");
+	const speedUpIdleLabel = t("timeline.idle.speedUp");
+	const cutIdleLabel = t("timeline.idle.cut");
 	useEffect(() => {
 		if (cropWasOpen.current && !isCropping) cropButton.current?.focus();
 		cropWasOpen.current = isCropping;
@@ -584,6 +590,33 @@ export function EditorPreviewPanel(props: Props) {
 					>
 						<MagicWand className="h-4 w-4" />
 					</Button>
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<Button
+								variant="ghost"
+								size="icon"
+								className="h-9 w-9"
+								aria-label={idlePartsLabel}
+								title={idlePartsLabel}
+							>
+								<Gauge className="h-4 w-4" />
+							</Button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="start">
+							<DropdownMenuItem
+								onClick={() => props.onIdleClipEdit("speed")}
+								textValue={speedUpIdleLabel}
+							>
+								{speedUpIdleLabel}
+							</DropdownMenuItem>
+							<DropdownMenuItem
+								onClick={() => props.onIdleClipEdit("cut")}
+								textValue={cutIdleLabel}
+							>
+								{cutIdleLabel}
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
 				</div>
 
 				<div className="editor-playback-center z-10 flex items-center justify-center">

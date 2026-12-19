@@ -1,8 +1,8 @@
 import {
+	applyVideoContentLayout,
 	computePaddedLayout,
-	scalePreviewBorderRadius,
 } from "@/components/video-editor/videoPlayback/layoutUtils";
-import { drawSquircleOnGraphics } from "@/lib/geometry/squircle";
+import { getWebcamCoverFit, getWebcamSplitBandFrac } from "@/components/video-editor/webcamOverlay";
 import type { FrameRenderContext } from "./modernFrameRenderer";
 import type { LayoutCache } from "./modernFrameTypes";
 
@@ -40,27 +40,18 @@ export class FrameGeometry {
 			cropRegion,
 			videoWidth,
 			videoHeight,
+			splitBandFrac: getWebcamSplitBandFrac(this.context.config.webcam),
+			coverFit: getWebcamCoverFit(this.context.config.webcam, { width, height }),
 		});
 
-		this.context.scene.videoSprite.scale.set(layout.scale);
-		this.context.scene.videoSprite.position.set(layout.spriteX, layout.spriteY);
-
-		const scaledBorderRadius = scalePreviewBorderRadius(
-			layout.croppedDisplayWidth,
-			layout.croppedDisplayHeight,
+		const scaledBorderRadius = applyVideoContentLayout({
+			layout,
+			videoSprite: this.context.scene.videoSprite,
+			maskGraphics: this.context.scene.videoMaskGraphics,
+			filterAreaTarget: this.context.scene.videoEffectsContainer,
 			borderRadius,
-			{ width, height },
-		);
-
-		this.context.scene.videoMaskGraphics.clear();
-		drawSquircleOnGraphics(this.context.scene.videoMaskGraphics, {
-			x: layout.centerOffsetX,
-			y: layout.centerOffsetY,
-			width: layout.croppedDisplayWidth,
-			height: layout.croppedDisplayHeight,
-			radius: scaledBorderRadius,
+			stageSize: { width, height },
 		});
-		this.context.scene.videoMaskGraphics.fill({ color: 0xffffff });
 
 		this.context.shadows.updateVideoShadowLayout({
 			maskX: layout.centerOffsetX,

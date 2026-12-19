@@ -4,7 +4,10 @@ import { requiresClipTimelineRendering } from "@/lib/exporter/clipTimeline";
 import { type ZoomFocus } from "../types";
 import { computeCameraTransform, resolveCameraTargetFocus } from "./cameraTransform";
 import { type CursorFollowCameraState, createCursorFollowCameraState } from "./cursorFollowCamera";
+import { interpolateCursorPosition } from "./cursorPosition";
+import { projectCursorPositionToViewport } from "./cursorViewport";
 import { getFrameMotionSample } from "./frameMotionSample";
+import { getSplitFollowScale } from "./layoutUtils";
 import { createCameraSampler, MOTION_STEP_MS } from "./mediaMotion";
 import type { PlaybackProps } from "./playbackProps";
 import { createPreviewRenderLoop } from "./previewRenderLoop";
@@ -69,6 +72,11 @@ export type usePlaybackTickerInput = Pick<
 	| "springXRef"
 	| "springYRef"
 	| "applyWebcamBubbleLayout"
+	| "webcamLayout"
+	| "webcamSplitHeight"
+	| "webcamCoverFit"
+	| "webcamFollowCursor"
+	| "videoSizeRef"
 	| "cursorOverlayRef"
 	| "showCursorRef"
 	| "updatePreviewTextureRef"
@@ -120,6 +128,11 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 		springXRef,
 		springYRef,
 		applyWebcamBubbleLayout,
+		webcamLayout,
+		webcamSplitHeight,
+		webcamCoverFit,
+		webcamFollowCursor,
+		videoSizeRef,
 		cursorOverlayRef,
 		showCursorRef,
 		updatePreviewTextureRef,
@@ -193,6 +206,19 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 			// Do the same here: repeated Pixi ticks at one media timestamp must not
 			// advance cursor springs or clear the blur calculated for that frame.
 			const contentTimeMs = timelineTimeRef.current * 1000;
+			const portraitStage = stageSizeRef.current.height > stageSizeRef.current.width;
+			const cursorViewport = (() => {
+				const position = interpolateCursorPosition(
+					cursorTelemetryRef.current ?? [],
+					currentTimeRef.current,
+				);
+				if (!position) return null;
+				const projected = projectCursorPositionToViewport(
+					position,
+					baseMaskRef.current.sourceCrop,
+				);
+				return projected.visible ? { cx: projected.cx, cy: projected.cy } : null;
+			})();
 			const previousContentTimeMs = lastRenderedContentTimeRef.current;
 			const deltaMs =
 				previousContentTimeMs !== null ? contentTimeMs - previousContentTimeMs : 1000 / 60;
@@ -291,7 +317,28 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 				timeMs: number,
 				cursorTimeMs: number,
 				cursorFollowCamera: CursorFollowCameraState,
-			) => resolveSceneZoomTarget({ ...options, timeMs, cursorTimeMs, cursorFollowCamera });
+			) =>
+				resolveSceneZoomTarget({
+					...options,
+					timeMs,
+					cursorTimeMs,
+					cursorFollowCamera,
+					stageSize: stageSizeRef.current,
+					baseMask: baseMaskRef.current,
+					lockCursorToCenter: portraitStage,
+					coverFollowScale:
+						webcamFollowCursor || portraitStage
+							? getSplitFollowScale({
+								stageWidth: stageSizeRef.current.width,
+								stageHeight: stageSizeRef.current.height,
+								splitBandFrac:
+									webcamLayout === "split" ? webcamSplitHeight / 100 : 0,
+								videoWidth: videoSizeRef.current.width,
+								videoHeight: videoSizeRef.current.height,
+							})
+						: undefined,
+				});
+
 			const target =
 				pose?.target ??
 				resolveTarget(
@@ -325,6 +372,16 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 								zoomProgress: previousTarget.progress,
 								focusX: previousFocus.cx,
 								focusY: previousFocus.cy,
+								center: webcamCoverFit
+									? {
+											x:
+												baseMaskRef.current.x +
+												baseMaskRef.current.width / 2,
+											y:
+												baseMaskRef.current.y +
+												baseMaskRef.current.height / 2,
+										}
+									: undefined,
 							}),
 							deltaMs: frameSample.deltaMs,
 						}
@@ -352,6 +409,13 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 					deltaMs,
 					snap: motionMode === "snap",
 					zoomSmoothness: zoomSmoothnessRef.current,
+					center: webcamCoverFit || portraitStage
+						? {
+								x: baseMaskRef.current.x + baseMaskRef.current.width / 2,
+								y: baseMaskRef.current.y + baseMaskRef.current.height / 2,
+							}
+						: undefined,
+					cursor: cursorViewport,
 					tuning: {
 						stiffnessMultiplier: cameraSpringStiffnessMultiplierRef.current,
 						dampingMultiplier: cameraSpringDampingMultiplierRef.current,
@@ -470,6 +534,11 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 		springScaleRef,
 		springXRef,
 		springYRef,
+		webcamLayout,
+		webcamSplitHeight,
+		webcamCoverFit,
+		webcamFollowCursor,
+		videoSizeRef,
 		cursorOverlayRef,
 		showCursorRef,
 		updatePreviewTextureRef,
