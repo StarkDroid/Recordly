@@ -204,6 +204,7 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 			// Do the same here: repeated Pixi ticks at one media timestamp must not
 			// advance cursor springs or clear the blur calculated for that frame.
 			const contentTimeMs = timelineTimeRef.current * 1000;
+			const portraitStage = stageSizeRef.current.height > stageSizeRef.current.width;
 			const previousContentTimeMs = lastRenderedContentTimeRef.current;
 			const deltaMs =
 				previousContentTimeMs !== null ? contentTimeMs - previousContentTimeMs : 1000 / 60;
@@ -308,8 +309,9 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 					timeMs,
 					cursorTimeMs,
 					cursorFollowCamera,
-					coverFollowScale: webcamFollowCursor
-						? getSplitFollowScale({
+					coverFollowScale:
+						webcamFollowCursor || portraitStage
+							? getSplitFollowScale({
 								stageWidth: stageSizeRef.current.width,
 								stageHeight: stageSizeRef.current.height,
 								splitBandFrac:
@@ -390,7 +392,7 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 					deltaMs,
 					snap: motionMode === "snap",
 					zoomSmoothness: zoomSmoothnessRef.current,
-					center: webcamCoverFit
+					center: webcamCoverFit || portraitStage
 						? {
 								x: baseMaskRef.current.x + baseMaskRef.current.width / 2,
 								y: baseMaskRef.current.y + baseMaskRef.current.height / 2,

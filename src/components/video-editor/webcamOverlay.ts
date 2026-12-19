@@ -76,7 +76,11 @@ export function getWebcamCoverFit(
 		layout?: WebcamLayout;
 		enabled?: boolean;
 	} | null,
+	frame?: { width: number; height: number } | null,
 ): boolean {
+	// A vertical frame can never show a landscape screen legibly as a letterboxed
+	// strip: cover it and let the pointer decide which part stays in view.
+	if (frame && frame.width > 0 && frame.height > frame.width) return true;
 	if (!webcam) return false;
 	if (webcam.layout === "split") return true;
 	return webcam.layout === "overlay" && webcam.enabled === true;
@@ -89,8 +93,11 @@ export function isWebcamCursorFollowEnabled(
 		enabled?: boolean;
 		followCursor?: boolean;
 	} | null,
+	frame?: { width: number; height: number } | null,
 ): boolean {
-	return getWebcamCoverFit(webcam) && webcam?.followCursor !== false;
+	const portrait = Boolean(frame && frame.width > 0 && frame.height > frame.width);
+	if (!portrait && !getWebcamCoverFit(webcam)) return false;
+	return webcam?.followCursor !== false;
 } /** Slider reads 100% for circles regardless of the stored roundness. */
 export function getWebcamRoundnessValue(shape: WebcamShape | undefined, roundness: number): number {
 	return shape === "circle" ? 100 : roundness;

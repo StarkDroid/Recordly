@@ -42,7 +42,7 @@ export class FrameGeometry {
 			videoWidth,
 			videoHeight,
 			splitBandFrac: getWebcamSplitBandFrac(this.context.config.webcam),
-			coverFit: getWebcamCoverFit(this.context.config.webcam),
+			coverFit: getWebcamCoverFit(this.context.config.webcam, { width, height }),
 		});
 
 		this.context.scene.videoSprite.scale.set(layout.scale);

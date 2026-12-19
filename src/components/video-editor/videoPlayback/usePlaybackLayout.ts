@@ -209,7 +209,7 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 			padding,
 			frameInsets: null,
 			splitBandFrac: webcamLayout === "split" ? webcamSplitHeight / 100 : undefined,
-			coverFit: webcamCoverFit,
+			coverFit: webcamCoverFit || stageSizeRef.current.height > stageSizeRef.current.width,
 			resolution: (window.devicePixelRatio || 1) * previewResolutionScaleRef.current,
 		});
 

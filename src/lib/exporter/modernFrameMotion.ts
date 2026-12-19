@@ -60,7 +60,10 @@ export class FrameMotion {
 			cursorTelemetry: this.context.config.cursorTelemetry,
 			cursorFollowCamera: this.cursorFollowCamera,
 			sourceCrop: this.context.config.cropRegion,
-			coverFollowScale: isWebcamCursorFollowEnabled(this.context.config.webcam)
+			coverFollowScale: isWebcamCursorFollowEnabled(this.context.config.webcam, {
+				width: this.context.geometry.layoutCache.stageSize.width,
+				height: this.context.geometry.layoutCache.stageSize.height,
+			})
 				? getSplitFollowScale({
 						stageWidth: this.context.geometry.layoutCache.stageSize.width,
 						stageHeight: this.context.geometry.layoutCache.stageSize.height,
@@ -94,7 +97,10 @@ export class FrameMotion {
 			deltaMs,
 			snap: this.context.config.zoomClassicMode,
 			zoomSmoothness: this.context.config.zoomSmoothness,
-			center: getWebcamCoverFit(this.context.config.webcam)
+			center: getWebcamCoverFit(this.context.config.webcam, {
+				width: this.context.geometry.layoutCache.stageSize.width,
+				height: this.context.geometry.layoutCache.stageSize.height,
+			})
 				? {
 						x:
 							this.context.geometry.layoutCache.maskRect.x +

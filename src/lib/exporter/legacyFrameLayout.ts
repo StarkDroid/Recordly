@@ -41,7 +41,7 @@ export function updateLayout(
 		videoWidth,
 		videoHeight,
 		splitBandFrac: getWebcamSplitBandFrac(context.config.webcam),
-		coverFit: getWebcamCoverFit(context.config.webcam),
+		coverFit: getWebcamCoverFit(context.config.webcam, { width, height }),
 	});
 
 	context.videoSprite.scale.set(layout.scale);
@@ -116,7 +116,10 @@ export function updateAnimationState(
 		cursorTelemetry: context.config.cursorTelemetry,
 		cursorFollowCamera: context.cursorFollowCamera,
 		sourceCrop: context.config.cropRegion,
-		coverFollowScale: isWebcamCursorFollowEnabled(context.config.webcam)
+		coverFollowScale: isWebcamCursorFollowEnabled(context.config.webcam, {
+			width: context.layoutCache.stageSize.width,
+			height: context.layoutCache.stageSize.height,
+		})
 			? getSplitFollowScale({
 					stageWidth: context.layoutCache.stageSize.width,
 					stageHeight: context.layoutCache.stageSize.height,
@@ -151,7 +154,10 @@ export function updateAnimationState(
 		deltaMs,
 		snap: context.config.zoomClassicMode,
 		zoomSmoothness: context.config.zoomSmoothness,
-		center: getWebcamCoverFit(context.config.webcam)
+		center: getWebcamCoverFit(context.config.webcam, {
+			width: context.layoutCache.stageSize.width,
+			height: context.layoutCache.stageSize.height,
+		})
 			? {
 					x: context.layoutCache.maskRect.x + context.layoutCache.maskRect.width / 2,
 					y: context.layoutCache.maskRect.y + context.layoutCache.maskRect.height / 2,
