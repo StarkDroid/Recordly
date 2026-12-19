@@ -9,6 +9,7 @@ import {
 	resetCursorFollowCamera,
 	SNAP_TO_EDGES_RATIO_AUTO,
 } from "./cursorFollowCamera";
+import { type FocusBounds, getVisibleContentFocusBounds } from "./focusUtils";
 import { findDominantRegion } from "./zoomRegionUtils";
 
 export type SceneZoomTarget = {
@@ -93,6 +94,9 @@ export function resolveSceneZoomTarget({
 	cursorFollowCamera,
 	sourceCrop,
 	coverFollowScale,
+	stageSize,
+	baseMask,
+	lockCursorToCenter,
 }: {
 	zoomRegions: ZoomRegion[];
 	timeMs: number;
@@ -108,7 +112,24 @@ export function resolveSceneZoomTarget({
 	sourceCrop?: CropRegion;
 	/** Split layout: follow the pointer at this effective magnification even without a zoom region. */
 	coverFollowScale?: number;
+	/** Frame the camera is rendered into, used to keep the view on the video content. */
+	stageSize?: { width: number; height: number };
+	/** Displayed video content rect on the stage. */
+	baseMask?: { width: number; height: number };
+	/** Vertical framing: keep the pointer centered instead of using a safe zone. */
+	lockCursorToCenter?: boolean;
 }): SceneZoomTarget {
+	const focusBounds = (scale: number): FocusBounds | undefined =>
+		stageSize && baseMask
+			? getVisibleContentFocusBounds({ stageSize, mask: baseMask, scale })
+			: undefined;
+	const followConfig = (scale: number, zoomingOut: boolean) => ({
+		snapToEdgesRatio: SNAP_TO_EDGES_RATIO_AUTO,
+		sourceCrop,
+		zoomingOut,
+		lockToCenter: lockCursorToCenter === true && !zoomClassicMode,
+		focusBounds: focusBounds(scale),
+	});
 	const { region, strength, zoomingOut, blendedScale, transition, completedTransition } =
 		findDominantRegion(zoomRegions, timeMs, {
 			connectZooms,
@@ -137,10 +158,9 @@ export function resolveSceneZoomTarget({
 				coverFollowScale,
 				1,
 				DEFAULT_FOCUS,
-				// Lock the pointer to the center of the cover view instead of the
-				// zoom safe zone: the whole point of the vertical crop is that the
-				// area around the pointer stays visible.
-				{ snapToEdgesRatio: 0, sourceCrop, zoomingOut: false },
+				// A vertical frame locks the pointer to the center; a landscape
+				// split layout keeps the upstream safe zone.
+				followConfig(coverFollowScale, false),
 			);
 			return {
 				scale: 1,
@@ -185,7 +205,7 @@ export function resolveSceneZoomTarget({
 						transition.endScale,
 						strength,
 						transition.endFocus,
-						{ snapToEdgesRatio: SNAP_TO_EDGES_RATIO_AUTO, sourceCrop, zoomingOut },
+						followConfig(transition.endScale, zoomingOut),
 					)
 				: transition.endFocus;
 		return {
@@ -241,7 +261,7 @@ export function resolveSceneZoomTarget({
 			scale,
 			strength,
 			region.focus,
-			{ snapToEdgesRatio: SNAP_TO_EDGES_RATIO_AUTO, sourceCrop, zoomingOut },
+			followConfig(scale, zoomingOut),
 		);
 	} else {
 		// Manual/classic framing owns the camera until automatic follow resumes.

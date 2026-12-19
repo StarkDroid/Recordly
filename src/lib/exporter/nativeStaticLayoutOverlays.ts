@@ -2,7 +2,9 @@ import type { CursorTelemetryPoint } from "@/components/video-editor/types";
 import { DEFAULT_WEBCAM_ROUNDNESS, DEFAULT_WEBCAM_SIZE } from "@/components/video-editor/types";
 import { computeCameraTransform } from "@/components/video-editor/videoPlayback/cameraTransform";
 import { createCursorFollowCameraState } from "@/components/video-editor/videoPlayback/cursorFollowCamera";
+import { interpolateCursorPosition } from "@/components/video-editor/videoPlayback/cursorPosition";
 import { getCursorViewportScale } from "@/components/video-editor/videoPlayback/cursorScale";
+import { projectCursorPositionToViewport } from "@/components/video-editor/videoPlayback/cursorViewport";
 import { computePaddedLayout } from "@/components/video-editor/videoPlayback/layoutUtils";
 import { createCameraSampler } from "@/components/video-editor/videoPlayback/mediaMotion";
 import { createSpringState } from "@/components/video-editor/videoPlayback/motionSmoothing";
@@ -192,10 +194,20 @@ export function getNativeStaticLayoutZoomTelemetry(
 			cursorTelemetry: config.cursorTelemetry ?? [],
 			cursorFollowCamera,
 			sourceCrop: config.cropRegion,
+			stageSize,
+			baseMask,
+			lockCursorToCenter: stageSize.height > stageSize.width,
 		});
 
 		const deltaMs = lastContentTimeMs !== null ? timeMs - lastContentTimeMs : frameDurationMs;
 		lastContentTimeMs = timeMs;
+		const cursorPosition = interpolateCursorPosition(
+			config.cursorTelemetry ?? [],
+			timeMs,
+		);
+		const projectedCursor = cursorPosition
+			? projectCursorPositionToViewport(cursorPosition, config.cropRegion)
+			: null;
 		const transform = computeCameraTransform({
 			target,
 			stageSize,
@@ -206,6 +218,10 @@ export function getNativeStaticLayoutZoomTelemetry(
 			deltaMs,
 			snap: config.zoomClassicMode,
 			zoomSmoothness: config.zoomSmoothness,
+			cursor:
+				projectedCursor && projectedCursor.visible
+					? { cx: projectedCursor.cx, cy: projectedCursor.cy }
+					: null,
 			tuning: {
 				stiffnessMultiplier: config.cameraSpringStiffnessMultiplier,
 				dampingMultiplier: config.cameraSpringDampingMultiplier,

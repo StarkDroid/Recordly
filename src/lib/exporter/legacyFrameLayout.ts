@@ -1,4 +1,6 @@
 import { computeCameraTransform } from "@/components/video-editor/videoPlayback/cameraTransform";
+import { interpolateCursorPosition } from "@/components/video-editor/videoPlayback/cursorPosition";
+import { projectCursorPositionToViewport } from "@/components/video-editor/videoPlayback/cursorViewport";
 import {
 	computePaddedLayout,
 	getSplitFollowScale,
@@ -116,6 +118,10 @@ export function updateAnimationState(
 		cursorTelemetry: context.config.cursorTelemetry,
 		cursorFollowCamera: context.cursorFollowCamera,
 		sourceCrop: context.config.cropRegion,
+		stageSize: context.layoutCache.stageSize,
+		baseMask: context.layoutCache.maskRect,
+		lockCursorToCenter:
+			context.layoutCache.stageSize.height > context.layoutCache.stageSize.width,
 		coverFollowScale: isWebcamCursorFollowEnabled(context.config.webcam, {
 			width: context.layoutCache.stageSize.width,
 			height: context.layoutCache.stageSize.height,
@@ -144,6 +150,13 @@ export function updateAnimationState(
 	const deltaMs =
 		context.lastContentTimeMs !== null ? timeMs - context.lastContentTimeMs : 1000 / 60;
 	context.lastContentTimeMs = timeMs;
+	const cursorPosition = interpolateCursorPosition(
+		context.config.cursorTelemetry ?? [],
+		cursorTimeMs,
+	);
+	const projectedCursor = cursorPosition
+		? projectCursorPositionToViewport(cursorPosition, context.config.cropRegion)
+		: null;
 	const transform = computeCameraTransform({
 		target,
 		stageSize: context.layoutCache.stageSize,
@@ -154,6 +167,10 @@ export function updateAnimationState(
 		deltaMs,
 		snap: context.config.zoomClassicMode,
 		zoomSmoothness: context.config.zoomSmoothness,
+		cursor:
+			projectedCursor && projectedCursor.visible
+				? { cx: projectedCursor.cx, cy: projectedCursor.cy }
+				: null,
 		center: getWebcamCoverFit(context.config.webcam, {
 			width: context.layoutCache.stageSize.width,
 			height: context.layoutCache.stageSize.height,

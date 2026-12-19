@@ -323,6 +323,9 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 					timeMs,
 					cursorTimeMs,
 					cursorFollowCamera,
+					stageSize: stageSizeRef.current,
+					baseMask: baseMaskRef.current,
+					lockCursorToCenter: portraitStage,
 					coverFollowScale:
 						webcamFollowCursor || portraitStage
 							? getSplitFollowScale({

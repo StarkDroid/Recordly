@@ -1,4 +1,8 @@
-import { clampFocusToScale } from "./focusUtils";
+import {
+	clampFocusToBounds,
+	getBoundsHalfSpan,
+	getVisibleContentFocusBounds,
+} from "./focusUtils";
 import {
 	type CursorSpringTuning,
 	clampDeltaMs,
@@ -35,32 +39,18 @@ export function resolveCameraTargetFocus(
 ) {
 	const { focus } = target;
 	if (!target.automatic || stageSize.width <= 0 || stageSize.height <= 0) return focus;
+	if (baseMask.width <= 0 || baseMask.height <= 0) return focus;
 
-	if (target.focusScale) {
-		// Cover fit keeps `scale` at 1; the crop comes from the mask overflowing the
-		// stage. Clamp each overflowing axis so the visible crop stays in the source.
-		const clampAxis = (value: number, stage: number, mask: number) => {
-			if (mask <= stage) return value;
-			// The zoom scale is 1 under cover fit, so the visible half-span comes
-			// straight from the cover magnification.
-			const margin = Math.min(0.5, 1 / (2 * target.focusScale!));
-			return Math.max(margin, Math.min(value, 1 - margin));
-		};
-		return {
-			cx: clampAxis(focus.cx, stageSize.width, baseMask.width),
-			cy: clampAxis(focus.cy, stageSize.height, baseMask.height),
-		};
-	}
-
-	const widthFraction = baseMask.width / stageSize.width;
-	const heightFraction = baseMask.height / stageSize.height;
-	if (Math.abs(widthFraction - heightFraction) < 0.001) return focus;
-
-	// Correct the destination on the letterboxed axis before the camera eases toward it.
-	const axis = widthFraction < heightFraction ? "cx" : "cy";
-	const fraction = Math.min(widthFraction, heightFraction);
-	const margin = Math.min(0.5, 1 / (2 * fraction * target.scale));
-	return { ...focus, [axis]: Math.max(margin, Math.min(focus[axis], 1 - margin)) };
+	// Keep the visible camera window inside the video content. This covers both
+	// automatic kinds: an explicit zoom region following the pointer, and the
+	// cover-fit pointer follow. The mask already carries any cover-fit
+	// magnification, so the applied camera scale is all that is left.
+	const bounds = getVisibleContentFocusBounds({
+		stageSize,
+		mask: baseMask,
+		scale: target.scale,
+	});
+	return clampFocusToBounds(focus, bounds);
 }
 
 /** Smooth camera panning without extending the timeline's zoom envelope. */
@@ -116,31 +106,32 @@ export function computeCameraTransform({
 	}
 
 	// A shrinking zoom has tighter focus bounds; a trailing pan must stay inside them.
-	let focus = clampFocusToScale(
-		{ cx: focusX, cy: focusY },
-		target.focusScale ?? scale,
-	);
-	if (cursor && target.focusScale) {
-		// The spring can lag a fast pointer. Pull the composed camera back so the
-		// pointer never leaves the visible frame, and adopt the correction so the
-		// spring does not immediately pull it out again.
-		const followScale = target.focusScale;
-		const halfSpan = 1 / (2 * followScale);
-		const inset = halfSpan * 0.15;
-		const keepInside = (value: number, pointer: number) => {
-			if (pointer < value - halfSpan + inset) return pointer + halfSpan - inset;
-			if (pointer > value + halfSpan - inset) return pointer - halfSpan + inset;
+	const bounds = getVisibleContentFocusBounds({
+		stageSize,
+		mask: baseMask,
+		scale,
+	});
+	let focus = clampFocusToBounds({ cx: focusX, cy: focusY }, bounds);
+	if (cursor && (target.automatic || target.focusScale) && target.progress >= 0.99) {
+		// The spring can lag a fast pointer. Pull the composed view back so the
+		// pointer never leaves the visible frame. The correction is applied to the
+		// composed pose only; the spring keeps its own trajectory so the motion
+		// stays continuous frame to frame.
+		const halfSpan = getBoundsHalfSpan(bounds);
+		const keepInside = (value: number, pointer: number, span: number) => {
+			if (span <= 0) return value;
+			const inset = span * 0.1;
+			if (pointer < value - span + inset) return pointer + span - inset;
+			if (pointer > value + span - inset) return pointer - span + inset;
 			return value;
 		};
-		const guarded = clampFocusToScale(
-			{ cx: keepInside(focus.cx, cursor.cx), cy: keepInside(focus.cy, cursor.cy) },
-			followScale,
+		focus = clampFocusToBounds(
+			{
+				cx: keepInside(focus.cx, cursor.cx, halfSpan.x),
+				cy: keepInside(focus.cy, cursor.cy, halfSpan.y),
+			},
+			bounds,
 		);
-		if (guarded.cx !== focus.cx || guarded.cy !== focus.cy) {
-			Object.assign(springX, { value: guarded.cx, velocity: 0, initialized: true });
-			Object.assign(springY, { value: guarded.cy, velocity: 0, initialized: true });
-			focus = guarded;
-		}
 	}
 	if (snap || deltaMs <= 0) {
 		// A composed seek is the next spring's starting position. Leaving it

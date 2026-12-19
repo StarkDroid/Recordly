@@ -46,8 +46,7 @@ describe("computeCursorFollowFocus", () => {
 		).toBeCloseTo(0.7);
 	});
 
-	it("discards frozen viewport focus when the crop changes during zoom-out", () => {
-		const state = createCursorFollowCameraState();
+	it("discards frozen viewport focus when the crop changes during zoom-out", () => {		const state = createCursorFollowCameraState();
 		const samples = [{ timeMs: 0, cx: 0.6, cy: 0.5 }];
 		computeCursorFollowFocus(state, samples, 0, 5, 1, { cx: 0.6, cy: 0.5 });
 		const focus = computeCursorFollowFocus(
@@ -195,5 +194,45 @@ describe("computeCursorFollowFocus", () => {
 			{ cx: 0.5, cy: 0.5 },
 		);
 		expect(focus).toEqual({ cx: 0.5, cy: 0.5 });
+	});
+});
+
+describe("center-locked follow", () => {
+	it("recenters on small pointer moves instead of keeping a safe zone", () => {
+		const state = createCursorFollowCameraState();
+		const samples = [
+			{ timeMs: 0, cx: 0.62, cy: 0.48 },
+			{ timeMs: 100, cx: 0.64, cy: 0.52 },
+		];
+		const config = { snapToEdgesRatio: 0.25, lockToCenter: true };
+		computeCursorFollowFocus(state, samples, 0, 2, 1, { cx: 0.5, cy: 0.5 }, config);
+		const focus = computeCursorFollowFocus(
+			state,
+			samples,
+			100,
+			2,
+			1,
+			{ cx: 0.5, cy: 0.5 },
+			config,
+		);
+		expect(focus.cx).toBeCloseTo(0.64, 6);
+		expect(focus.cy).toBeCloseTo(0.52, 6);
+	});
+
+	it("keeps the centered pointer inside the visible content bounds", () => {
+		const focus = computeCursorFollowFocus(
+			createCursorFollowCameraState(),
+			[{ timeMs: 0, cx: 0.95, cy: 0.1 }],
+			0,
+			2,
+			1,
+			{ cx: 0.5, cy: 0.5 },
+			{
+				snapToEdgesRatio: 0.25,
+				lockToCenter: true,
+				focusBounds: { minX: 0.2, maxX: 0.8, minY: 0.3, maxY: 0.7 },
+			},
+		);
+		expect(focus).toEqual({ cx: 0.8, cy: 0.3 });
 	});
 });
