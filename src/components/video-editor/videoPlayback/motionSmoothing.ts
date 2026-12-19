@@ -298,7 +298,24 @@ export function getZoomSpringConfig(
 	smoothnessFactor = 0.5,
 	tuning?: CursorSpringTuning,
 	cinematic = false,
+	tracking = false,
 ): SpringConfig {
+	if (tracking) {
+		// Pointer-locked framing: the camera must stay on the cursor rather than
+		// glide after it, so use a much stiffer, near-critically damped spring
+		// than the zoom envelope's soft settle.
+		return applyCursorSpringTuning(
+			{
+				stiffness: 900,
+				damping: 60,
+				mass: 1,
+				restDelta: 0.0001,
+				restSpeed: 0.001,
+			},
+			tuning,
+		);
+	}
+
 	const clamped = Math.max(0, Math.min(1, smoothnessFactor));
 
 	if (clamped <= 0) {

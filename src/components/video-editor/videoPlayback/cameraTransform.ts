@@ -1,8 +1,4 @@
-import {
-	clampFocusToBounds,
-	getBoundsHalfSpan,
-	getVisibleContentFocusBounds,
-} from "./focusUtils";
+import { clampFocusToBounds, getBoundsHalfSpan, getVisibleContentFocusBounds } from "./focusUtils";
 import {
 	type CursorSpringTuning,
 	clampDeltaMs,
@@ -83,7 +79,12 @@ export function computeCameraTransform({
 	cursor?: { cx: number; cy: number } | null;
 }) {
 	let scale = target.scale;
-	const goal = resolveCameraTargetFocus(target, stageSize, baseMask);
+	if (target.lockFocusToCenter && target.trackingScaleFloor) {
+		// Push in just enough that a pointer near the content edge can stay
+		// inside the frame; the scale spring smooths the change.
+		scale = Math.max(scale, target.trackingScaleFloor);
+	}
+	const goal = resolveCameraTargetFocus({ ...target, scale }, stageSize, baseMask);
 	let focusX = goal.cx;
 	let focusY = goal.cy;
 	if (snap || deltaMs <= 0 || target.progress <= 0) {
@@ -94,9 +95,12 @@ export function computeCameraTransform({
 		// Blocks change the spring's goal, not its position or momentum. Keep
 		// integrating through the incoming block so a pan can settle naturally.
 		const config = getZoomSpringConfig(zoomSmoothness, tuning, target.cinematic);
+		const focusConfig = target.lockFocusToCenter
+			? getZoomSpringConfig(zoomSmoothness, tuning, target.cinematic, true)
+			: config;
 		if (target.connected) scale = advanceCameraSpring(springScale, scale, deltaMs, config);
-		focusX = advanceCameraSpring(springX, focusX, deltaMs, config);
-		focusY = advanceCameraSpring(springY, focusY, deltaMs, config);
+		focusX = advanceCameraSpring(springX, focusX, deltaMs, focusConfig);
+		focusY = advanceCameraSpring(springY, focusY, deltaMs, focusConfig);
 	}
 	if (target.progress <= 0) return { scale: 1, x: 0, y: 0 };
 	if (!target.connected || snap || deltaMs <= 0) {
@@ -106,13 +110,23 @@ export function computeCameraTransform({
 	}
 
 	// A shrinking zoom has tighter focus bounds; a trailing pan must stay inside them.
+	// The bounds must match the scale actually used to place the content: a
+	// cursor-locked frame translates with the interpolated envelope scale, not
+	// the target scale.
+	const translationScale = target.lockFocusToCenter
+		? 1 + (scale - 1) * Math.min(1, Math.max(0, target.progress))
+		: scale;
 	const bounds = getVisibleContentFocusBounds({
 		stageSize,
 		mask: baseMask,
-		scale,
+		scale: translationScale,
 	});
 	let focus = clampFocusToBounds({ cx: focusX, cy: focusY }, bounds);
-	if (cursor && (target.automatic || target.focusScale) && target.progress >= 0.99) {
+	if (
+		cursor &&
+		(target.automatic || target.focusScale) &&
+		(target.progress >= 0.99 || target.lockFocusToCenter)
+	) {
 		// The spring can lag a fast pointer. Pull the composed view back so the
 		// pointer never leaves the visible frame. The correction is applied to the
 		// composed pose only; the spring keeps its own trajectory so the motion
@@ -148,5 +162,6 @@ export function computeCameraTransform({
 		focusX: focus.cx,
 		focusY: focus.cy,
 		center,
+		lockFocusToCenter: target.lockFocusToCenter,
 	});
 }

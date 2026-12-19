@@ -71,6 +71,12 @@ interface ZoomTransformGeometry {
 	focusY: number;
 	/** Point the focus maps to; defaults to the stage center. Split layout uses the screen region center. */
 	center?: { x: number; y: number };
+	/**
+	 * Keep the focus centered at every progress step instead of ramping the
+	 * translation from the neutral view. Used when the focus already is the
+	 * pointer in a locked vertical frame.
+	 */
+	lockFocusToCenter?: boolean;
 }
 
 function resetMotionEffects(
@@ -116,6 +122,7 @@ export function computeZoomTransform({
 	focusX,
 	focusY,
 	center,
+	lockFocusToCenter = false,
 }: ZoomTransformGeometry): AppliedTransform {
 	if (
 		stageSize.width <= 0 ||
@@ -132,13 +139,18 @@ export function computeZoomTransform({
 	const stageCenterX = center?.x ?? stageSize.width / 2;
 	const stageCenterY = center?.y ?? stageSize.height / 2;
 	const scale = 1 + (zoomScale - 1) * progress;
-	const finalX = stageCenterX - focusStagePxX * zoomScale;
-	const finalY = stageCenterY - focusStagePxY * zoomScale;
+	// A cursor-locked frame must stay on the pointer through the whole zoom
+	// envelope: derive the translation from the interpolated scale instead of
+	// fading the final translation in from the neutral view.
+	const translationScale = lockFocusToCenter ? scale : zoomScale;
+	const finalX = stageCenterX - focusStagePxX * translationScale;
+	const finalY = stageCenterY - focusStagePxY * translationScale;
+	const translationProgress = lockFocusToCenter ? 1 : progress;
 
 	return {
 		scale,
-		x: finalX * progress,
-		y: finalY * progress,
+		x: finalX * translationProgress,
+		y: finalY * translationProgress,
 	};
 }
 

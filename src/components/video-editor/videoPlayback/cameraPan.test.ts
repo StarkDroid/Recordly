@@ -507,4 +507,31 @@ describe("vertical framing", () => {
 		const cursorX = left + 0.5 * mask.width * transform.scale;
 		expect(cursorX).toBeCloseTo(stage.width / 2, 0);
 	});
+
+	it("pushes in so the pointer can stay centered near the content edge", () => {
+		const target = resolveSceneZoomTarget({
+			zoomRegions: [],
+			timeMs: 1000,
+			cursorFollowCamera: createCursorFollowCameraState(),
+			cursorTelemetry: [{ timeMs: 0, cx: 0.1, cy: 0.5 }],
+			coverFollowScale: 2,
+			stageSize: stage,
+			baseMask: mask,
+			lockCursorToCenter: true,
+		});
+		expect(target.trackingScaleFloor ?? 1).toBeGreaterThan(1);
+		const transform = computeCameraTransform({
+			target,
+			stageSize: stage,
+			baseMask: mask,
+			springScale: createSpringState(target.trackingScaleFloor ?? 1),
+			springX: createSpringState(target.focus.cx),
+			springY: createSpringState(target.focus.cy),
+			deltaMs: 16,
+			cursor: { cx: 0.1, cy: 0.5 },
+		});
+		const left = mask.x * transform.scale + transform.x;
+		const cursorX = left + 0.1 * mask.width * transform.scale;
+		expect(cursorX).toBeCloseTo(stage.width / 2, 0);
+	});
 });
