@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
 import { CountdownDelayIcon } from "../CountdownDelayIcon";
 import styles from "../LaunchWindow.module.css";
-import { useLaunchPopoverCoordinator } from "./LaunchPopoverCoordinator";
+import { useHudPopoverState } from "./LaunchPopoverCoordinator";
 import { DropdownItem, HudPopover } from "./PopoverScaffold";
 
 const POPOVER_ID = "countdown";
@@ -19,8 +19,7 @@ export function CountdownPopover({
 }) {
 	const t = useScopedT("launch");
 	const { locale } = useI18n();
-	const { isOpen, requestOpen, requestClose } = useLaunchPopoverCoordinator();
-	const open = isOpen(POPOVER_ID);
+	const { open, onOpenChange, close } = useHudPopoverState(POPOVER_ID);
 	const formatDelay = (delay: number, unitDisplay: "short" | "long" = "short") =>
 		delay === 0
 			? t("recording.noDelay")
@@ -37,13 +36,7 @@ export function CountdownPopover({
 	return (
 		<HudPopover
 			open={open}
-			onOpenChange={(nextOpen) => {
-				if (!nextOpen) {
-					requestClose(POPOVER_ID);
-					return;
-				}
-				requestOpen(POPOVER_ID);
-			}}
+			onOpenChange={onOpenChange}
 			trigger={trigger}
 			align="center"
 			label={t("recording.countdownDelay")}
@@ -58,7 +51,7 @@ export function CountdownPopover({
 					selected={countdownDelay === delay}
 					onClick={() => {
 						onSelectDelay(delay);
-						requestClose(POPOVER_ID);
+						close();
 					}}
 				>
 					{formatDelay(delay)}

@@ -10,7 +10,7 @@ import { useI18n, useScopedT } from "@/contexts/I18nContext";
 import type { WebcamLayout, WebcamShape } from "../../video-editor/types";
 import { getWebcamClipPath, getWebcamRoundnessValue } from "../../video-editor/webcamOverlay";
 import { WebcamUnavailable } from "../WebcamUnavailable";
-import { useLaunchPopoverCoordinator } from "./LaunchPopoverCoordinator";
+import { useHudPopoverState } from "./LaunchPopoverCoordinator";
 import type { DeviceOption } from "./launchPopoverTypes";
 import { DropdownItem, HudPopover } from "./PopoverScaffold";
 
@@ -100,8 +100,7 @@ export function WebcamPopover({
 }) {
 	const t = useScopedT("launch");
 	const { t: appT } = useI18n();
-	const { isOpen, requestOpen, requestClose } = useLaunchPopoverCoordinator();
-	const open = isOpen(POPOVER_ID);
+	const { open, onOpenChange, close } = useHudPopoverState(POPOVER_ID, disabled);
 	const cameraAllowed = cameraPermission === "granted";
 	const cameraState = t(webcamEnabled ? "recording.on" : "recording.off");
 	const tooltip = t("recording.settingValue", "{{setting}}: {{value}}", {
@@ -113,16 +112,7 @@ export function WebcamPopover({
 	return (
 		<HudPopover
 			open={open}
-			onOpenChange={(nextOpen) => {
-				if (!nextOpen) {
-					requestClose(POPOVER_ID);
-					return;
-				}
-				if (disabled) {
-					return;
-				}
-				requestOpen(POPOVER_ID);
-			}}
+			onOpenChange={onOpenChange}
 			trigger={trigger}
 			align="center"
 			label={t("recording.cameraSettings", "Camera settings")}
@@ -138,7 +128,7 @@ export function WebcamPopover({
 						icon={<VideoOff size={16} />}
 						onClick={() => {
 							onDisableWebcam();
-							requestClose(POPOVER_ID);
+							close();
 						}}
 					>
 						{t("recording.turnOffWebcam")}

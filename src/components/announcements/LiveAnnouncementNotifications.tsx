@@ -1,16 +1,10 @@
 import { useEffect, useRef } from "react";
 import { toast } from "@/components/ui/toast";
-import { BUNDLED_ANNOUNCEMENT_FEED } from "@/content/announcements";
 import { useI18n } from "@/contexts/I18nContext";
 import { runAnnouncementAction } from "@/lib/announcementActions";
-import {
-	dismissAnnouncements,
-	readAnnouncementImpressionCounts,
-	readDismissedAnnouncementIds,
-	recordAnnouncementImpression,
-} from "@/lib/announcementState";
+import { dismissAnnouncements, recordAnnouncementImpression } from "@/lib/announcementState";
 import type { AnnouncementAudience } from "@/lib/announcements";
-import { parseAnnouncementFeed, selectAnnouncements } from "@/lib/announcements";
+import { loadAnnouncementFeed } from "./announcementFeed";
 
 const DEFAULT_NOTIFICATION_DURATION_SECONDS = 10;
 const MAX_NOTIFICATIONS_PER_LOAD = 5;
@@ -23,24 +17,12 @@ export function LiveAnnouncementNotifications({ audience }: { audience: Announce
 		let cancelled = false;
 
 		const showNotifications = async () => {
-			const dismissedIds = new Set(readDismissedAnnouncementIds());
-			const impressionCounts = readAnnouncementImpressionCounts();
-			const [appVersion, remoteFeed] = await Promise.all([
-				window.electronAPI.getAppVersion().catch(() => "0.0.0"),
-				window.electronAPI.getAnnouncements().catch(() => null),
-			]);
+			const feed = await loadAnnouncementFeed(audience);
 			if (cancelled) {
 				return;
 			}
 
-			const notifications = selectAnnouncements({
-				bundled: BUNDLED_ANNOUNCEMENT_FEED.announcements,
-				remote: parseAnnouncementFeed(remoteFeed).announcements,
-				dismissedIds,
-				impressionCounts,
-				appVersion,
-				audience,
-			})
+			const notifications = feed.announcements
 				.filter((announcement) => announcement.presentation === "notification")
 				.slice(0, MAX_NOTIFICATIONS_PER_LOAD);
 
