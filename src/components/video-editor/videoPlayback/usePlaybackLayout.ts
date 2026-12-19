@@ -1,4 +1,3 @@
-import { Rectangle } from "pixi.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { enablePitchPreservingPlayback } from "@/lib/mediaTiming";
 import { type ZoomDepth, type ZoomFocus, type ZoomRegion } from "../types";
@@ -200,6 +199,7 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 			splitBandFrac: webcamLayout === "split" ? webcamSplitHeight / 100 : undefined,
 			coverFit: webcamCoverFit || stageSizeRef.current.height > stageSizeRef.current.width,
 			resolution: (window.devicePixelRatio || 1) * previewResolutionScaleRef.current,
+			filterAreaTarget: videoEffectsContainerRef.current,
 		});
 
 		if (result) {
@@ -232,19 +232,6 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 				Math.abs(current - result.stageSize.width) < 0.5 ? current : result.stageSize.width,
 			);
 			syncPreviewMotionBlurQuality();
-			// The filter area is transformed by the camera container, so it must
-			// be the content rect (the mask), not the stage rect: a stage-sized
-			// area drifts off the video once the camera pans or zooms and the
-			// filter pass then clips the video to a sliver.
-			const videoEffectsContainer = videoEffectsContainerRef.current;
-			if (videoEffectsContainer) {
-				videoEffectsContainer.filterArea = new Rectangle(
-					result.maskRect.x,
-					result.maskRect.y,
-					result.maskRect.width,
-					result.maskRect.height,
-				);
-			}
 			videoSizeRef.current = result.videoSize;
 			baseScaleRef.current = result.baseScale;
 			baseOffsetRef.current = result.baseOffset;

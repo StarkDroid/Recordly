@@ -1,11 +1,10 @@
-import { Rectangle } from "pixi.js";
 import { computeCameraTransform } from "@/components/video-editor/videoPlayback/cameraTransform";
 import { interpolateCursorPosition } from "@/components/video-editor/videoPlayback/cursorPosition";
 import { projectCursorPositionToViewport } from "@/components/video-editor/videoPlayback/cursorViewport";
 import {
+	applyVideoContentLayout,
 	computePaddedLayout,
 	getSplitFollowScale,
-	scalePreviewBorderRadius,
 } from "@/components/video-editor/videoPlayback/layoutUtils";
 import { resolveSceneZoomTarget } from "@/components/video-editor/videoPlayback/sceneMotion";
 import {
@@ -13,7 +12,6 @@ import {
 	getWebcamSplitBandFrac,
 	isWebcamCursorFollowEnabled,
 } from "@/components/video-editor/webcamOverlay";
-import { drawSquircleOnGraphics } from "@/lib/geometry/squircle";
 import type { LegacyFrameRendererContext } from "./legacyFrameRendererContext";
 
 export function updateLayout(
@@ -53,40 +51,16 @@ export function updateLayout(
 		coverFit: getWebcamCoverFit(context.config.webcam, { width, height }),
 	});
 
-	context.videoSprite.scale.set(layout.scale);
-	context.videoSprite.position.set(layout.spriteX, layout.spriteY);
+	applyVideoContentLayout({
+		layout,
+		videoSprite: context.videoSprite,
+		maskGraphics: context.maskGraphics,
+		filterAreaTarget: context.videoEffectsContainer,
+		borderRadius,
+		stageSize: { width, height },
+	});
 
 	context.videoContainer.position.set(0, 0);
-
-	const scaledBorderRadius = scalePreviewBorderRadius(
-		layout.croppedDisplayWidth,
-		layout.croppedDisplayHeight,
-		borderRadius,
-		{ width, height },
-	);
-
-	context.maskGraphics.clear();
-	drawSquircleOnGraphics(context.maskGraphics, {
-		x: layout.centerOffsetX,
-		y: layout.centerOffsetY,
-		width: layout.croppedDisplayWidth,
-		height: layout.croppedDisplayHeight,
-		radius: scaledBorderRadius,
-	});
-	context.maskGraphics.fill({ color: 0xffffff });
-
-	// The filter area is transformed by the camera container, so it must be the
-	// content rect (the mask), not the stage rect: a stage-sized area drifts off
-	// the video as soon as the camera pans or zooms and the filter pass then
-	// clips the video to a sliver.
-	if (context.videoEffectsContainer) {
-		context.videoEffectsContainer.filterArea = new Rectangle(
-			layout.centerOffsetX,
-			layout.centerOffsetY,
-			layout.croppedDisplayWidth,
-			layout.croppedDisplayHeight,
-		);
-	}
 
 	// Cache layout info
 	context.layoutCache = {

@@ -1,4 +1,4 @@
-import { Application, Graphics, Sprite } from "pixi.js";
+import { Application, Graphics, Rectangle, Sprite } from "pixi.js";
 import { drawSquircleOnGraphics, getClampedCornerRadius } from "@/lib/geometry/squircle";
 import { ADVANCED_VERTICAL_PADDING_MAX, type CropRegion, type Padding } from "../types";
 
@@ -227,6 +227,8 @@ interface LayoutParams {
 	splitBandFrac?: number;
 	/** Cover-fit the screen into the padded frame instead of letterboxing. */
 	coverFit?: boolean;
+	/** Container whose filter area should track the drawn content mask. */
+	filterAreaTarget?: { filterArea?: Rectangle } | null;
 }
 
 interface LayoutResult {
@@ -244,6 +246,69 @@ interface LayoutResult {
 	cropBounds: { startX: number; endX: number; startY: number; endY: number };
 }
 
+interface VideoContentTarget {
+	scale: { set(x: number, y?: number): unknown };
+	position: { set(x: number, y?: number): unknown };
+}
+
+/**
+ * Places the video content on the stage and draws its mask. One implementation
+ * for the editor preview and both export renderers so their framing can never
+ * drift apart.
+ *
+ * @returns the scaled corner radius used by the mask.
+ */
+export function applyVideoContentLayout({
+	layout,
+	videoSprite,
+	maskGraphics,
+	filterAreaTarget,
+	borderRadius = 0,
+	stageSize,
+}: {
+	layout: PaddedLayoutResult;
+	videoSprite: VideoContentTarget;
+	maskGraphics: Graphics;
+	filterAreaTarget?: { filterArea?: Rectangle } | null;
+	borderRadius?: number;
+	stageSize: { width: number; height: number };
+}): number {
+	videoSprite.scale.set(layout.scale);
+	videoSprite.position.set(layout.spriteX, layout.spriteY);
+
+	const scaledBorderRadius = scalePreviewBorderRadius(
+		layout.croppedDisplayWidth,
+		layout.croppedDisplayHeight,
+		borderRadius,
+		stageSize,
+	);
+
+	maskGraphics.clear();
+	drawSquircleOnGraphics(maskGraphics, {
+		x: layout.centerOffsetX,
+		y: layout.centerOffsetY,
+		width: layout.croppedDisplayWidth,
+		height: layout.croppedDisplayHeight,
+		radius: scaledBorderRadius,
+	});
+	maskGraphics.fill({ color: 0xffffff });
+
+	// The filter area is transformed by the camera container, so it must be the
+	// content rect (the mask), not the stage rect: a stage-sized area drifts off
+	// the video as soon as the camera pans or zooms and the filter pass then
+	// clips the video to a sliver.
+	if (filterAreaTarget) {
+		filterAreaTarget.filterArea = new Rectangle(
+			layout.centerOffsetX,
+			layout.centerOffsetY,
+			layout.croppedDisplayWidth,
+			layout.croppedDisplayHeight,
+		);
+	}
+
+	return scaledBorderRadius;
+}
+
 export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 	const {
 		container,
@@ -259,6 +324,7 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		frameInsets,
 		splitBandFrac,
 		coverFit,
+		filterAreaTarget,
 	} = params;
 
 	const videoWidth = lockedVideoDimensions?.width || videoElement.videoWidth;
@@ -292,23 +358,14 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		coverFit,
 	});
 
-	videoSprite.scale.set(layout.scale);
-	videoSprite.position.set(layout.spriteX, layout.spriteY);
-
-	maskGraphics.clear();
-	drawSquircleOnGraphics(maskGraphics, {
-		x: layout.centerOffsetX,
-		y: layout.centerOffsetY,
-		width: layout.croppedDisplayWidth,
-		height: layout.croppedDisplayHeight,
-		radius: scalePreviewBorderRadius(
-			layout.croppedDisplayWidth,
-			layout.croppedDisplayHeight,
-			borderRadius,
-			{ width, height },
-		),
+	applyVideoContentLayout({
+		layout,
+		videoSprite,
+		maskGraphics,
+		filterAreaTarget,
+		borderRadius,
+		stageSize: { width, height },
 	});
-	maskGraphics.fill({ color: 0xffffff });
 
 	return {
 		stageSize: { width, height },
