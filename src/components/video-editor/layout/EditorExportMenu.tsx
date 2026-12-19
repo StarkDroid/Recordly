@@ -11,8 +11,8 @@ import { RecordlyMark } from "@/components/ui/RecordlyMark";
 import type { useI18n } from "@/contexts/I18nContext";
 import { LOCAL_MODE } from "@/lib/localMode";
 import { captureProjectThumbnailCanvas } from "@/lib/projectThumbnailCanvas";
-import type { AspectRatio } from "@/utils/aspectRatioUtils";
 import { uiSpring } from "@/lib/uiSpring";
+import type { AspectRatio } from "@/utils/aspectRatioUtils";
 import { CloudShareButton } from "../cloud/CloudShareButton";
 import { getProjectShare, isProjectShareStale } from "../cloud/projectShareLinks";
 import { ExportSettingsMenu } from "../ExportSettingsMenu";
@@ -287,12 +287,12 @@ export function EditorExportMenu(props: Props) {
 					>
 						<RecordlyMark />
 						<span className="text-sm font-semibold tracking-tight">
-							{uiText("ui.publish")}
+							{uiText("ui.export", "Export")}
 						</span>
 					</Button>
 				</PopoverTrigger>
 				<PopoverContent
-					aria-label={uiText("ui.publish")}
+					aria-label={uiText("ui.export", "Export")}
 					align="end"
 					sideOffset={10}
 					className="publish-menu w-[360px] max-h-[inherit] overflow-hidden p-0"
@@ -312,7 +312,7 @@ export function EditorExportMenu(props: Props) {
 							{(!isExporting || destination === "link") && (
 								<div className="p-5 space-y-3">
 									<h2 className="text-sm font-semibold">
-										{uiText("ui.publish")}
+										{uiText("ui.export", "Export")}
 									</h2>
 									<TagGroup
 										aria-label={uiText("ui.publishDestination")}
