@@ -1,6 +1,8 @@
 import { DEFAULT_CONNECTED_ZOOM_GAP_MS } from "../types";
 import { computeCameraTransform } from "./cameraTransform";
 import { createCursorFollowCameraState } from "./cursorFollowCamera";
+import { interpolateCursorPosition } from "./cursorPosition";
+import { projectCursorPositionToViewport } from "./cursorViewport";
 import { createSpringState } from "./motionSmoothing";
 import { resolveSceneZoomTarget } from "./sceneMotion";
 import { getConnectedRegionPairs, getConnectedZoomEndMs } from "./zoomRegionUtils";
@@ -62,7 +64,19 @@ export function createCameraSampler() {
 				springX = createSpringState(0),
 				springY = createSpringState(0);
 			return (timeMs) => {
-				const target = resolveSceneZoomTarget({ ...options, timeMs, cursorFollowCamera });
+				const target = resolveSceneZoomTarget({
+					...options,
+					timeMs,
+					cursorFollowCamera,
+					lockCursorToCenter: options.stageSize.height > options.stageSize.width,
+				});
+				const cursorPosition = interpolateCursorPosition(
+					options.cursorTelemetry ?? [],
+					timeMs,
+				);
+				const projectedCursor = cursorPosition
+					? projectCursorPositionToViewport(cursorPosition, options.sourceCrop)
+					: null;
 				const transform = computeCameraTransform({
 					...options,
 					target,
@@ -71,6 +85,10 @@ export function createCameraSampler() {
 					springY,
 					deltaMs: MOTION_STEP_MS,
 					snap: options.zoomClassicMode,
+					cursor:
+						projectedCursor && projectedCursor.visible
+							? { cx: projectedCursor.cx, cy: projectedCursor.cy }
+							: null,
 					tuning: {
 						stiffnessMultiplier: options.cameraSpringStiffnessMultiplier,
 						dampingMultiplier: options.cameraSpringDampingMultiplier,

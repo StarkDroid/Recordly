@@ -68,6 +68,7 @@
     "!LICENSE"
   ],
   "extraResources": [
+    { "from": ".tmp/recordly-mcp", "to": "recordly-mcp" },
     {
       "from": ".tmp/distribution-notices/${os}-${arch}",
       "to": "licenses",
@@ -89,6 +90,9 @@
   ],
 
   "mac": {
+    "extraResources": [
+      { "from": "node_modules/ffmpeg-static/ffmpeg.ffprobe", "to": "ffprobe" }
+    ],
     "hardenedRuntime": true,
     "entitlements": "build/entitlements.mac.plist",
     "entitlementsInherit": "build/entitlements.mac.inherit.plist",
@@ -133,7 +137,15 @@
     }
   },
   "dmg": {
-    "icon": "icons/icons/mac/icon.icns"
+    "icon": "icons/icons/mac/icon.icns",
+    // dmg-builder pairs dmg-background@2x.png into a Retina TIFF automatically.
+    "background": "build/dmg-background.png",
+    "iconSize": 100,
+    "iconTextSize": 13,
+    "contents": [
+      { "x": 180, "y": 200, "type": "file" },
+      { "x": 480, "y": 200, "type": "link", "path": "/Applications" }
+    ]
   },
   "linux": {
     "target": [

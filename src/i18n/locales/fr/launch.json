@@ -31,6 +31,7 @@
 		"hideHudFromVideo": "Masquer le HUD dans l’enregistrement",
 		"showHudInVideo": "Afficher le HUD dans l’enregistrement",
 		"hideHud": "Masquer le HUD",
+		"dragHud": "Drag to move",
 		"closeApp": "Fermer l’application",
 		"screens": "Écrans",
 		"windows": "Fenêtres",

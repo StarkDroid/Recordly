@@ -1,16 +1,31 @@
+import { Rectangle } from "pixi.js";
 import { computeCameraTransform } from "@/components/video-editor/videoPlayback/cameraTransform";
+import { interpolateCursorPosition } from "@/components/video-editor/videoPlayback/cursorPosition";
+import { projectCursorPositionToViewport } from "@/components/video-editor/videoPlayback/cursorViewport";
 import {
 	computePaddedLayout,
+	getSplitFollowScale,
 	scalePreviewBorderRadius,
 } from "@/components/video-editor/videoPlayback/layoutUtils";
 import { resolveSceneZoomTarget } from "@/components/video-editor/videoPlayback/sceneMotion";
+import {
+	getWebcamCoverFit,
+	getWebcamSplitBandFrac,
+	isWebcamCursorFollowEnabled,
+} from "@/components/video-editor/webcamOverlay";
 import { drawSquircleOnGraphics } from "@/lib/geometry/squircle";
 import type { LegacyFrameRendererContext } from "./legacyFrameRendererContext";
 
 export function updateLayout(
 	context: Pick<
 		LegacyFrameRendererContext,
-		"app" | "videoSprite" | "maskGraphics" | "videoContainer" | "config" | "layoutCache"
+		| "app"
+		| "videoSprite"
+		| "maskGraphics"
+		| "videoContainer"
+		| "videoEffectsContainer"
+		| "config"
+		| "layoutCache"
 	>,
 ): void {
 	if (!context.app || !context.videoSprite || !context.maskGraphics || !context.videoContainer)
@@ -34,6 +49,8 @@ export function updateLayout(
 		cropRegion,
 		videoWidth,
 		videoHeight,
+		splitBandFrac: getWebcamSplitBandFrac(context.config.webcam),
+		coverFit: getWebcamCoverFit(context.config.webcam, { width, height }),
 	});
 
 	context.videoSprite.scale.set(layout.scale);
@@ -57,6 +74,19 @@ export function updateLayout(
 		radius: scaledBorderRadius,
 	});
 	context.maskGraphics.fill({ color: 0xffffff });
+
+	// The filter area is transformed by the camera container, so it must be the
+	// content rect (the mask), not the stage rect: a stage-sized area drifts off
+	// the video as soon as the camera pans or zooms and the filter pass then
+	// clips the video to a sliver.
+	if (context.videoEffectsContainer) {
+		context.videoEffectsContainer.filterArea = new Rectangle(
+			layout.centerOffsetX,
+			layout.centerOffsetY,
+			layout.croppedDisplayWidth,
+			layout.croppedDisplayHeight,
+		);
+	}
 
 	// Cache layout info
 	context.layoutCache = {
@@ -108,6 +138,22 @@ export function updateAnimationState(
 		cursorTelemetry: context.config.cursorTelemetry,
 		cursorFollowCamera: context.cursorFollowCamera,
 		sourceCrop: context.config.cropRegion,
+		stageSize: context.layoutCache.stageSize,
+		baseMask: context.layoutCache.maskRect,
+		lockCursorToCenter:
+			context.layoutCache.stageSize.height > context.layoutCache.stageSize.width,
+		coverFollowScale: isWebcamCursorFollowEnabled(context.config.webcam, {
+			width: context.layoutCache.stageSize.width,
+			height: context.layoutCache.stageSize.height,
+		})
+			? getSplitFollowScale({
+					stageWidth: context.layoutCache.stageSize.width,
+					stageHeight: context.layoutCache.stageSize.height,
+					splitBandFrac: getWebcamSplitBandFrac(context.config.webcam) ?? 0,
+					videoWidth: context.layoutCache.videoSize.width,
+					videoHeight: context.layoutCache.videoSize.height,
+				})
+			: undefined,
 	});
 
 	const state = context.animationState;
@@ -124,6 +170,13 @@ export function updateAnimationState(
 	const deltaMs =
 		context.lastContentTimeMs !== null ? timeMs - context.lastContentTimeMs : 1000 / 60;
 	context.lastContentTimeMs = timeMs;
+	const cursorPosition = interpolateCursorPosition(
+		context.config.cursorTelemetry ?? [],
+		cursorTimeMs,
+	);
+	const projectedCursor = cursorPosition
+		? projectCursorPositionToViewport(cursorPosition, context.config.cropRegion)
+		: null;
 	const transform = computeCameraTransform({
 		target,
 		stageSize: context.layoutCache.stageSize,
@@ -134,6 +187,19 @@ export function updateAnimationState(
 		deltaMs,
 		snap: context.config.zoomClassicMode,
 		zoomSmoothness: context.config.zoomSmoothness,
+		cursor:
+			projectedCursor && projectedCursor.visible
+				? { cx: projectedCursor.cx, cy: projectedCursor.cy }
+				: null,
+		center: getWebcamCoverFit(context.config.webcam, {
+			width: context.layoutCache.stageSize.width,
+			height: context.layoutCache.stageSize.height,
+		})
+			? {
+					x: context.layoutCache.maskRect.x + context.layoutCache.maskRect.width / 2,
+					y: context.layoutCache.maskRect.y + context.layoutCache.maskRect.height / 2,
+				}
+			: undefined,
 		tuning: {
 			stiffnessMultiplier: context.config.cameraSpringStiffnessMultiplier,
 			dampingMultiplier: context.config.cameraSpringDampingMultiplier,

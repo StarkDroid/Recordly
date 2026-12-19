@@ -214,6 +214,11 @@
 		"webcamCustomPosition": "사용자 지정 위치",
 		"webcamHorizontal": "가로",
 		"webcamVertical": "세로",
+		"webcamLayout": "Layout",
+		"followCursor": "Follow cursor",
+		"webcamLayoutOverlay": "Overlay",
+		"webcamLayoutSplit": "Split",
+		"webcamSplitHeight": "Split height",
 		"webcamMargin": "여백",
 		"webcamVideo": "웹캠 동영상",
 		"webcamSource": "웹캠 소스",
@@ -387,6 +392,7 @@
 		"loadProject": "프로젝트 불러오기",
 		"saveProject": "프로젝트 저장",
 		"exportVideo": "{{format}} 내보내기",
+		"exportVideos": "동영상 {{count}}개 내보내기",
 		"reportBug": "버그 신고",
 		"starOnGithub": "GitHub에서 별표 주기",
 		"estimatedFileSize": "예상 파일 크기",
@@ -407,6 +413,13 @@
 			"title": "자막 파일 내보내기",
 			"hint": "내보낸 동영상과 같은 위치에 .srt 및 .vtt 파일을 저장합니다."
 		},
+		"loudness": {
+			"title": "라우드니스",
+			"off": "끄기",
+			"social": "소셜",
+			"podcast": "팟캐스트",
+			"hint": "선택한 목표에 맞춰 오디오 음량을 고르게 맞추고 피크를 -1 dBTP 이하로 유지합니다."
+		},
 		"size": "크기",
 		"optimizeTargetHint": "색상 수와 해상도를 줄여 크기를 90% 줄이는 것을 목표로 합니다. 실제 크기는 다를 수 있습니다.",
 		"optimizeSize": "크기 최적화",
@@ -420,6 +433,12 @@
 			"fast": "빠르게",
 			"balanced": "균형",
 			"quality": "품질"
+		},
+		"aspectRatios": {
+			"title": "화면 비율",
+			"current": "{{ratio}} (현재)",
+			"auto": "자동",
+			"hint": "추가한 비율마다 첫 번째 파일 옆에 비율이 들어간 이름의 별도 파일로 저장됩니다."
 		}
 	},
 	"audio": {

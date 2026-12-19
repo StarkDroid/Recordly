@@ -19,6 +19,7 @@
 		"hideHudFromVideo": "Скрыть интерфейс во время записи",
 		"showHudInVideo": "Показать интерфейс во время записи",
 		"hideHud": "Скрыть интерфейс",
+		"dragHud": "Drag to move",
 		"closeApp": "Закрыть приложение",
 		"screens": "Экраны",
 		"windows": "Окна",

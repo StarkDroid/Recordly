@@ -1,7 +1,9 @@
+import { Rectangle } from "pixi.js";
 import {
 	computePaddedLayout,
 	scalePreviewBorderRadius,
 } from "@/components/video-editor/videoPlayback/layoutUtils";
+import { getWebcamCoverFit, getWebcamSplitBandFrac } from "@/components/video-editor/webcamOverlay";
 import { drawSquircleOnGraphics } from "@/lib/geometry/squircle";
 import type { FrameRenderContext } from "./modernFrameRenderer";
 import type { LayoutCache } from "./modernFrameTypes";
@@ -40,6 +42,8 @@ export class FrameGeometry {
 			cropRegion,
 			videoWidth,
 			videoHeight,
+			splitBandFrac: getWebcamSplitBandFrac(this.context.config.webcam),
+			coverFit: getWebcamCoverFit(this.context.config.webcam, { width, height }),
 		});
 
 		this.context.scene.videoSprite.scale.set(layout.scale);
@@ -61,6 +65,19 @@ export class FrameGeometry {
 			radius: scaledBorderRadius,
 		});
 		this.context.scene.videoMaskGraphics.fill({ color: 0xffffff });
+
+		// The filter area is transformed by the camera container, so it must be
+		// the content rect (the mask), not the stage rect: a stage-sized area
+		// drifts off the video as soon as the camera pans or zooms and the
+		// filter pass then clips the video to a sliver.
+		if (this.context.scene.videoEffectsContainer) {
+			this.context.scene.videoEffectsContainer.filterArea = new Rectangle(
+				layout.centerOffsetX,
+				layout.centerOffsetY,
+				layout.croppedDisplayWidth,
+				layout.croppedDisplayHeight,
+			);
+		}
 
 		this.context.shadows.updateVideoShadowLayout({
 			maskX: layout.centerOffsetX,

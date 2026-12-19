@@ -6,6 +6,7 @@ import {
 	desktopCapturer,
 	dialog,
 	ipcMain,
+	type NativeImage,
 	shell,
 	systemPreferences,
 } from "electron";
@@ -24,7 +25,6 @@ import {
 	showOnboardingWindow,
 } from "../../windows";
 import { getSessionCaptureSource, validateCaptureSource } from "../captureSelection";
-import { ALLOW_RECORDLY_WINDOW_CAPTURE } from "../constants";
 import {
 	getNativeMacWindowSources,
 	resolveLinuxWindowBounds,
@@ -66,6 +66,31 @@ function normalizeDesktopSourceName(value: string) {
 	return value.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+/**
+ * Helper/overlay surfaces often render one flat color (or fully transparent)
+ * into their thumbnail. A real document/app window virtually always has more
+ * non-uniform content than this, so uniform thumbnails are not recordable.
+ */
+function isBlankThumbnail(thumbnail?: NativeImage | null): boolean {
+	try {
+		const bitmap = thumbnail?.toBitmap?.();
+		if (!bitmap || bitmap.length < 4) return false;
+		let first = -1;
+		let same = 0;
+		let total = 0;
+		for (let i = 0; i + 3 < bitmap.length; i += 4 * 16) {
+			const key =
+				(bitmap[i] << 24) | (bitmap[i + 1] << 16) | (bitmap[i + 2] << 8) | bitmap[i + 3];
+			if (first === -1) first = key;
+			total += 1;
+			if (key === first) same += 1;
+		}
+		return total > 0 && same / total >= 0.995;
+	} catch {
+		return false;
+	}
+}
+
 // Windows shell and helper surfaces that cannot produce a useful recording.
 // Exact names only, so a real user window with a similar title stays listed.
 const UNRECORDABLE_WINDOW_NAMES = new Set([
@@ -80,6 +105,11 @@ const UNRECORDABLE_WINDOW_NAMES = new Set([
 	"shell experience host",
 	"desktop window manager",
 	"windows push notifications",
+	"lockapp",
+	"logonui",
+	"secure desktop",
+	"windows lock screen",
+	"switch usb",
 ]);
 
 export function broadcastSelectedSourceChange() {
@@ -208,6 +238,9 @@ async function loadDesktopSources(
 	const thumbnailsRequested = Boolean(
 		opts?.thumbnailSize && opts.thumbnailSize.width > 0 && opts.thumbnailSize.height > 0,
 	);
+	// Thumbnail *content* checks are only meaningful at picker sizes; a 1x1
+	// validation probe would make every real window look like a helper.
+	const meaningfulThumbnails = thumbnailsRequested && (opts?.thumbnailSize?.width ?? 0) >= 24;
 	const electronTypes = [
 		...(includeScreens ? ["screen" as const] : []),
 		...(includeWindows ? ["window" as const] : []),
@@ -249,6 +282,22 @@ async function loadDesktopSources(
 			.filter(Boolean),
 	);
 	const ownAppName = normalizeDesktopSourceName(app.getName());
+	// Title matching misses our own windows with custom titles (onboarding,
+	// countdown, toasts). Native handles are exact on Windows.
+	const ownWindowHandleIds = new Set<string>();
+	if (process.platform === "win32") {
+		for (const win of BrowserWindow.getAllWindows()) {
+			if (win.isDestroyed()) continue;
+			try {
+				const handle = win.getNativeWindowHandle();
+				if (handle.length >= 8)
+					ownWindowHandleIds.add(handle.readBigUInt64LE(0).toString());
+				else if (handle.length >= 4) ownWindowHandleIds.add(String(handle.readUInt32LE(0)));
+			} catch {
+				// Title matching below still applies.
+			}
+		}
+	}
 
 	const displays = includeScreens
 		? [...getScreen().getAllDisplays()]
@@ -324,8 +373,13 @@ async function loadDesktopSources(
 					return false;
 				}
 
-				if (ALLOW_RECORDLY_WINDOW_CAPTURE && normalizedName.includes("recordly")) {
-					return true;
+				// Own windows are never offered as recording sources, whatever
+				// their titles happen to be in this build.
+				if (ownWindowHandleIds.size > 0) {
+					const handleId = /^window:(\d+)/.exec(source.id)?.[1];
+					if (handleId && ownWindowHandleIds.has(handleId)) {
+						return false;
+					}
 				}
 
 				for (const ownName of ownWindowNames) {
@@ -340,6 +394,15 @@ async function loadDesktopSources(
 				// were actually requested.
 				if (thumbnailsRequested && source.thumbnail?.isEmpty?.()) {
 					return false;
+				}
+				if (meaningfulThumbnails) {
+					if (isBlankThumbnail(source.thumbnail)) {
+						return false;
+					}
+					const thumbSize = source.thumbnail?.getSize?.();
+					if (thumbSize && (thumbSize.width < 32 || thumbSize.height < 32)) {
+						return false;
+					}
 				}
 
 				return true;
@@ -377,19 +440,8 @@ async function loadDesktopSources(
 				);
 				const normalizedAppName = normalizeDesktopSourceName(source.appName ?? "");
 
-				if (
-					!ALLOW_RECORDLY_WINDOW_CAPTURE &&
-					normalizedAppName &&
-					normalizedAppName === ownAppName
-				) {
+				if (normalizedAppName && normalizedAppName === ownAppName) {
 					return false;
-				}
-
-				if (
-					ALLOW_RECORDLY_WINDOW_CAPTURE &&
-					(normalizedAppName === "recordly" || normalizedWindowName?.includes("recordly"))
-				) {
-					return true;
 				}
 
 				if (!normalizedWindowName) {
@@ -446,10 +498,6 @@ async function loadDesktopSources(
 					return false;
 				}
 
-				if (ALLOW_RECORDLY_WINDOW_CAPTURE && normalizedName.includes("recordly")) {
-					return true;
-				}
-
 				for (const ownName of ownWindowNames) {
 					if (!ownName) continue;
 					if (
@@ -457,6 +505,15 @@ async function loadDesktopSources(
 						normalizedName.includes(ownName) ||
 						ownName.includes(normalizedName)
 					) {
+						return false;
+					}
+				}
+
+				if (meaningfulThumbnails) {
+					if (source.thumbnail?.isEmpty?.() || isBlankThumbnail(source.thumbnail))
+						return false;
+					const thumbSize = source.thumbnail?.getSize?.();
+					if (thumbSize && (thumbSize.width < 32 || thumbSize.height < 32)) {
 						return false;
 					}
 				}

@@ -214,6 +214,11 @@
 		"webcamCustomPosition": "Eigen positie",
 		"webcamHorizontal": "Horizontaal",
 		"webcamVertical": "Verticaal",
+		"webcamLayout": "Layout",
+		"followCursor": "Follow cursor",
+		"webcamLayoutOverlay": "Overlay",
+		"webcamLayoutSplit": "Split",
+		"webcamSplitHeight": "Split height",
 		"webcamMargin": "Marge",
 		"webcamVideo": "Webcamvideo",
 		"webcamSource": "Webcambron",
@@ -387,6 +392,7 @@
 		"loadProject": "Project laden",
 		"saveProject": "Project opslaan",
 		"exportVideo": "{{format}} exporteren",
+		"exportVideos": "{{count}} video's exporteren",
 		"reportBug": "Bug melden",
 		"starOnGithub": "Ster op GitHub",
 		"estimatedFileSize": "Geschatte bestandsgrootte",
@@ -407,6 +413,13 @@
 			"title": "Ondertitelbestand exporteren",
 			"hint": "Sla .srt- en .vtt-bestanden op naast de geëxporteerde video."
 		},
+		"loudness": {
+			"title": "Luidheid",
+			"off": "Uit",
+			"social": "Sociale media",
+			"podcast": "Podcast",
+			"hint": "Brengt het audiovolume naar het gekozen doel en houdt pieken onder -1 dBTP."
+		},
 		"size": "Grootte",
 		"optimizeTargetHint": "Streeft naar 90% kleiner door kleuren en resolutie te verminderen. De werkelijke grootte kan afwijken.",
 		"optimizeSize": "Grootte optimaliseren",
@@ -420,6 +433,12 @@
 			"fast": "Snel",
 			"balanced": "Gebalanceerd",
 			"quality": "Kwaliteit"
+		},
+		"aspectRatios": {
+			"title": "Beeldverhoudingen",
+			"current": "{{ratio}} (huidig)",
+			"auto": "Auto",
+			"hint": "Elke extra beeldverhouding wordt als apart bestand naast het eerste opgeslagen, met de verhouding in de naam."
 		}
 	},
 	"audio": {

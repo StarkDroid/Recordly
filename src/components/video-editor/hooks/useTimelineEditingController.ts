@@ -12,6 +12,7 @@ import type { TimelineEditorHandle } from "../timeline/TimelineEditor";
 import type { EditorEffectSection } from "../types";
 import type { VideoPlaybackRef } from "../VideoPlayback";
 import { getErrorMessage, summarizeErrorMessage } from "../videoEditorUtils";
+import { assignZoomTrackIndex } from "../videoPlayback/zoomRegionUtils";
 import { useAnnotationRegionCommands } from "./useAnnotationRegionCommands";
 import { useAudioRegionCommands } from "./useAudioRegionCommands";
 import { useCaptionCommands } from "./useCaptionCommands";
@@ -49,6 +50,8 @@ type Input = {
 	handleUndo: () => void;
 	handleRedo: () => void;
 };
+
+const NO_CURSOR_TELEMETRY: ReturnType<typeof useTimelineState>["cursorTelemetry"] = [];
 
 type CopiedTimelineRegion =
 	| { kind: "zoom"; region: ReturnType<typeof useTimelineState>["zoomRegions"][number] }
@@ -174,6 +177,12 @@ export function useTimelineEditingController(input: Input) {
 		setSourceAudioTrackSettingsByClip: timeline.setSourceAudioTrackSettingsByClip,
 		zoomRegions: timeline.zoomRegions,
 		setZoomRegions: timeline.setZoomRegions,
+		// Never detect idle parts from telemetry of a previous source while the new one loads.
+		cursorTelemetry:
+			input.videoSourcePath && timeline.cursorTelemetrySourcePath === input.videoSourcePath
+				? cursor.normalizedCursorTelemetry
+				: NO_CURSOR_TELEMETRY,
+		speedRegions: timeline.speedRegions,
 		selectedClipId: timeline.selectedClipId,
 		setSelectedClipId: timeline.setSelectedClipId,
 		setSelectedZoomId: timeline.setSelectedZoomId,
@@ -238,6 +247,7 @@ export function useTimelineEditingController(input: Input) {
 					...copied.region,
 					...span,
 					id: `zoom-${input.nextZoomIdRef.current++}`,
+					trackIndex: assignZoomTrackIndex(timeline.zoomRegions, span),
 				};
 				timeline.setZoomRegions((current) => [...current, region]);
 				zoomCommands.handleSelectZoom(region.id);

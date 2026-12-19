@@ -107,15 +107,6 @@ Trim out a false start, speed through a loading screen or slow down a quick gest
 
 Drag several recordings from the Clips library onto one timeline. Split a clip at the playhead, rearrange the pieces and undo or redo edits as you go.
 
-- Record an entire display or a single app window
-- Jump directly from recording into the editor
-- Capture microphone audio and system audio
-- Press Ctrl+Alt+Z (Cmd+Option+Z on macOS) while recording to mark a zoom at the pointer
-- Press Ctrl+Alt+D (Cmd+Option+D on macOS) while recording to draw on screen, then Esc to finish. Pen, highlighter, line, box, oval and arrow tools, with colors on R G B Y O P W. Strokes are saved with the recording and appear as a drawing on the timeline
-- Use native capture backends where supported
-- Resume editing from saved `.recordly` project files
-- Open existing recordings or existing project files from the app
-
 For a callout, import a typeface from Google Fonts, point an arrow at the relevant control and adjust the blur strength over any distracting details.
 
 ### Captions and audio

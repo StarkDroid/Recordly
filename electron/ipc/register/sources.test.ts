@@ -19,6 +19,11 @@ const mocks = vi.hoisted(() => ({
 	setHudRecordingPreparationActive: vi.fn(),
 	showOnboardingWindow: vi.fn(),
 	getHudOverlayWindow: vi.fn(),
+	windows: [] as Array<{
+		isDestroyed: () => boolean;
+		getTitle: () => string;
+		getNativeWindowHandle: () => Buffer;
+	}>,
 }));
 vi.mock("electron", () => ({
 	shell: { showItemInFolder: mocks.reveal },
@@ -31,7 +36,7 @@ vi.mock("electron", () => ({
 		getName: () => "Recordly",
 		focus: vi.fn(),
 	},
-	BrowserWindow: { getAllWindows: () => [] },
+	BrowserWindow: { getAllWindows: () => mocks.windows },
 	desktopCapturer: { getSources: mocks.sources },
 }));
 vi.mock("node:child_process", () => ({ execFile: mocks.exec }));
@@ -80,6 +85,7 @@ const platform = process.platform;
 beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.handlers.clear();
+	mocks.windows.length = 0;
 	mocks.getHudOverlayWindow.mockReset();
 	mocks.recording = false;
 	mocks.selected = null;
@@ -295,6 +301,69 @@ it("keeps every Windows window source when the click-through probe fails", async
 	]);
 	const sources = await getDesktopSources({ types: ["window"] }, { strict: true });
 	expect(sources.map((source) => source.id)).toEqual(["window:301:0", "window:302:0"]);
+});
+
+it("hides the app's own windows by native handle, whatever their titles", async () => {
+	Object.defineProperty(process, "platform", { value: "win32" });
+	const handle = Buffer.alloc(8);
+	handle.writeBigUInt64LE(401n);
+	mocks.windows.push({
+		isDestroyed: () => false,
+		getTitle: () => "Welcome to Recordly",
+		getNativeWindowHandle: () => handle,
+	});
+	mocks.sources.mockResolvedValue([
+		{ id: "window:401:0", name: "Welcome to Recordly", display_id: "" },
+		{ id: "window:402:0", name: "Document", display_id: "" },
+	]);
+	const sources = await getDesktopSources({ types: ["window"] }, { strict: true });
+	expect(sources.map((source) => source.id)).toEqual(["window:402:0"]);
+});
+
+it("hides helper windows with tiny thumbnails at picker sizes only", async () => {
+	Object.defineProperty(process, "platform", { value: "win32" });
+	const tinyThumb = {
+		isEmpty: () => false,
+		getSize: () => ({ width: 8, height: 8 }),
+		toDataURL: () => "data:image/png;base64,x",
+	};
+	mocks.sources.mockResolvedValue([
+		{ id: "window:501:0", name: "Tray helper", display_id: "", thumbnail: tinyThumb },
+		{ id: "window:502:0", name: "Document", display_id: "", thumbnail: tinyThumb },
+	]);
+	const pickerSources = await getDesktopSources(
+		{ types: ["window"], thumbnailSize: { width: 160, height: 90 } },
+		{ strict: true },
+	);
+	expect(pickerSources.map((source) => source.id)).toEqual([]);
+
+	const probeSources = await getDesktopSources(
+		{ types: ["window"], thumbnailSize: { width: 1, height: 1 } },
+		{ strict: true },
+	);
+	expect(probeSources.map((source) => source.id)).toEqual(["window:501:0", "window:502:0"]);
+});
+
+it("hides blank-thumbnail helper windows and known Switch USB surfaces", async () => {
+	Object.defineProperty(process, "platform", { value: "win32" });
+	const blankThumb = {
+		isEmpty: () => false,
+		getSize: () => ({ width: 160, height: 90 }),
+		toBitmap: () => Buffer.alloc(160 * 90 * 4, 200),
+		toDataURL: () => "data:image/png;base64,x",
+	};
+	mocks.sources.mockResolvedValue([
+		{ id: "window:601:0", name: "Tray helper", display_id: "", thumbnail: blankThumb },
+		{ id: "window:602:0", name: "Switch USB", display_id: "" },
+		{ id: "window:603:0", name: "Document", display_id: "", thumbnail: blankThumb },
+	]);
+	const sources = await getDesktopSources(
+		{ types: ["window"], thumbnailSize: { width: 160, height: 90 } },
+		{ strict: true },
+	);
+	// Blank thumbnails are dropped regardless of title; 603 shares the blank
+	// thumbnail here to prove the rule is content-based, not name-based.
+	expect(sources.map((source) => source.id)).toEqual([]);
 });
 it("does not probe Win32 window styles on other platforms", async () => {
 	mocks.sources.mockResolvedValue([]);

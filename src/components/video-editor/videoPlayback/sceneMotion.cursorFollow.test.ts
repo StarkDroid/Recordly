@@ -297,4 +297,77 @@ describe("automatic zoom camera lifecycle", () => {
 		expect(zoomOut.progress).toBeLessThan(0.99);
 		expect(zoomOut.focus).toEqual(held.focus);
 	});
+
+	it("follows the pointer without a zoom region in split layout, at unit scale", () => {
+		const cursorFollowCamera = createCursorFollowCameraState();
+		const telemetry: CursorTelemetryPoint[] = [
+			{ timeMs: 0, cx: 0.8, cy: 0.5 },
+			{ timeMs: 8000, cx: 0.8, cy: 0.5 },
+		];
+		let target = resolveSceneZoomTarget({
+			zoomRegions: [],
+			timeMs: 0,
+			cursorFollowCamera,
+			cursorTelemetry: telemetry,
+			coverFollowScale: 2,
+		});
+		for (let timeMs = 100; timeMs <= 8000; timeMs += 100) {
+			target = resolveSceneZoomTarget({
+				zoomRegions: [],
+				timeMs,
+				cursorFollowCamera,
+				cursorTelemetry: telemetry,
+				coverFollowScale: 2,
+			});
+		}
+		expect(target.scale).toBe(1);
+		expect(target.progress).toBe(1);
+		expect(target.automatic).toBe(true);
+		expect(target.focus.cx).toBeGreaterThan(0.65);
+	});
+
+	it("stays idle without telemetry even in split follow mode", () => {
+		const target = resolveSceneZoomTarget({
+			zoomRegions: [],
+			timeMs: 1000,
+			cursorFollowCamera: createCursorFollowCameraState(),
+			cursorTelemetry: [],
+			coverFollowScale: 2,
+		});
+		expect(target.progress).toBe(0);
+	});
+
+	it("zooms around the live pointer in vertical framing instead of the region focus", () => {
+		const cursorFollowCamera = createCursorFollowCameraState();
+		const region: ZoomRegion = {
+			id: "click",
+			startMs: 1000,
+			endMs: 4000,
+			depth: 3,
+			mode: "auto",
+			focus: { cx: 0.1, cy: 0.1 },
+		};
+		const telemetry: CursorTelemetryPoint[] = [
+			{ timeMs: 0, cx: 0.8, cy: 0.6 },
+			{ timeMs: 6000, cx: 0.8, cy: 0.6 },
+		];
+		const sample = (timeMs: number) =>
+			resolveSceneZoomTarget({
+				zoomRegions: [region],
+				timeMs,
+				cursorFollowCamera,
+				cursorTelemetry: telemetry,
+				zoomInDurationMs: 200,
+				zoomOutDurationMs: 200,
+				coverFollowScale: 2,
+				stageSize: { width: 1080, height: 1920 },
+				baseMask: { width: 3068, height: 1920 },
+				lockCursorToCenter: true,
+			});
+		for (let timeMs = 0; timeMs <= 6000; timeMs += 25) {
+			const target = sample(timeMs);
+			expect(target.focus.cx).toBeCloseTo(0.8, 5);
+			expect(target.focus.cy).toBeCloseTo(0.6, 5);
+		}
+	});
 });

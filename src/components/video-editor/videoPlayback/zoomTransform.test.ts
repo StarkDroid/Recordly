@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	applyZoomTransform,
+	clampCameraTranslation,
 	computeDirectionalMotionBlur,
 	computeZoomTransform,
 	createMotionBlurState,
@@ -306,5 +307,57 @@ describe("scene shutter timing matches webcam discontinuities", () => {
 		});
 		expect(motionBlurFilter.velocity).toEqual({ x: 0, y: 0 });
 		expect(zoomBlurFilter.strength).toBe(0);
+	});
+});
+
+describe("clampCameraTranslation", () => {
+	const stageSize = { width: 1000, height: 600 };
+	const baseMask = { x: 0, y: 0, width: 1000, height: 600 };
+
+	it("keeps a covering translation unchanged", () => {
+		expect(
+			clampCameraTranslation({
+				stageSize,
+				baseMask,
+				scale: 2,
+				x: -500,
+				y: -300,
+			}),
+		).toEqual({ x: -500, y: -300 });
+	});
+
+	it("pulls a translation back so the scaled content stays under the stage", () => {
+		// At 2x the content spans 2000x1200, so x must stay in [-1000, 0].
+		expect(
+			clampCameraTranslation({
+				stageSize,
+				baseMask,
+				scale: 2,
+				x: 400,
+				y: -5000,
+			}),
+		).toEqual({ x: 0, y: -600 });
+	});
+
+	it("keeps the nearest position when the content cannot cover the stage", () => {
+		// 0.5x leaves the content smaller than the stage on both axes.
+		expect(
+			clampCameraTranslation({
+				stageSize,
+				baseMask,
+				scale: 0.5,
+				x: 0,
+				y: 0,
+			}),
+		).toEqual({ x: 0, y: 0 });
+		expect(
+			clampCameraTranslation({
+				stageSize,
+				baseMask,
+				scale: 0.5,
+				x: 900,
+				y: 0,
+			}),
+		).toEqual({ x: 500, y: 0 });
 	});
 });

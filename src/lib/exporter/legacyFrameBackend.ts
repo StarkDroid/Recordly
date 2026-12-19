@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Rectangle } from "pixi.js";
+import { Application, Container, Graphics } from "pixi.js";
 import { ensureCaptionFontLoaded } from "@/components/video-editor/captionFonts";
 import {
 	DEFAULT_CURSOR_CONFIG,
@@ -200,12 +200,6 @@ export async function initialize(
 		const blurFilters = createVideoBlurFilters();
 		context.zoomBlurFilter = blurFilters.zoom;
 		context.motionBlurFilter = blurFilters.motion;
-		context.videoEffectsContainer.filterArea = new Rectangle(
-			0,
-			0,
-			context.config.width,
-			context.config.height,
-		);
 		context.videoEffectsContainer.filters = [context.motionBlurFilter, context.zoomBlurFilter];
 	} else {
 		context.videoEffectsContainer.filters = null;

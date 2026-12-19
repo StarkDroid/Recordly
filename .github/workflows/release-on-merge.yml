@@ -17,6 +17,7 @@ jobs:
     name: Version, changelog and GitHub release
     if: >-
       github.event.pull_request.merged == true &&
+      !contains(github.event.pull_request.labels.*.name, 'skip-release') &&
       (github.event.pull_request.base.ref == 'main' ||
       github.event.pull_request.base.ref == 'feat/local-production')
     runs-on: ubuntu-latest

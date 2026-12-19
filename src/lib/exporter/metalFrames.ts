@@ -37,6 +37,7 @@ import {
 	getWebcamShapeExponent,
 	scaleWebcamOverlayPixels,
 } from "@/components/video-editor/webcamOverlay";
+import { clampCameraTranslation } from "@/components/video-editor/videoPlayback/zoomTransform";
 import { METAL_FRAME_FLOATS } from "@/shared/metalFrame";
 import type { VideoExporterConfig } from "./modernVideoExporterConfig";
 import type { NativeStaticLayoutZoomSample } from "./nativeStaticLayoutOverlays";
@@ -292,7 +293,20 @@ export function buildMetalFrames(
 	for (let i = 0; i < count; i++) {
 		const row = frames.subarray(i * METAL_FRAME_FLOATS, (i + 1) * METAL_FRAME_FLOATS);
 		const time = (i * 1000) / config.frameRate;
-		const pose = zoom?.[i] ?? { scale: 1, x: 0, y: 0 };
+		const rawPose = zoom?.[i] ?? { scale: 1, x: 0, y: 0 };
+		// Last-mile coverage guard: never draw the screen off its own content,
+		// whatever the upstream camera samples say.
+		const guarded =
+			config.height > config.width
+				? clampCameraTranslation({
+						stageSize: { width: config.width, height: config.height },
+						baseMask: mask,
+						scale: rawPose.scale,
+						x: rawPose.x,
+						y: rawPose.y,
+					})
+				: { x: rawPose.x, y: rawPose.y };
+		const pose = { scale: rawPose.scale, x: guarded.x, y: guarded.y };
 		const { scale } = pose;
 		row.set([
 			mask.x * scale + pose.x,

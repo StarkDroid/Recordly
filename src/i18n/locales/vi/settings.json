@@ -253,6 +253,11 @@
 		"webcamCustomPosition": "Vị trí tùy chỉnh",
 		"webcamHorizontal": "Ngang",
 		"webcamVertical": "Dọc",
+		"webcamLayout": "Layout",
+		"followCursor": "Follow cursor",
+		"webcamLayoutOverlay": "Overlay",
+		"webcamLayoutSplit": "Split",
+		"webcamSplitHeight": "Split height",
 		"webcamMargin": "Khoảng cách tới mép"
 	},
 	"sections": {
@@ -405,6 +410,7 @@
 		"loadProject": "Tải dự án",
 		"saveProject": "Lưu dự án",
 		"exportVideo": "Xuất {{format}}",
+		"exportVideos": "Xuất {{count}} video",
 		"reportBug": "Báo lỗi",
 		"starOnGithub": "Đánh dấu sao trên GitHub",
 		"estimatedFileSize": "Dung lượng tệp dự kiến",
@@ -425,6 +431,13 @@
 			"title": "Xuất tệp phụ đề",
 			"hint": "Lưu tệp .srt và .vtt cùng thư mục với video đã xuất."
 		},
+		"loudness": {
+			"title": "Độ lớn âm thanh",
+			"off": "Tắt",
+			"social": "Mạng xã hội",
+			"podcast": "Podcast",
+			"hint": "Cân bằng âm lượng theo mức mục tiêu đã chọn và giữ đỉnh dưới -1 dBTP."
+		},
 		"size": "Kích thước",
 		"optimizeTargetHint": "Cố gắng giảm 90% dung lượng bằng cách giảm số màu và độ phân giải. Kết quả thực tế có thể khác.",
 		"optimizeSize": "Giảm dung lượng",
@@ -438,6 +451,12 @@
 			"fast": "Nhanh",
 			"balanced": "Cân bằng",
 			"quality": "Chất lượng cao"
+		},
+		"aspectRatios": {
+			"title": "Tỷ lệ khung hình",
+			"current": "{{ratio}} (hiện tại)",
+			"auto": "Tự động",
+			"hint": "Mỗi tỷ lệ bổ sung được lưu thành một tệp riêng cạnh tệp đầu tiên, có tỷ lệ trong tên."
 		}
 	},
 	"audio": {

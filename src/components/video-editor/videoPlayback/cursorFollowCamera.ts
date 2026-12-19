@@ -1,7 +1,11 @@
 import type { CropRegion, CursorTelemetryPoint, ZoomFocus } from "../types";
 import { interpolateCursorPosition } from "./cursorPosition";
 import { projectCursorPositionToViewport } from "./cursorViewport";
-import { clampFocusToScale } from "./focusUtils";
+import {
+	clampFocusToBounds,
+	clampFocusToScale,
+	type FocusBounds,
+} from "./focusUtils";
 
 /**
  * Cursor-follow camera.
@@ -45,6 +49,10 @@ export interface CursorFollowConfig {
 	 */
 	snapToEdgesRatio: number;
 	sourceCrop?: CropRegion;
+	/** Bounds that keep the camera window inside the video content. */
+	focusBounds?: FocusBounds;
+	/** Keep the pointer centered instead of only recentering after a safe zone. */
+	lockToCenter?: boolean;
 }
 
 export const DEFAULT_CURSOR_FOLLOW_CONFIG: CursorFollowConfig = {
@@ -93,6 +101,7 @@ function recenterFocusWhenCursorLeavesSafeZone(
 	cursorFocus: ZoomFocus,
 	zoomScale: number,
 	safeZoneRatio: number,
+	focusBounds?: FocusBounds,
 ): ZoomFocus {
 	const halfSpan = getVisibleHalfSpan(zoomScale);
 	const visibleSpan = halfSpan * 2;
@@ -118,13 +127,10 @@ function recenterFocusWhenCursorLeavesSafeZone(
 		nextFocusY = cursorFocus.cy;
 	}
 
-	return clampFocusToScale(
-		{
-			cx: nextFocusX,
-			cy: nextFocusY,
-		},
-		zoomScale,
-	);
+	const next = { cx: nextFocusX, cy: nextFocusY };
+	return focusBounds
+		? clampFocusToBounds(next, focusBounds)
+		: clampFocusToScale(next, zoomScale);
 }
 
 /**
@@ -145,7 +151,10 @@ export function computeCursorFollowFocus(
 	regionFocus: ZoomFocus,
 	config: CursorFollowConfig = DEFAULT_CURSOR_FOLLOW_CONFIG,
 ): ZoomFocus {
-	const clampedRegionFocus = clampFocusToScale(regionFocus, zoomScale);
+	const bounds = config.focusBounds;
+	const clampFocus = (focus: ZoomFocus) =>
+		bounds ? clampFocusToBounds(focus, bounds) : clampFocusToScale(focus, zoomScale);
+	const clampedRegionFocus = clampFocus(regionFocus);
 	const crop = config.sourceCrop ?? { x: 0, y: 0, width: 1, height: 1 };
 	const previousCrop = state.sourceCrop ?? { x: 0, y: 0, width: 1, height: 1 };
 	if (
@@ -195,6 +204,20 @@ export function computeCursorFollowFocus(
 		return { cx: state.frozenFocusX, cy: state.frozenFocusY };
 	}
 
+	if (config.lockToCenter) {
+		// Vertical framing: the pointer is the camera target every frame. The
+		// spring smooths the motion and the bounds keep the view on the content.
+		const focus = clampFocus({ cx: cursorPos.cx, cy: cursorPos.cy });
+		state.lastTimeMs = timeMs;
+		state.initialized = true;
+		state.wasZoomed = true;
+		state.focusX = focus.cx;
+		state.focusY = focus.cy;
+		state.frozenFocusX = focus.cx;
+		state.frozenFocusY = focus.cy;
+		return focus;
+	}
+
 	if (!state.initialized || !state.wasZoomed || timeWentBackwards) {
 		state.reachedFullZoom = zoomStrength >= 0.99;
 		// Apply the same safe-zone rule on the first frame: a saved click target
@@ -204,6 +227,7 @@ export function computeCursorFollowFocus(
 			{ cx: cursorPos.cx, cy: cursorPos.cy },
 			zoomScale,
 			config.snapToEdgesRatio,
+			bounds,
 		);
 		state.lastTimeMs = timeMs;
 		state.initialized = true;
@@ -222,6 +246,7 @@ export function computeCursorFollowFocus(
 		{ cx: cursorPos.cx, cy: cursorPos.cy },
 		zoomScale,
 		config.snapToEdgesRatio,
+		bounds,
 	);
 
 	state.focusX = targetFocus.cx;

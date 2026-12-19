@@ -16,11 +16,13 @@ Electron, React, Vite and TypeScript. This repository is a personal fork of
 | `origin` | `https://github.com/webadderallorg/Recordly.git` | Upstream project (read-only for us) |
 | `fork` | `https://github.com/StarkDroid/Recordly.git` | Our fork (push target) |
 
-Only two branches should exist, locally and on the fork:
+Only two long-lived branches should exist, locally and on the fork:
 
-- `main` - clean tracking branch of `origin/main`. Never commit custom work here.
-- `feat/local-production` - the working branch containing our customizations,
-  integrated PRs and upstream merges. This is the branch that gets pushed.
+- `main` - our integration and release branch. It carries upstream history plus
+  our work (merged from `feat/local-production` on 2026-12-11). Feature work
+  lands here via merges from short-lived `feat/*` branches.
+- `feat/local-production` - retired after the merge above; kept on the fork as a
+  historical record. Do not add new work to it.
 
 Everything else (feature branches, PR mirrors, the retired `rewrite/tauri` Tauri
 rewrite) is disposable. PR heads are fetched temporarily as `pr/<number>` refs when
@@ -37,11 +39,28 @@ integrating a PR, and deleted afterwards.
 - Show the logo reveal on every fresh app launch.
 - Integrated helpful open PRs on top of upstream: #1088, #1172, #1354, #1355,
   #1365, #1385, #1387, #1389, #1391, #1392, #1393, #1394 (some were refreshed
-  later when the upstream PR got new commits).
+  later when the upstream PR got new commits), plus the December 2026 batch:
+  #1402, #1405, #1408, #1412, #1416, #1417, #1419, #1421, #1422, #1423 and a
+  #1391 refresh. Deliberately skipped #1420 (conflicts across the recording
+  pipeline) and #1401 (conflicting upstream); revisit if they are rebased.
+  The 2026-12-15 upstream sync also brought #1369 (Windows area capture) and
+  #1437 (zoom-independent cursor size) via `main`; #1441 (billing preview) and
+  #1438 (MCP draft) were skipped as gated-off surface / draft.
 - Track upstream `main` regularly and merge it into `feat/local-production`.
   Prefer keeping upstream code and gating our differences behind `LOCAL_MODE`
   over deleting upstream code.
 - Retired the Tauri rewrite (`rewrite/tauri`) in favor of the Electron app.
+- Merged `feat/local-production` into `main`; new work happens on `feat/*`
+  branches cut from `main`.
+- Added a vertical recording view: webcam overlay settings gained a `layout`
+  (`overlay` bubble or `split` bottom band with `splitHeight` percent). In both
+  layouts (once Overlay is explicitly picked with the webcam enabled) the screen
+  cover-fits its area — full frame for overlay, top region for split — and
+  intrinsically follows the recorded pointer (no zoom region required; explicit
+  zoom regions still take over when present). Untouched legacy projects keep the
+  contain fit. Zoom regions also gained timeline lanes
+  (`trackIndex`): new zooms take the lowest free lane, higher lanes win when
+  lanes overlap, and connected pans only chain within a lane.
 - Own the release pipeline: no upstream contribution templates or package-manager
   workflows. Every merged PR becomes a release with a generated semver version,
   a `CHANGELOG.md` entry built from the PR description, and a matching GitHub
@@ -97,26 +116,26 @@ run `git rm -r --cached electron/native/bin` if a merge reintroduces them.
 
 ## Known gotchas
 
-- `electron/ipc/project/manager.test.ts` has one Windows-only failure
-  (`ENOTDIR` vs `ENOENT` when scanning an unreadable recordings directory). It is
-  an upstream/platform issue, not caused by our changes.
 - Upstream keeps changing billing/share code. Our branch keeps that code and
   disables it through `LOCAL_MODE`, so merges of `origin/main` should only
   conflict where we added gates. Prefer upstream code plus `!LOCAL_MODE` over
   deleting anything, then run `npm run typecheck` and the affected tests.
 - `LOCAL_MODE` is off under Vitest, so upstream account tests keep passing; do
   not gate shared primitives (`UpgradeButton`, `PlusBadge`) inside themselves.
+- Webcam split layout is supported by the preview and the modern/legacy shared
+  exporters via the shared geometry helpers in `webcamOverlay.ts`. The native
+  static-layout exporter already falls back whenever a webcam is enabled, so
+  split exports route through the shared renderer automatically.
 - Merged PRs may receive new commits upstream. Re-fetch `refs/pull/<n>/head` and
   re-merge instead of assuming the old integration is final.
 - `rewrite/tauri` is gone on purpose; do not resurrect it.
 
 ## Working agreement
 
-- Keep `main` fast-forwardable to `origin/main`; put all work on
-  `feat/local-production`.
+- Cut feature branches from `main`; merge them back into `main` when green.
 - After any upstream or PR merge: run `npm run typecheck` and `npm test`, fix
   integration fallout, and update this file if the shape of the project changes.
-- Push finished work to `fork` (`feat/local-production` and `main` only).
+- Push finished work to `fork` (`main` and active `feat/*` branches only).
 - Merged PRs into `main` or `feat/local-production` are released automatically
   by `.github/workflows/release-on-merge.yml`. Label the PR `release:major`,
   `release:minor` or `release:patch` when the title alone does not describe the

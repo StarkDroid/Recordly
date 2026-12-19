@@ -310,6 +310,7 @@ export async function runLegacyVideoExport(
 				context.audioProcessor = new AudioProcessor(() =>
 					context.activeFinalizationProgressWatchdog?.refreshProgress(),
 				);
+				context.audioProcessor.setLoudnessTarget(context.config.loudnessTargetLufs);
 				context.audioProcessor.setOnProgress((progress) => {
 					context.reportFinalizingProgress(totalFrames, 99, progress);
 				});

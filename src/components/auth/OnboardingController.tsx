@@ -5,6 +5,7 @@ import {
 	hasSkippedOnboardingSignIn,
 	saveSkippedOnboardingSignIn,
 } from "@/lib/auth/onboardingSignIn";
+import { LOCAL_MODE } from "@/lib/localMode";
 import { hasRequiredRecordingPermissions } from "@/lib/recordingPermissions";
 import { hasCompletedOnboarding, ONBOARDING_COMPLETED_KEY } from "@/shared/onboarding";
 import { RecordingPermissionsDialog } from "./RecordingPermissionsDialog";
@@ -121,6 +122,24 @@ export function OnboardingController({
 			}
 			if (permissionsRequested) setStartWithPermissions(true);
 			if (!checked.current && (permissionsRequested || !seen)) {
+				if (LOCAL_MODE) {
+					// Local mode has no account onboarding; the only step is
+					// permissions. Do not reopen the dialog when they are granted.
+					void hasRequiredRecordingPermissions()
+						.catch(() => false)
+						.then((granted) => {
+							if (checked.current) return;
+							if (granted) {
+								checked.current = true;
+								saveAppSetting("recordly.onboarding.permissionsRequested", false);
+								saveAppSetting(ONBOARDING_COMPLETED_KEY, true);
+								return;
+							}
+							// Session updates must not duplicate an in-flight native window request.
+							openWindow();
+						});
+					return;
+				}
 				// Session updates must not duplicate an in-flight native window request.
 				openWindow();
 			}

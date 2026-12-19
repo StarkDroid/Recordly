@@ -24,9 +24,9 @@ import {
 	setPendingCursorSamples,
 	windowsNativeCaptureActive,
 } from "../../state";
+import { closeDrawingOverlay, setRecordingDrawingShortcutActive } from "../drawingOverlay";
 import { recordingFocus } from "../focus";
 import { isLinuxPortalCaptureActive } from "../linuxPortal";
-import { closeDrawingOverlay, setRecordingDrawingShortcutActive } from "../drawingOverlay";
 import { setRecordingZoomShortcutActive } from "../zoomShortcut";
 
 import type { RecordingHandlerContext } from "./handlerContext";
@@ -108,7 +108,7 @@ export function applyRecordingState(
 		hideAreaRecordingBorder();
 	}
 	BrowserWindow.getAllWindows().forEach((window) => {
-		if (!window.isDestroyed()) {
+		if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
 			window.webContents.send("recording-state-changed", {
 				recording,
 				sourceName: source.name,

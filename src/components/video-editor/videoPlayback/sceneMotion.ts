@@ -9,6 +9,9 @@ import {
 	resetCursorFollowCamera,
 	SNAP_TO_EDGES_RATIO_AUTO,
 } from "./cursorFollowCamera";
+import { interpolateCursorPosition } from "./cursorPosition";
+import { projectCursorPositionToViewport } from "./cursorViewport";
+import { clampFocusToBounds, type FocusBounds, getVisibleContentFocusBounds } from "./focusUtils";
 import { findDominantRegion } from "./zoomRegionUtils";
 
 export type SceneZoomTarget = {
@@ -18,9 +21,18 @@ export type SceneZoomTarget = {
 	connected?: boolean;
 	cinematic?: boolean;
 	automatic?: boolean;
+	/** Keep the focus centered through the zoom envelope (locked vertical framing). */
+	lockFocusToCenter?: boolean;
+	/** Minimum scale needed to keep the tracked pointer inside the frame. */
+	trackingScaleFloor?: number;
+	/** Magnification the focus must respect when `scale` itself stays at 1 (cover fit). */
+	focusScale?: number;
 };
 
 export type PreviewMotionMode = "spring" | "snap" | "preserve";
+
+/** Deepest automatic push-in while tracking a pointer near the content edge. */
+export const MAX_TRACKING_SCALE = 2.2;
 
 const connectedCameras = new WeakMap<
 	CursorFollowCameraState,
@@ -90,6 +102,10 @@ export function resolveSceneZoomTarget({
 	cursorTelemetry,
 	cursorFollowCamera,
 	sourceCrop,
+	coverFollowScale,
+	stageSize,
+	baseMask,
+	lockCursorToCenter,
 }: {
 	zoomRegions: ZoomRegion[];
 	timeMs: number;
@@ -103,7 +119,64 @@ export function resolveSceneZoomTarget({
 	cursorTelemetry?: CursorTelemetryPoint[];
 	cursorFollowCamera: CursorFollowCameraState;
 	sourceCrop?: CropRegion;
+	/** Split layout: follow the pointer at this effective magnification even without a zoom region. */
+	coverFollowScale?: number;
+	/** Frame the camera is rendered into, used to keep the view on the video content. */
+	stageSize?: { width: number; height: number };
+	/** Displayed video content rect on the stage. */
+	baseMask?: { width: number; height: number };
+	/** Vertical framing: keep the pointer centered instead of using a safe zone. */
+	lockCursorToCenter?: boolean;
 }): SceneZoomTarget {
+	const focusBounds = (scale: number): FocusBounds | undefined =>
+		stageSize && baseMask
+			? getVisibleContentFocusBounds({ stageSize, mask: baseMask, scale })
+			: undefined;
+	const followConfig = (scale: number, zoomingOut: boolean) => ({
+		snapToEdgesRatio: SNAP_TO_EDGES_RATIO_AUTO,
+		sourceCrop,
+		zoomingOut,
+		lockToCenter: lockCursorToCenter === true && !zoomClassicMode,
+		focusBounds: focusBounds(scale),
+	});
+	// Vertical framing: the pointer is the camera target in every phase. A zoom
+	// region then changes only the scale around where the pointer already is,
+	// instead of pulling the camera to the region's stored focus (which makes
+	// the screen travel, smears, and can uncover the background).
+	const lockedCursorFocus = (
+		scaleAtFocus: number,
+	): { focus: ZoomFocus; scaleFloor: number } | null => {
+		if (!lockCursorToCenter || zoomClassicMode || !cursorTelemetry?.length) return null;
+		// A manual region is an explicit framing choice; keep it.
+		if (region?.mode === "manual") return null;
+		const sourcePosition = interpolateCursorPosition(cursorTelemetry, cursorTimeMs);
+		const position = sourcePosition
+			? projectCursorPositionToViewport(sourcePosition, sourceCrop)
+			: null;
+		if (!position?.visible) return null;
+		// Near a content edge the pointer cannot be centered at the region
+		// scale, so push in just enough to center it (capped) - the same
+		// magnification limit the zoom depths already use.
+		let scaleFloor = 1;
+		if (stageSize && baseMask) {
+			const edgeX = Math.min(position.cx, 1 - position.cx) * baseMask.width;
+			const edgeY = Math.min(position.cy, 1 - position.cy) * baseMask.height;
+			scaleFloor = Math.min(
+				MAX_TRACKING_SCALE,
+				Math.max(
+					1,
+					edgeX > 0 ? stageSize.width / 2 / edgeX : MAX_TRACKING_SCALE,
+					edgeY > 0 ? stageSize.height / 2 / edgeY : MAX_TRACKING_SCALE,
+				),
+			);
+		}
+		const bounds = focusBounds(Math.max(scaleAtFocus, scaleFloor));
+		const focus = { cx: position.cx, cy: position.cy };
+		return {
+			focus: bounds ? clampFocusToBounds(focus, bounds) : focus,
+			scaleFloor,
+		};
+	};
 	const { region, strength, zoomingOut, blendedScale, transition, completedTransition } =
 		findDominantRegion(zoomRegions, timeMs, {
 			connectZooms,
@@ -115,9 +188,42 @@ export function resolveSceneZoomTarget({
 		});
 
 	if (!region || strength <= 0) {
+		connectedCameras.delete(cursorFollowCamera);
+		// Split layout crops the screen to its half; without a zoom region the
+		// crop still tracks the pointer so the point of interest stays framed.
+		// An explicit zoom region (any depth) overrides this follow behavior.
+		if (
+			coverFollowScale !== undefined &&
+			coverFollowScale > 1 &&
+			!zoomClassicMode &&
+			cursorTelemetry?.length
+		) {
+			const focus = computeCursorFollowFocus(
+				cursorFollowCamera,
+				cursorTelemetry,
+				cursorTimeMs,
+				coverFollowScale,
+				1,
+				DEFAULT_FOCUS,
+				// A vertical frame locks the pointer to the center; a landscape
+				// split layout keeps the upstream safe zone.
+				followConfig(coverFollowScale, false),
+			);
+			const locked = lockedCursorFocus(1);
+			return {
+				scale: 1,
+				focus,
+				progress: 1,
+				automatic: true,
+				connected: true,
+				focusScale: coverFollowScale,
+				...(locked
+					? { lockFocusToCenter: true, trackingScaleFloor: locked.scaleFloor }
+					: {}),
+			};
+		}
 		// A later zoom-in must not inherit the previous zoom-out's frozen focus.
 		resetCursorFollowCamera(cursorFollowCamera);
-		connectedCameras.delete(cursorFollowCamera);
 		return { scale: 1, focus: DEFAULT_FOCUS, progress: 0 };
 	}
 
@@ -150,13 +256,14 @@ export function resolveSceneZoomTarget({
 						transition.endScale,
 						strength,
 						transition.endFocus,
-						{ snapToEdgesRatio: SNAP_TO_EDGES_RATIO_AUTO, sourceCrop, zoomingOut },
+						followConfig(transition.endScale, zoomingOut),
 					)
 				: transition.endFocus;
+		const lockedTransitionFocus = lockedCursorFocus(scale);
 		return {
 			...weight,
 			scale,
-			focus: {
+			focus: lockedTransitionFocus?.focus ?? {
 				cx:
 					camera.startFocus.cx +
 					(endFocus.cx - camera.startFocus.cx) * transition.progress,
@@ -166,6 +273,12 @@ export function resolveSceneZoomTarget({
 			},
 			progress: strength,
 			connected: true,
+			...(lockedTransitionFocus
+				? {
+						lockFocusToCenter: true,
+						trackingScaleFloor: lockedTransitionFocus.scaleFloor,
+					}
+				: {}),
 		};
 	}
 	const pendingCamera = connectedCameras.get(cursorFollowCamera);
@@ -180,12 +293,16 @@ export function resolveSceneZoomTarget({
 		const focus = connectedCamera?.endCamera.initialized
 			? { cx: connectedCamera.endCamera.focusX, cy: connectedCamera.endCamera.focusY }
 			: region.focus;
+		const heldFocus = lockedCursorFocus(scale);
 		return {
 			...weight,
 			scale,
-			focus,
+			focus: heldFocus?.focus ?? focus,
 			progress: strength,
 			connected: true,
+			...(heldFocus
+				? { lockFocusToCenter: true, trackingScaleFloor: heldFocus.scaleFloor }
+				: {}),
 		};
 	}
 	if (connectedCamera) {
@@ -206,18 +323,22 @@ export function resolveSceneZoomTarget({
 			scale,
 			strength,
 			region.focus,
-			{ snapToEdgesRatio: SNAP_TO_EDGES_RATIO_AUTO, sourceCrop, zoomingOut },
+			followConfig(scale, zoomingOut),
 		);
 	} else {
 		// Manual/classic framing owns the camera until automatic follow resumes.
 		resetCursorFollowCamera(cursorFollowCamera);
 	}
 
+	const finalFocus = lockedCursorFocus(scale);
 	return {
 		...weight,
 		scale,
-		focus,
+		focus: finalFocus?.focus ?? focus,
 		progress: strength,
 		connected: Boolean(completedTransition),
+		...(finalFocus
+			? { lockFocusToCenter: true, trackingScaleFloor: finalFocus.scaleFloor }
+			: {}),
 	};
 }

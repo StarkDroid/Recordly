@@ -1,12 +1,4 @@
-import {
-	Application,
-	Container,
-	Graphics,
-	isWebGLSupported,
-	Rectangle,
-	RendererType,
-	Sprite,
-} from "pixi.js";
+import { Application, Container, Graphics, isWebGLSupported, RendererType, Sprite } from "pixi.js";
 import { ensureCaptionFontLoaded } from "@/components/video-editor/captionFonts";
 import {
 	DEFAULT_CURSOR_CONFIG,
@@ -145,12 +137,6 @@ export class FrameScene {
 		this.cameraContainer.addChild(this.videoEffectsContainer);
 		this.cameraContainer.addChild(this.cursorContainer);
 		this.videoEffectsContainer.addChild(this.videoContainer);
-		this.videoEffectsContainer.filterArea = new Rectangle(
-			0,
-			0,
-			this.context.config.width,
-			this.context.config.height,
-		);
 
 		this.webcamRootContainer.addChild(this.webcamContainer);
 		this.webcamRootContainer.visible = false;

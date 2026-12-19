@@ -19,6 +19,8 @@ export interface ZoomRegion {
 	/** Telemetry targets use source coordinates; editor-picked targets use the cropped viewport. */
 	focusSpace?: "source" | "viewport";
 	mode?: ZoomMode;
+	/** Timeline lane. Higher tracks render (and resolve) on top of lower ones. Missing means track 0. */
+	trackIndex?: number;
 }
 
 export interface CursorTelemetryPoint {
@@ -266,6 +268,9 @@ export type ZoomTransitionEasing = "recordly" | "glide" | "smooth" | "snappy" | 
 
 export type WebcamShape = "circle" | "squircle" | "rectangle";
 
+/** Overlay keeps the floating bubble; split reserves a full-width band at the bottom. */
+export type WebcamLayout = "overlay" | "split";
+
 export type WebcamCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 export type WebcamPositionPreset =
 	| WebcamCorner
@@ -279,6 +284,12 @@ export type WebcamPositionPreset =
 export interface WebcamOverlaySettings {
 	/** Missing in legacy projects, which retain the squircle mask. */
 	shape?: WebcamShape;
+	/** Bubble (default) or full-width bottom band. Missing means bubble. */
+	layout?: WebcamLayout;
+	/** Cover-fit crop follows the recorded pointer. Missing means follow. */
+	followCursor?: boolean;
+	/** Split band height as a percent of frame height. Missing uses the default. */
+	splitHeight?: number;
 	/** Shared edge appearance in the editor and exported video. */
 	previewFrame?: "standard" | "soft-blur";
 	/** Source-time intervals containing webcam footage in an imported sequence. */
@@ -343,6 +354,7 @@ export const DEFAULT_ZOOM_IN_EASING: ZoomTransitionEasing = "recordly";
 export const DEFAULT_ZOOM_OUT_EASING: ZoomTransitionEasing = "recordly";
 export const DEFAULT_CONNECTED_ZOOM_EASING: ZoomTransitionEasing = "glide";
 export const DEFAULT_WEBCAM_SIZE = 50;
+export const DEFAULT_WEBCAM_SPLIT_HEIGHT = 50;
 export const DEFAULT_WEBCAM_REACT_TO_ZOOM = true;
 export const DEFAULT_WEBCAM_ROUNDNESS = 20;
 export const WEBCAM_ROUNDNESS_VERSION = 1;

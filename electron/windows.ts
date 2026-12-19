@@ -21,7 +21,11 @@ import {
 	resizeHudOverlayFallbackBounds,
 	shouldExpandHudOverlayFallback,
 } from "./hudOverlayBounds";
-import { getHudOverlayTaskbarOptions, supportsX11HudWindowDrag } from "./hudOverlayWindowOptions";
+import {
+	getHudOverlayTaskbarOptions,
+	supportsResizableHudOverlay,
+	supportsX11HudWindowDrag,
+} from "./hudOverlayWindowOptions";
 import { startHudPointerRecovery } from "./hudPointerRecovery";
 import { sendNativeHudCaptureExclusions } from "./ipc/recording/nativeCaptureCommand";
 import {
@@ -80,6 +84,7 @@ let hudOverlayInteractiveBounds: Array<{
 	shape?: "ellipse" | "rect";
 }> | null = null;
 let countdownWindow: BrowserWindow | null = null;
+let sourceSelectorWindow: BrowserWindow | null = null;
 let capturePickerWindows: BrowserWindow[] = [];
 let areaRecordingBorderWindow: BrowserWindow | null = null;
 let recordingFocusWindows: {
@@ -301,7 +306,20 @@ function applyHudOverlayBounds() {
 	if (!hudOverlayWindow || hudOverlayWindow.isDestroyed()) {
 		return;
 	}
-	hudOverlayWindow.setBounds(getHudOverlayBounds(), false);
+	if (isHudOverlayResizable()) {
+		// Wayland clients cannot shift (x, y) upward to keep the bottom-aligned bar
+		// anchored across height changes; preserve the user/compositor size unless it
+		// exceeds the current work area.
+		const { workArea } = getHudOverlayDisplay();
+		const current = hudOverlayWindow.getBounds();
+		const clampedWidth = Math.min(current.width, workArea.width);
+		const clampedHeight = Math.min(current.height, workArea.height);
+		if (clampedWidth !== current.width || clampedHeight !== current.height) {
+			hudOverlayWindow.setSize(clampedWidth, clampedHeight, false);
+		}
+	} else {
+		hudOverlayWindow.setBounds(getHudOverlayBounds(), false);
+	}
 
 	positionUpdateToastWindow();
 	if (!hudOverlayWindow.isVisible()) {
@@ -424,6 +442,14 @@ function useX11HudWindowDrag() {
 	);
 }
 
+function isHudOverlayResizable() {
+	return supportsResizableHudOverlay(
+		process.platform,
+		process.env,
+		app.commandLine.getSwitchValue("ozone-platform"),
+	);
+}
+
 function applyX11HudRecordingShape(win: BrowserWindow, regions?: HudOverlayRegion[]) {
 	const shape =
 		hudOverlayRecordingActive && Array.isArray(regions)
@@ -521,6 +547,8 @@ ipcMain.on("hud-overlay-drag", (event, phase: string, screenX: number, screenY: 
 ipcMain.on("hud-overlay-hide", (event) => {
 	const window = getHudOverlayWindow();
 	if (!window || window.webContents !== event.sender || !window.isVisible()) return;
+	// The picker is owned by the HUD flow; hiding the HUD must not orphan it.
+	closeSourceSelectorWindow();
 	hiddenHud = { window, restoreOnActivation: true };
 	window.hide();
 });
@@ -662,6 +690,7 @@ export function createHudOverlayWindow(): BrowserWindow {
 	hudDragLastCursor = null;
 	hudDragStartBounds = null;
 	const initialBounds = getHudOverlayBounds();
+	const resizableHud = isHudOverlayResizable();
 	let hasShownHudWindow = false;
 
 	const win = new BrowserWindow({
@@ -672,7 +701,10 @@ export function createHudOverlayWindow(): BrowserWindow {
 		frame: false,
 		transparent: true,
 		backgroundColor: "#00000000",
-		resizable: false,
+		// Allow user/compositor resizing on non-X11 Linux (Wayland), where mouse
+		// passthrough and client-side window positioning are unavailable.
+		resizable: resizableHud,
+		...(resizableHud ? { minWidth: 460, minHeight: 110 } : {}),
 		alwaysOnTop: true,
 		// The HUD is Recordly's persistent top-level window, so it owns the
 		// Windows taskbar entry while auxiliary overlays stay hidden there.
@@ -859,6 +891,7 @@ export function createHudOverlayWindow(): BrowserWindow {
 
 	win.on("closed", () => {
 		stopPointerRecovery();
+		closeSourceSelectorWindow();
 		ipcMain.removeListener("hud-overlay-renderer-ready", handleHudRendererReady);
 		screen.removeListener("display-added", handleDisplayMetricsChanged);
 		screen.removeListener("display-removed", handleDisplayRemoved);
@@ -1465,6 +1498,35 @@ export function replayOnboardingIntro(owner: BrowserWindow): boolean {
 	return true;
 }
 
+/**
+ * Play the launch logo reveal without an onboarding popup. Packaged launches
+ * get the reveal through showOnboardingWindow; development launches use this
+ * so closing and reopening the app still shows it before the HUD. Calls
+ * onClosed once the reveal window is gone.
+ */
+export function playStartupIntro(onClosed: () => void): boolean {
+	if (
+		app.isPackaged ||
+		!VITE_DEV_SERVER_URL ||
+		(process.platform !== "darwin" && process.platform !== "win32")
+	) {
+		return false;
+	}
+	const intro = startOnboardingIntro(
+		getScreen().getPrimaryDisplay().bounds,
+		path.join(electronWindowsDir, "preload.js"),
+		(backdrop) => {
+			void backdrop
+				.loadURL(`${VITE_DEV_SERVER_URL}?windowType=onboarding-intro`)
+				.catch(() => {
+					if (!backdrop.isDestroyed()) backdrop.destroy();
+				});
+		},
+	);
+	intro.once("closed", onClosed);
+	return true;
+}
+
 export function showOnboardingWindow(options?: {
 	preview?: boolean;
 	intro?: boolean;
@@ -1548,9 +1610,11 @@ export function showOnboardingWindow(options?: {
 		win.setBounds(bounds);
 		bringOnboardingWindowForward(win);
 	};
+	// The logo reveal is a launch experience: only the startup path claims it
+	// (see claimStartupIntro). Opening onboarding later, for example from the
+	// dashboard, must not replay it.
 	const playIntro =
-		(process.platform === "darwin" || process.platform === "win32") &&
-		(options?.intro || (!permissionsOnly && !app.isPackaged && options?.preview));
+		(process.platform === "darwin" || process.platform === "win32") && options?.intro === true;
 	const playIntroWithoutPopup = options?.startup && permissionsOnly;
 	if (playIntro) {
 		const intro = startOnboardingIntro(
@@ -1581,6 +1645,14 @@ export function closeOnboardingWindow(): void {
 	if (onboardingWindow && !onboardingWindow.isDestroyed()) onboardingWindow.close();
 }
 
+/** Dismisses the source picker if it is open (e.g. the HUD was hidden or closed). */
+export function closeSourceSelectorWindow(): void {
+	if (sourceSelectorWindow && !sourceSelectorWindow.isDestroyed()) {
+		sourceSelectorWindow.close();
+	}
+	sourceSelectorWindow = null;
+}
+
 export function createSourceSelectorWindow(): BrowserWindow {
 	const { width, height } = getScreen().getPrimaryDisplay().workAreaSize;
 
@@ -1605,6 +1677,11 @@ export function createSourceSelectorWindow(): BrowserWindow {
 			nodeIntegration: false,
 			contextIsolation: true,
 		},
+	});
+
+	sourceSelectorWindow = win;
+	win.on("closed", () => {
+		if (sourceSelectorWindow === win) sourceSelectorWindow = null;
 	});
 
 	win.webContents.on("did-finish-load", () => {
