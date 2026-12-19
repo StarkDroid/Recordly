@@ -2,6 +2,7 @@ import { Modal } from "@heroui/react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/contexts/I18nContext";
+import { LOCAL_MODE } from "@/lib/localMode";
 import type { ProjectLibraryEntry } from "../ProjectBrowserDialog";
 import { LibraryCleanupDialog } from "./LibraryCleanupDialog";
 import type { DashboardModel } from "./useDashboardModel";
@@ -63,14 +64,24 @@ export function DashboardLibraryActions({
 									{isRaw
 										? t("ui.confirmDeleteSourceFiles")
 										: model.includeSources
-											? t(
-													"ui.cleanup.deleteMediaHelp",
-													"Selected projects and unused managed source recordings move to Trash. Associated cloud videos are deleted permanently unless another saved project uses the same link.",
-												)
-											: t(
-													"ui.cleanup.projectDeleteHelp",
-													"Project files and their previews move to Trash. Source recordings and cloud shares are kept. Restore files from Trash to undo.",
-												)}
+											? LOCAL_MODE
+												? t(
+														"ui.cleanup.deleteMediaHelpLocal",
+														"Selected projects and their unused source recordings move to Trash.",
+													)
+												: t(
+														"ui.cleanup.deleteMediaHelp",
+														"Selected projects and unused managed source recordings move to Trash. Associated cloud videos are deleted permanently unless another saved project uses the same link.",
+													)
+											: LOCAL_MODE
+												? t(
+														"ui.cleanup.projectDeleteHelpLocal",
+														"Project files and their previews move to Trash. Source recordings are kept. Restore files from Trash to undo.",
+													)
+												: t(
+														"ui.cleanup.projectDeleteHelp",
+														"Project files and their previews move to Trash. Source recordings and cloud shares are kept. Restore files from Trash to undo.",
+													)}
 								</p>
 								{!isRaw && (
 									<>
@@ -87,12 +98,19 @@ export function DashboardLibraryActions({
 												)}
 											/>
 										</div>
-										<p className="text-sm text-muted-foreground">
-											{t("ui.cleanup.sharedMediaHelp")}
-										</p>
+										{!LOCAL_MODE && (
+											<p className="text-sm text-muted-foreground">
+												{t("ui.cleanup.sharedMediaHelp")}
+											</p>
+										)}
 										<p className="text-sm text-muted-foreground">
 											{model.checkingDeletion
-												? t("ui.cleanup.checkingDeletion")
+												? LOCAL_MODE
+													? t(
+															"ui.cleanup.checkingDeletionLocal",
+															"Checking source files…",
+														)
+													: t("ui.cleanup.checkingDeletion")
 												: t("ui.cleanup.reviewSources", undefined, {
 														count: model.deletionReview.sourceCount,
 														kept: model.deletionReview
