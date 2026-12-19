@@ -163,3 +163,23 @@ it("keeps the background when any camera pose, inset or corner reveals it", () =
 		);
 	}
 });
+
+it("keeps a portrait screen quad covering the output for an extreme camera pose", () => {
+	const config = { width: 1080, height: 1920, frameRate: 30 } as VideoExporterConfig;
+	// Cover fit of a 2816x1762 screen into the 9:16 frame.
+	const mask = { x: -994.5, y: 0, width: 3069, height: 1920 };
+	const poses = [0, 1].map((i) => ({
+		scale: 1.8,
+		timeMs: i * 1000 / 30,
+		x: -5000,
+		y: -5000,
+	}));
+	const { metalFrames: frames } = buildMetalFrames(config, mask, poses, null, 0, 2, 0, 0);
+	for (let i = 0; i < 2; i += 1) {
+		const row = frames.subarray(i * METAL_FRAME_FLOATS, (i + 1) * METAL_FRAME_FLOATS);
+		expect(row[0]).toBeLessThanOrEqual(0.5);
+		expect(row[0] + row[2]).toBeGreaterThanOrEqual(config.width - 0.5);
+		expect(row[1]).toBeLessThanOrEqual(0.5);
+		expect(row[1] + row[3]).toBeGreaterThanOrEqual(config.height - 0.5);
+	}
+});

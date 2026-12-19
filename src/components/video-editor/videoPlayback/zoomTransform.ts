@@ -170,6 +170,36 @@ export function computeFocusFromTransform({
 	};
 }
 
+/**
+ * Last-mile coverage guard: pull a camera translation back so the scaled video
+ * content stays under the stage. When an axis cannot be covered (content smaller
+ * than the stage), the nearest uncovering position is kept instead of moving the
+ * content somewhere it was not asked to go.
+ */
+export function clampCameraTranslation(params: {
+	stageSize: { width: number; height: number };
+	baseMask: { x: number; y: number; width: number; height: number };
+	scale: number;
+	x: number;
+	y: number;
+}): { x: number; y: number } {
+	const { stageSize, baseMask, scale, x, y } = params;
+	if (!(scale > 0)) return { x, y };
+	const axis = (offset: number, stage: number, start: number, size: number) => {
+		if (stage <= 0 || size <= 0 || !Number.isFinite(offset)) return offset;
+		// The drawn content spans [start*scale + offset, (start+size)*scale + offset].
+		const min = stage - (start + size) * scale;
+		const max = -start * scale;
+		const lo = Math.min(min, max) + 0;
+		const hi = Math.max(min, max) + 0;
+		return Math.max(lo, Math.min(hi, offset)) + 0;
+	};
+	return {
+		x: axis(x, stageSize.width, baseMask.x, baseMask.width),
+		y: axis(y, stageSize.height, baseMask.y, baseMask.height),
+	};
+}
+
 export function applyZoomTransform({
 	cameraContainer,
 	zoomBlurFilter,
@@ -201,7 +231,7 @@ export function applyZoomTransform({
 		return { scale: 1, x: 0, y: 0 };
 	}
 
-	const transform =
+	const resolved =
 		transformOverride ??
 		computeZoomTransform({
 			stageSize,
@@ -212,6 +242,17 @@ export function applyZoomTransform({
 			focusY,
 			center,
 		});
+	const guarded =
+		stageSize.height > stageSize.width
+			? clampCameraTranslation({
+					stageSize,
+					baseMask,
+					scale: resolved.scale,
+					x: resolved.x,
+					y: resolved.y,
+				})
+			: { x: resolved.x, y: resolved.y };
+	const transform = { scale: resolved.scale, x: guarded.x, y: guarded.y };
 
 	cameraContainer.scale.set(transform.scale);
 	cameraContainer.position.set(transform.x, transform.y);
