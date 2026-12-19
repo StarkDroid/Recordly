@@ -9,7 +9,9 @@ import {
 	resetCursorFollowCamera,
 	SNAP_TO_EDGES_RATIO_AUTO,
 } from "./cursorFollowCamera";
-import { type FocusBounds, getVisibleContentFocusBounds } from "./focusUtils";
+import { interpolateCursorPosition } from "./cursorPosition";
+import { projectCursorPositionToViewport } from "./cursorViewport";
+import { clampFocusToBounds, type FocusBounds, getVisibleContentFocusBounds } from "./focusUtils";
 import { findDominantRegion } from "./zoomRegionUtils";
 
 export type SceneZoomTarget = {
@@ -130,6 +132,23 @@ export function resolveSceneZoomTarget({
 		lockToCenter: lockCursorToCenter === true && !zoomClassicMode,
 		focusBounds: focusBounds(scale),
 	});
+	// Vertical framing: the pointer is the camera target in every phase. A zoom
+	// region then changes only the scale around where the pointer already is,
+	// instead of pulling the camera to the region's stored focus (which makes
+	// the screen travel, smears, and can uncover the background).
+	const lockedCursorFocus = (scaleAtFocus: number): ZoomFocus | null => {
+		if (!lockCursorToCenter || zoomClassicMode || !cursorTelemetry?.length) return null;
+		// A manual region is an explicit framing choice; keep it.
+		if (region?.mode === "manual") return null;
+		const sourcePosition = interpolateCursorPosition(cursorTelemetry, cursorTimeMs);
+		const position = sourcePosition
+			? projectCursorPositionToViewport(sourcePosition, sourceCrop)
+			: null;
+		if (!position?.visible) return null;
+		const bounds = focusBounds(scaleAtFocus);
+		const focus = { cx: position.cx, cy: position.cy };
+		return bounds ? clampFocusToBounds(focus, bounds) : focus;
+	};
 	const { region, strength, zoomingOut, blendedScale, transition, completedTransition } =
 		findDominantRegion(zoomRegions, timeMs, {
 			connectZooms,
@@ -211,7 +230,7 @@ export function resolveSceneZoomTarget({
 		return {
 			...weight,
 			scale,
-			focus: {
+			focus: lockedCursorFocus(scale) ?? {
 				cx:
 					camera.startFocus.cx +
 					(endFocus.cx - camera.startFocus.cx) * transition.progress,
@@ -238,7 +257,7 @@ export function resolveSceneZoomTarget({
 		return {
 			...weight,
 			scale,
-			focus,
+			focus: lockedCursorFocus(scale) ?? focus,
 			progress: strength,
 			connected: true,
 		};
@@ -271,7 +290,7 @@ export function resolveSceneZoomTarget({
 	return {
 		...weight,
 		scale,
-		focus,
+		focus: lockedCursorFocus(scale) ?? focus,
 		progress: strength,
 		connected: Boolean(completedTransition),
 	};

@@ -336,4 +336,38 @@ describe("automatic zoom camera lifecycle", () => {
 		});
 		expect(target.progress).toBe(0);
 	});
+
+	it("zooms around the live pointer in vertical framing instead of the region focus", () => {
+		const cursorFollowCamera = createCursorFollowCameraState();
+		const region: ZoomRegion = {
+			id: "click",
+			startMs: 1000,
+			endMs: 4000,
+			depth: 3,
+			mode: "auto",
+			focus: { cx: 0.1, cy: 0.1 },
+		};
+		const telemetry: CursorTelemetryPoint[] = [
+			{ timeMs: 0, cx: 0.8, cy: 0.6 },
+			{ timeMs: 6000, cx: 0.8, cy: 0.6 },
+		];
+		const sample = (timeMs: number) =>
+			resolveSceneZoomTarget({
+				zoomRegions: [region],
+				timeMs,
+				cursorFollowCamera,
+				cursorTelemetry: telemetry,
+				zoomInDurationMs: 200,
+				zoomOutDurationMs: 200,
+				coverFollowScale: 2,
+				stageSize: { width: 1080, height: 1920 },
+				baseMask: { width: 3068, height: 1920 },
+				lockCursorToCenter: true,
+			});
+		for (let timeMs = 0; timeMs <= 6000; timeMs += 25) {
+			const target = sample(timeMs);
+			expect(target.focus.cx).toBeCloseTo(0.8, 5);
+			expect(target.focus.cy).toBeCloseTo(0.6, 5);
+		}
+	});
 });

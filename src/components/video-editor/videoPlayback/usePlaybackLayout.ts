@@ -140,30 +140,19 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 
 	const syncPreviewMotionBlurQuality = useCallback(() => {
 		const app = appRef.current;
-		const videoEffectsContainer = videoEffectsContainerRef.current;
 		const zoomBlurFilter = zoomBlurFilterRef.current;
 		const motionBlurFilter = motionBlurFilterRef.current;
 
-		if (!app || !videoEffectsContainer || !motionBlurFilter || !zoomBlurFilter) {
+		if (!app || !motionBlurFilter || !zoomBlurFilter) {
 			return;
 		}
 
 		const filterResolution = app.renderer.resolution;
-		const stageWidth = Math.max(1, stageSizeRef.current.width || app.screen.width);
-		const stageHeight = Math.max(1, stageSizeRef.current.height || app.screen.height);
 
 		motionBlurFilter.resolution = filterResolution;
 		zoomBlurFilter.resolution = filterResolution;
 		cursorOverlayRef.current?.setFilterResolution(filterResolution);
-		videoEffectsContainer.filterArea = new Rectangle(0, 0, stageWidth, stageHeight);
-	}, [
-		appRef,
-		videoEffectsContainerRef,
-		zoomBlurFilterRef,
-		motionBlurFilterRef,
-		stageSizeRef,
-		cursorOverlayRef,
-	]);
+	}, [appRef, zoomBlurFilterRef, motionBlurFilterRef, cursorOverlayRef]);
 
 	const layoutVideoContent = useCallback(() => {
 		const container = containerRef.current;
@@ -243,6 +232,19 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 				Math.abs(current - result.stageSize.width) < 0.5 ? current : result.stageSize.width,
 			);
 			syncPreviewMotionBlurQuality();
+			// The filter area is transformed by the camera container, so it must
+			// be the content rect (the mask), not the stage rect: a stage-sized
+			// area drifts off the video once the camera pans or zooms and the
+			// filter pass then clips the video to a sliver.
+			const videoEffectsContainer = videoEffectsContainerRef.current;
+			if (videoEffectsContainer) {
+				videoEffectsContainer.filterArea = new Rectangle(
+					result.maskRect.x,
+					result.maskRect.y,
+					result.maskRect.width,
+					result.maskRect.height,
+				);
+			}
 			videoSizeRef.current = result.videoSize;
 			baseScaleRef.current = result.baseScale;
 			baseOffsetRef.current = result.baseOffset;
@@ -296,6 +298,7 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 		webcamCoverFit,
 		applyWebcamBubbleLayout,
 		syncPreviewMotionBlurQuality,
+		videoEffectsContainerRef,
 		containerRef,
 		appRef,
 		updatePreviewTextureRef,
