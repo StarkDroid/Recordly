@@ -106,6 +106,18 @@ function VideoEditorContent({ preparedProject, shareAfterOpen, importedMediaPath
 		timelineRef,
 		applySessionPresentation,
 	} = ui;
+	// The webcam size is a percentage of the frame's shorter side, so the same
+	// value looks much larger once the frame turns landscape. Apply the
+	// orientation's default when it changes; the user can still adjust it after.
+	const previousAspectValue = useRef(getAspectRatioValue(initialEditorPreferences.aspectRatio));
+	useEffect(() => {
+		const next = getAspectRatioValue(aspectRatio);
+		const previous = previousAspectValue.current;
+		previousAspectValue.current = next;
+		if (previous < 1 === next < 1) return;
+		const size = next < 1 ? 50 : 25;
+		appearance.setWebcam((current) => ({ ...current, width: size, height: size, size }));
+	}, [aspectRatio, appearance.setWebcam]);
 	const effectiveShowCursor = sessionShowCursorOverride ?? showCursor;
 	const [trafficLightsVisible, setTrafficLightsVisible] = useState(false);
 	useEffect(() => {
