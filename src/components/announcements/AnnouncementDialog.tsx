@@ -4,21 +4,12 @@ import { toast } from "@/components/ui/toast";
 import { BUNDLED_ANNOUNCEMENT_FEED } from "@/content/announcements";
 import { useI18n } from "@/contexts/I18nContext";
 import { runAnnouncementAction } from "@/lib/announcementActions";
-import {
-	dismissAnnouncements,
-	readAnnouncementImpressionCounts,
-	readDismissedAnnouncementIds,
-	recordAnnouncementImpression,
-} from "@/lib/announcementState";
-import {
-	type Announcement,
-	type AnnouncementAudience,
-	parseAnnouncementFeed,
-	selectAnnouncements,
-} from "@/lib/announcements";
+import { dismissAnnouncements, recordAnnouncementImpression } from "@/lib/announcementState";
+import type { Announcement, AnnouncementAudience } from "@/lib/announcements";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
+import { loadAnnouncementFeed } from "./announcementFeed";
 
 function AnnouncementMediaBanner({
 	announcement,
@@ -81,34 +72,18 @@ export function AnnouncementDialog({ audience }: { audience: AnnouncementAudienc
 		let cancelled = false;
 
 		const loadAnnouncements = async () => {
-			const dismissedIds = new Set(readDismissedAnnouncementIds());
-			const impressionCounts = readAnnouncementImpressionCounts();
-			const [appVersion, remoteFeed] = await Promise.all([
-				window.electronAPI.getAppVersion().catch(() => "0.0.0"),
-				window.electronAPI.getAnnouncements().catch(() => null),
-			]);
+			const feed = await loadAnnouncementFeed(audience);
 			if (cancelled) {
 				return;
 			}
 
-			const parsedRemoteFeed = parseAnnouncementFeed(remoteFeed);
-			const eligible = selectAnnouncements({
-				bundled: BUNDLED_ANNOUNCEMENT_FEED.announcements,
-				remote: parsedRemoteFeed.announcements,
-				dismissedIds,
-				impressionCounts,
-				appVersion,
-				audience,
-			}).filter(
+			const eligible = feed.announcements.filter(
 				(announcement) =>
 					announcement.presentation !== "notification" &&
 					announcement.presentation !== "banner" &&
 					announcement.presentation !== "export",
 			);
-			setPopupAspectRatio(
-				parsedRemoteFeed.settings.aspectRatio ??
-					BUNDLED_ANNOUNCEMENT_FEED.settings.aspectRatio,
-			);
+			setPopupAspectRatio(feed.aspectRatio ?? BUNDLED_ANNOUNCEMENT_FEED.settings.aspectRatio);
 			setAnnouncements(eligible);
 			setCurrentIndex(0);
 			setOpen(eligible.length > 0);

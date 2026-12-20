@@ -1,6 +1,6 @@
 import { lazy, type ReactElement, Suspense } from "react";
 import type { ProjectLibraryEntry } from "../../video-editor/ProjectBrowserDialog";
-import { useLaunchPopoverCoordinator } from "./LaunchPopoverCoordinator";
+import { useHudPopoverState } from "./LaunchPopoverCoordinator";
 import { HudPopover } from "./PopoverScaffold";
 
 const ProjectBrowserDialog = lazy(() => import("../../video-editor/ProjectBrowserDialog"));
@@ -16,33 +16,21 @@ export function ProjectPopover({
 	entries: ProjectLibraryEntry[];
 	onOpenProject: (projectPath: string) => void;
 }) {
-	const { isOpen, requestOpen, requestClose } = useLaunchPopoverCoordinator();
-	const open = isOpen(POPOVER_ID);
+	const { open, onOpenChange, close } = useHudPopoverState(POPOVER_ID);
 
 	return (
-		<HudPopover
-			open={open}
-			onOpenChange={(nextOpen) => {
-				if (!nextOpen) {
-					requestClose(POPOVER_ID);
-					return;
-				}
-				requestOpen(POPOVER_ID);
-			}}
-			trigger={trigger}
-			align="center"
-		>
+		<HudPopover open={open} onOpenChange={onOpenChange} trigger={trigger} align="center">
 			<Suspense fallback={null}>
 				<ProjectBrowserDialog
 					open={open}
 					onOpenChange={(nextOpen) => {
-						if (!nextOpen) requestClose(POPOVER_ID);
+						if (!nextOpen) close();
 					}}
 					entries={entries}
 					renderMode="inline"
 					onOpenProject={(path) => {
 						onOpenProject(path);
-						requestClose(POPOVER_ID);
+						close();
 					}}
 				/>
 			</Suspense>

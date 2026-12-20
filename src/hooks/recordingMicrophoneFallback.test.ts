@@ -488,6 +488,7 @@ const microphoneHooks = vi.hoisted(() => {
 vi.mock("react", () => ({
 	useState: microphoneHooks.useState,
 	useEffect: microphoneHooks.useEffect,
+	useRef: (value: unknown) => ({ current: value }),
 }));
 vi.mock("@/contexts/I18nContext", () => ({
 	useI18n: () => ({

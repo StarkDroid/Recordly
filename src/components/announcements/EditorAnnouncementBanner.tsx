@@ -2,17 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, ArrowSquareOut, X } from "@/components/ui/icons";
 import { toast } from "@/components/ui/toast";
-import { BUNDLED_ANNOUNCEMENT_FEED } from "@/content/announcements";
 import { useI18n } from "@/contexts/I18nContext";
 import { runAnnouncementAction } from "@/lib/announcementActions";
-import {
-	dismissAnnouncements,
-	readAnnouncementImpressionCounts,
-	readDismissedAnnouncementIds,
-	recordAnnouncementImpression,
-} from "@/lib/announcementState";
+import { dismissAnnouncements, recordAnnouncementImpression } from "@/lib/announcementState";
 import type { Announcement } from "@/lib/announcements";
-import { parseAnnouncementFeed, selectAnnouncements } from "@/lib/announcements";
+import { loadAnnouncementFeed } from "./announcementFeed";
 
 export function EditorAnnouncementBanner() {
 	const { t } = useI18n();
@@ -24,25 +18,13 @@ export function EditorAnnouncementBanner() {
 		let cancelled = false;
 
 		const loadBanners = async () => {
-			const dismissedIds = new Set(readDismissedAnnouncementIds());
-			const impressionCounts = readAnnouncementImpressionCounts();
-			const [appVersion, remoteFeed] = await Promise.all([
-				window.electronAPI.getAppVersion().catch(() => "0.0.0"),
-				window.electronAPI.getAnnouncements().catch(() => null),
-			]);
+			const feed = await loadAnnouncementFeed("editor");
 			if (cancelled) {
 				return;
 			}
 
 			setAnnouncements(
-				selectAnnouncements({
-					bundled: BUNDLED_ANNOUNCEMENT_FEED.announcements,
-					remote: parseAnnouncementFeed(remoteFeed).announcements,
-					dismissedIds,
-					impressionCounts,
-					appVersion,
-					audience: "editor",
-				}).filter((announcement) => announcement.presentation === "banner"),
+				feed.announcements.filter((announcement) => announcement.presentation === "banner"),
 			);
 		};
 

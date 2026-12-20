@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { MicrophoneSlashIcon, SpeakerHighIcon, SpeakerXIcon } from "@/components/ui/icons";
 import { useScopedT } from "@/contexts/I18nContext";
 import styles from "../LaunchWindow.module.css";
-import { useLaunchPopoverCoordinator } from "./LaunchPopoverCoordinator";
+import { useHudPopoverState } from "./LaunchPopoverCoordinator";
 import type { DeviceOption } from "./launchPopoverTypes";
 import { DropdownItem, HudPopover, MicDeviceRow } from "./PopoverScaffold";
 
@@ -32,8 +32,7 @@ export function MicPopover({
 	onSelectDevice: (deviceId: string) => void;
 }) {
 	const t = useScopedT("launch");
-	const { isOpen, requestOpen, requestClose } = useLaunchPopoverCoordinator();
-	const open = isOpen(POPOVER_ID);
+	const { open, onOpenChange, close } = useHudPopoverState(POPOVER_ID, disabled);
 	const activeSources = [
 		microphoneEnabled ? t("recording.microphone") : null,
 		systemAudioEnabled ? t("recording.systemAudio") : null,
@@ -55,16 +54,7 @@ export function MicPopover({
 	return (
 		<HudPopover
 			open={open}
-			onOpenChange={(nextOpen) => {
-				if (!nextOpen) {
-					requestClose(POPOVER_ID);
-					return;
-				}
-				if (disabled) {
-					return;
-				}
-				requestOpen(POPOVER_ID);
-			}}
+			onOpenChange={onOpenChange}
 			trigger={trigger}
 			align="start"
 			label={t("recording.audioSettings", "Audio settings")}
@@ -86,7 +76,7 @@ export function MicPopover({
 					icon={<MicrophoneSlashIcon size={16} />}
 					onClick={() => {
 						onDisableMicrophone();
-						requestClose(POPOVER_ID);
+						close();
 					}}
 				>
 					{t("recording.turnOffMicrophone")}

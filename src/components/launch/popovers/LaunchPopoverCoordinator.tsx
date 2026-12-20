@@ -62,3 +62,25 @@ export function useLaunchPopoverCoordinator() {
 	}
 	return context;
 }
+
+/**
+ * Open state and change handler for one HUD popover. Only one popover is open
+ * at a time, and a disabled trigger cannot open one.
+ */
+export function useHudPopoverState(id: string, disabled?: boolean) {
+	const { isOpen, requestOpen, requestClose } = useLaunchPopoverCoordinator();
+	return {
+		open: isOpen(id),
+		onOpenChange: (nextOpen: boolean) => {
+			if (!nextOpen) {
+				requestClose(id);
+				return;
+			}
+			if (disabled) {
+				return;
+			}
+			requestOpen(id);
+		},
+		close: () => requestClose(id),
+	};
+}
