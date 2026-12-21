@@ -128,6 +128,11 @@ beforeEach(() => {
 			openAccessibilityPreferences: vi.fn(async () => ({ success: true })),
 			preloadPermissionAccessories: vi.fn(async () => undefined),
 			requestRecordingPermissionPrompt: vi.fn(async () => ({ success: true })),
+			requestAccessibilityPermission: vi.fn(async () => ({
+				success: true,
+				trusted: false,
+				prompted: true,
+			})),
 		},
 	});
 });
@@ -238,6 +243,27 @@ it("opens Accessibility Settings directly and leaves finish locked until the gra
 	await vi.advanceTimersByTimeAsync(3000);
 	expect(render().find((node) => node.type === "primary")?.props.isDisabled).toBe(false);
 });
+it("asks macOS for Accessibility as soon as the permissions dialog opens", async () => {
+	vi.mocked(window.electronAPI.getScreenRecordingPermissionStatus).mockResolvedValue({
+		success: true,
+		status: "granted",
+	});
+	vi.mocked(window.electronAPI.getAccessibilityPermissionStatus).mockResolvedValue({
+		success: true,
+		trusted: false,
+		prompted: false,
+	});
+	render();
+	await flush();
+	render();
+	expect(window.electronAPI.requestAccessibilityPermission).toHaveBeenCalledOnce();
+	// The 3-second status poll must not re-prompt on every tick.
+	await vi.advanceTimersByTimeAsync(3000);
+	await flush();
+	render();
+	expect(window.electronAPI.requestAccessibilityPermission).toHaveBeenCalledOnce();
+});
+
 it("clears a stale failed-request report after status checks verify all permissions recovered", async () => {
 	render();
 	await flush();
