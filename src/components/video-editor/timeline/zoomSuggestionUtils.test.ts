@@ -147,6 +147,130 @@ describe("auto zooms on edited clips", () => {
 	});
 });
 
+describe("buildInteractionZoomSuggestions (typing clustering)", () => {
+	function makeTyping(
+		timeMs: number,
+		cx = 0.5,
+		cy = 0.5,
+		typingFocus?: { cx: number; cy: number },
+	): CursorTelemetryPoint {
+		return {
+			...makeClick(timeMs, cx, cy, "typing"),
+			...(typingFocus ? { typingFocus } : {}),
+		};
+	}
+
+	function suggestTyping(interactions: CursorTelemetryPoint[], totalMs = TOTAL_MS) {
+		return buildInteractionZoomSuggestions({
+			cursorTelemetry: withMoves(interactions, totalMs),
+			totalMs,
+			motion,
+		});
+	}
+
+	it("creates one zoom focused at the typing location across a burst", () => {
+		const result = suggestTyping([
+			makeTyping(5000, 0.3, 0.4),
+			makeTyping(5500, 0.3, 0.4),
+			makeTyping(5900, 0.3, 0.4),
+		]);
+		expect(result).toEqual({
+			status: "ok",
+			suggestions: [
+				{
+					start: 5000 - leadInMs,
+					end: 5900 + holdMs + exitMs,
+					focus: { cx: 0.3, cy: 0.4 },
+					follow: "typing",
+				},
+			],
+		});
+	});
+
+	it("accepts a single typing sample without needing surrounding moves", () => {
+		const result = buildInteractionZoomSuggestions({
+			cursorTelemetry: [makeTyping(5000, 0.3, 0.4)],
+			totalMs: TOTAL_MS,
+			motion,
+		});
+		expect(result).toEqual({
+			status: "ok",
+			suggestions: [
+				{
+					start: 5000 - leadInMs,
+					end: 5000 + holdMs + exitMs,
+					focus: { cx: 0.3, cy: 0.4 },
+					follow: "typing",
+				},
+			],
+		});
+	});
+
+	it("merges a click and following typing into one interaction block", () => {
+		const [suggestion] = suggestTyping([
+			makeClick(4000, 0.2, 0.2),
+			makeClick(4050, 0.2, 0.2, "mouseup"),
+			makeTyping(4400, 0.2, 0.2),
+			makeTyping(4800, 0.2, 0.2),
+		]).suggestions;
+		expect(suggestion).toMatchObject({
+			start: 4000 - leadInMs,
+			end: 4800 + holdMs + exitMs,
+			focus: { cx: 0.2, cy: 0.2 },
+			follow: "typing",
+		});
+	});
+
+	it("frames the caret instead of the pointer or an earlier click", () => {
+		const [suggestion] = suggestTyping([
+			makeClick(3000, 0.1, 0.1),
+			makeClick(3050, 0.1, 0.1, "mouseup"),
+			makeTyping(3400, 0.1, 0.1, { cx: 0.7, cy: 0.6 }),
+			makeTyping(3800, 0.1, 0.1, { cx: 0.72, cy: 0.6 }),
+		]).suggestions;
+		expect(suggestion).toMatchObject({ focus: { cx: 0.7, cy: 0.6 }, follow: "typing" });
+	});
+
+	it("splits typing bursts separated by more than the cluster gap", () => {
+		const first = 3000;
+		const lastOfFirst = first + 120;
+		const second = lastOfFirst + CLICK_CLUSTER_MERGE_GAP_MS + 1;
+		const result = suggestTyping([
+			makeTyping(first, 0.2, 0.3),
+			makeTyping(lastOfFirst, 0.2, 0.3),
+			makeTyping(second, 0.7, 0.8),
+		]);
+		expect(result.status).toBe("ok");
+		expect(result.suggestions).toEqual([
+			{
+				start: first - leadInMs,
+				end: lastOfFirst + holdMs + exitMs,
+				focus: { cx: 0.2, cy: 0.3 },
+				follow: "typing",
+			},
+			{
+				start: second - leadInMs,
+				end: second + holdMs + exitMs,
+				focus: { cx: 0.7, cy: 0.8 },
+				follow: "typing",
+			},
+		]);
+	});
+
+	it("ignores typing samples outside kept clip intervals when projecting", () => {
+		const result = buildInteractionZoomSuggestions({
+			cursorTelemetry: withMoves(
+				[makeTyping(1000, 0.2, 0.3), makeTyping(7000, 0.7, 0.8)],
+				10000,
+			),
+			clipRegions: [{ id: "kept", startMs: 0, endMs: 3000, sourceStartMs: 3000, speed: 1 }],
+			totalMs: 3000,
+			motion,
+		});
+		expect(result).toEqual({ status: "no-interactions", suggestions: [] });
+	});
+});
+
 describe("buildInteractionZoomSuggestions (click-cluster logic)", () => {
 	function suggest(presses: CursorTelemetryPoint[], totalMs = TOTAL_MS) {
 		return buildInteractionZoomSuggestions({

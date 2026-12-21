@@ -86,4 +86,18 @@ describe("timeline zoom availability", () => {
 		actions.onApplyAutoZooms?.();
 		expect(params.onZoomSuggested).toHaveBeenCalledOnce();
 	});
+
+	it("suggests zooms from typing-only telemetry in the manual flow", () => {
+		const { actions, params } = setup({
+			cursorTelemetry: [
+				{ timeMs: 0, cx: 0.5, cy: 0.5, interactionType: "move" },
+				{ timeMs: 2000, cx: 0.4, cy: 0.6, interactionType: "typing" },
+				{ timeMs: 2400, cx: 0.4, cy: 0.6, interactionType: "typing" },
+				{ timeMs: 6000, cx: 0.5, cy: 0.5, interactionType: "move" },
+			],
+		});
+		actions.handleSuggestZooms();
+		expect(params.onZoomSuggested).toHaveBeenCalledOnce();
+		expect(vi.mocked(params.onZoomSuggested).mock.calls[0][1]).toEqual({ cx: 0.4, cy: 0.6 });
+	});
 });

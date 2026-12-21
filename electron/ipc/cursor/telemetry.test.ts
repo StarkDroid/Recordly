@@ -415,6 +415,40 @@ describe("cursor telemetry pause clock", () => {
 		expect(rm).not.toHaveBeenCalled();
 	});
 
+	it("preserves typing interaction samples and caret location without key identity", () => {
+		const samples = normalizeCursorTelemetrySamples([
+			{
+				timeMs: 20,
+				cx: 0.4,
+				cy: 0.6,
+				interactionType: "typing",
+				typingFocus: { cx: 1.4, cy: -0.2 },
+				keycode: 30,
+				key: "a",
+			},
+			{
+				timeMs: 40,
+				cx: 0.4,
+				cy: 0.6,
+				interactionType: "typing",
+				typingFocus: { cx: Number.NaN, cy: 0.3 },
+			},
+			{ timeMs: 60, cx: 0.4, cy: 0.6, interactionType: "keypress" },
+		]);
+		expect(samples).toEqual([
+			{
+				timeMs: 20,
+				cx: 0.4,
+				cy: 0.6,
+				interactionType: "typing",
+				typingFocus: { cx: 1, cy: 0 },
+				cursorType: undefined,
+			},
+			{ timeMs: 40, cx: 0.4, cy: 0.6, interactionType: "typing", cursorType: undefined },
+			{ timeMs: 60, cx: 0.4, cy: 0.6, interactionType: undefined, cursorType: undefined },
+		]);
+	});
+
 	it("removes the sidecar when saving an empty cursor telemetry payload", async () => {
 		await writeCursorTelemetry("/tmp/recording.mp4", []);
 

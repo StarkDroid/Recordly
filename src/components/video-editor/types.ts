@@ -21,6 +21,12 @@ export interface ZoomRegion {
 	mode?: ZoomMode;
 	/** Timeline lane. Higher tracks render (and resolve) on top of lower ones. Missing means track 0. */
 	trackIndex?: number;
+	/**
+	 * What the camera tracks while this region is active. `typing` follows the
+	 * recorded caret position and holds it through the zoom-out; missing follows
+	 * the pointer like a normal automatic zoom.
+	 */
+	follow?: "typing";
 }
 
 export interface CursorTelemetryPoint {
@@ -36,10 +42,16 @@ export interface CursorTelemetryPoint {
 		| "double-click"
 		| "right-click"
 		| "middle-click"
-		| "mouseup";
+		| "mouseup"
+		| "typing";
 	/** Button whose down/up transition this sample records. */
 	mouseButton?: 1 | 2 | 3;
 	cursorType?: CursorVisualType;
+	/**
+	 * Caret position in source coordinates for a typing sample. Only the
+	 * location is recorded, never the typed text or key identity.
+	 */
+	typingFocus?: { cx: number; cy: number };
 }
 
 export interface CursorVisualSettings {

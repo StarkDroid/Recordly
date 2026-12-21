@@ -1,6 +1,56 @@
 import { describe, expect, it } from "vitest";
 import type { CursorTelemetryPoint } from "../types";
-import { detectZoomDwellCandidates } from "./cursorInteractionCandidates";
+import {
+	detectInteractionCandidates,
+	detectZoomDwellCandidates,
+} from "./cursorInteractionCandidates";
+
+describe("detectInteractionCandidates", () => {
+	it("turns typing activity into explicit pointer-focused candidates without click presses", () => {
+		const samples: CursorTelemetryPoint[] = [
+			{
+				timeMs: 100,
+				cx: 0.2,
+				cy: 0.3,
+				interactionType: "typing",
+				typingFocus: { cx: 0.6, cy: 0.7 },
+			},
+			{ timeMs: 180, cx: 0.25, cy: 0.35, interactionType: "typing" },
+		];
+		expect(detectInteractionCandidates(samples, 1000)).toEqual([
+			{
+				centerTimeMs: 100,
+				focus: { cx: 0.6, cy: 0.7 },
+				strength: 2000,
+				kind: "typing",
+				source: "explicit",
+			},
+			{
+				centerTimeMs: 180,
+				focus: { cx: 0.25, cy: 0.35 },
+				strength: 2000,
+				kind: "typing",
+				source: "explicit",
+			},
+		]);
+	});
+
+	it("keeps clicks and typing as distinct explicit interaction kinds", () => {
+		const samples: CursorTelemetryPoint[] = [
+			{ timeMs: 100, cx: 0.2, cy: 0.3, interactionType: "click", mouseButton: 1 },
+			{ timeMs: 150, cx: 0.2, cy: 0.3, interactionType: "mouseup", mouseButton: 1 },
+			{ timeMs: 300, cx: 0.2, cy: 0.3, interactionType: "typing" },
+		];
+		expect(
+			detectInteractionCandidates(samples, 1000)
+				.filter((candidate) => candidate.source === "explicit")
+				.map((candidate) => [candidate.kind, candidate.centerTimeMs]),
+		).toEqual([
+			["text-field-click", 100],
+			["typing", 300],
+		]);
+	});
+});
 
 describe("detectZoomDwellCandidates", () => {
 	it("measures a visible dwell through the hide timestamp while excluding the hidden sample position", () => {

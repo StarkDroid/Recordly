@@ -81,11 +81,25 @@ export function normalizeCursorTelemetrySamples(rawSamples: unknown): CursorTele
 					point.interactionType === "middle-click" ||
 					point.interactionType === "move" ||
 					point.interactionType === "mouseup" ||
+					point.interactionType === "typing" ||
 					point.interactionType === "manual-zoom"
 						? point.interactionType
 						: undefined,
 				...(point.mouseButton === 1 || point.mouseButton === 2 || point.mouseButton === 3
 					? { mouseButton: point.mouseButton }
+					: {}),
+				// Keep the caret location that frames typing zooms. Key/text
+				// fields are dropped here, so a sidecar only ever stores a point.
+				...(typeof point.typingFocus?.cx === "number" &&
+				Number.isFinite(point.typingFocus.cx) &&
+				typeof point.typingFocus?.cy === "number" &&
+				Number.isFinite(point.typingFocus.cy)
+					? {
+							typingFocus: {
+								cx: clamp(point.typingFocus.cx, 0, 1),
+								cy: clamp(point.typingFocus.cy, 0, 1),
+							},
+						}
 					: {}),
 				cursorType: isCursorVisualType(point.cursorType) ? point.cursorType : undefined,
 				...(typeof point.cursorVisible === "boolean"
@@ -305,8 +319,15 @@ function usingHyprlandPointer() {
 
 export function getNormalizedCursorPoint() {
 	if (usingHyprlandPointer() && !isWaylandPressInCapture()) return null;
+	return normalizeScreenPoint(getCursorScreenPoint(), getFreshLinuxCursor());
+}
+
+/** Normalize a global screen point (DIP) against the recorded source area. */
+export function normalizeScreenPoint(
+	screenCursor: { x: number; y: number },
+	linuxCursor: ReturnType<typeof getFreshLinuxCursor> = null,
+) {
 	const screen = getScreen();
-	const screenCursor = getCursorScreenPoint();
 	const isWindowSource = selectedSource?.id?.startsWith("window:") === true;
 	if (isWindowSource && process.platform === "win32" && windowsNativeCaptureActive) {
 		const captureSize = windowsWindowCaptureSize;
@@ -329,7 +350,6 @@ export function getNormalizedCursorPoint() {
 	if (windowBounds) {
 		const primarySf =
 			process.platform !== "darwin" ? screen.getPrimaryDisplay().scaleFactor || 1 : 1;
-		const linuxCursor = getFreshLinuxCursor();
 		const cursor =
 			linuxCursor?.space === "x11-root"
 				? { x: linuxCursor.x / primarySf, y: linuxCursor.y / primarySf }
@@ -404,6 +424,7 @@ export function pushCursorSample(
 	interactionType: CursorInteractionType = "move",
 	cursorType?: CursorVisualType,
 	mouseButton?: 1 | 2 | 3,
+	typingFocus?: { cx: number; cy: number },
 ) {
 	// evdev batches can arrive after a newer cursor sample.
 	let index = activeCursorSamples.length;
@@ -415,6 +436,7 @@ export function pushCursorSample(
 		interactionType,
 		cursorType: cursorType ?? currentCursorVisualType,
 		...(mouseButton ? { mouseButton } : {}),
+		...(typingFocus ? { typingFocus } : {}),
 	} as CursorTelemetryPoint);
 
 	if (activeCursorSamples.length > MAX_CURSOR_SAMPLES) {

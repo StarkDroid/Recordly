@@ -16,6 +16,7 @@ import {
 } from "../state";
 import type {
 	CursorInteractionType,
+	HookKeyboardEvent,
 	HookMouseEvent,
 	UiohookLike,
 	UiohookModuleNamespace,
@@ -32,6 +33,7 @@ import {
 	isCurrentWaylandEvent,
 	isCursorCapturePaused,
 	isWaylandPressInCapture,
+	normalizeScreenPoint,
 	pushCursorSample,
 	releaseWaylandButton,
 } from "./telemetry";
@@ -65,6 +67,8 @@ export function stopInteractionCapture() {
 		interactionCaptureCleanup();
 		setInteractionCaptureCleanup(null);
 	}
+	heldTypingKeycodes.clear();
+	lastTypingSampleMs = -Infinity;
 }
 
 function isUiohookLike(value: unknown): value is UiohookLike {
@@ -286,6 +290,105 @@ export function recordCursorMouseUp(button?: 1 | 2 | 3, eventMs?: number) {
 	);
 }
 
+const TYPING_SAMPLE_MIN_INTERVAL_MS = 80;
+let lastTypingSampleMs = -Infinity;
+
+/**
+ * Remember that the user typed without storing which key or character was
+ * pressed. The sample keeps the pointer location for cursor rendering and,
+ * when the platform reports it, the caret location that frames the typing.
+ */
+export function recordCursorTyping(eventMs?: number, typingScreenPoint?: { x: number; y: number }) {
+	if (!isCursorCaptureActive || isCursorCapturePaused() || overInteractiveHud()) {
+		return false;
+	}
+
+	const point = getNormalizedCursorPoint();
+	if (!point) {
+		return false;
+	}
+
+	const timeMs = getCursorCaptureElapsedMs(eventMs);
+	if (
+		timeMs >= lastTypingSampleMs &&
+		timeMs - lastTypingSampleMs < TYPING_SAMPLE_MIN_INTERVAL_MS
+	) {
+		return false;
+	}
+	lastTypingSampleMs = timeMs;
+	const typingFocus = typingScreenPoint ? normalizeScreenPoint(typingScreenPoint) : undefined;
+	if (typingFocus) {
+		pushCursorSample(point.cx, point.cy, timeMs, "typing", undefined, undefined, typingFocus);
+	} else {
+		pushCursorSample(point.cx, point.cy, timeMs, "typing");
+	}
+	return true;
+}
+
+// uiohook keycodes for keys that navigate or modify input instead of typing.
+const NON_TYPING_HOOK_KEYCODES = new Set([
+	1, // Escape
+	15, // Tab
+	29, // Ctrl
+	3613, // CtrlRight
+	42, // Shift
+	54, // ShiftRight
+	56, // Alt
+	3640, // AltRight
+	58, // CapsLock
+	69, // NumLock
+	70, // ScrollLock
+	59,
+	60,
+	61,
+	62,
+	63,
+	64,
+	65,
+	66,
+	67,
+	68, // F1-F10
+	87,
+	88, // F11-F12
+	91,
+	92,
+	93, // F13-F15
+	99,
+	100,
+	101,
+	102,
+	103,
+	104,
+	105,
+	106,
+	107, // F16-F24
+	3639, // PrintScreen
+	3655, // Home
+	3657, // PageUp
+	3663, // End
+	3665, // PageDown
+	3666, // Insert
+	3667, // Delete
+	57416, // ArrowUp
+	57419, // ArrowLeft
+	57421, // ArrowRight
+	57424, // ArrowDown
+	3675, // Meta
+	3676, // MetaRight
+]);
+const heldTypingKeycodes = new Set<number>();
+
+export function isTypingHookKey(event: HookKeyboardEvent) {
+	if (event.altKey || event.ctrlKey || event.metaKey) {
+		return false;
+	}
+	return (
+		typeof event.keycode === "number" &&
+		Number.isFinite(event.keycode) &&
+		!NON_TYPING_HOOK_KEYCODES.has(event.keycode)
+	);
+}
+
 export async function startInteractionCapture() {
 	if (!isCursorCaptureActive) {
 		return;
@@ -383,23 +486,48 @@ export async function startInteractionCapture() {
 			});
 		};
 
+		const onKeyDown = (event: HookKeyboardEvent) => {
+			const keycode = event.keycode;
+			if (
+				typeof keycode !== "number" ||
+				!Number.isFinite(keycode) ||
+				!isTypingHookKey(event) ||
+				heldTypingKeycodes.has(keycode)
+			) {
+				return;
+			}
+			heldTypingKeycodes.add(keycode);
+			recordCursorTyping();
+		};
+
+		const onKeyUp = (event: HookKeyboardEvent) => {
+			if (typeof event.keycode === "number") heldTypingKeycodes.delete(event.keycode);
+		};
+
 		hook.on("mousedown", onMouseDown);
 		hook.on("mouseup", onMouseUp);
+		hook.on("keydown", onKeyDown);
+		hook.on("keyup", onKeyUp);
 		if (process.platform === "linux") {
 			hook.on("mousemove", onMouseMove);
 		}
 
 		setInteractionCaptureCleanup(() => {
+			heldTypingKeycodes.clear();
 			try {
 				if (typeof hook.off === "function") {
 					hook.off("mousedown", onMouseDown);
 					hook.off("mouseup", onMouseUp);
+					hook.off("keydown", onKeyDown);
+					hook.off("keyup", onKeyUp);
 					if (process.platform === "linux") {
 						hook.off("mousemove", onMouseMove);
 					}
 				} else if (typeof hook.removeListener === "function") {
 					hook.removeListener("mousedown", onMouseDown);
 					hook.removeListener("mouseup", onMouseUp);
+					hook.removeListener("keydown", onKeyDown);
+					hook.removeListener("keyup", onKeyUp);
 					if (process.platform === "linux") {
 						hook.removeListener("mousemove", onMouseMove);
 					}

@@ -7,6 +7,7 @@ import {
 	computeCursorFollowFocus,
 	createCursorFollowCameraState,
 	resetCursorFollowCamera,
+	resolveTypingFocus,
 	SNAP_TO_EDGES_RATIO_AUTO,
 } from "./cursorFollowCamera";
 import { interpolateCursorPosition } from "./cursorPosition";
@@ -27,6 +28,8 @@ export type SceneZoomTarget = {
 	trackingScaleFloor?: number;
 	/** Magnification the focus must respect when `scale` itself stays at 1 (cover fit). */
 	focusScale?: number;
+	/** The caret, not the pointer, owns the framing of this target. */
+	followTyping?: boolean;
 };
 
 export type PreviewMotionMode = "spring" | "snap" | "preserve";
@@ -132,13 +135,17 @@ export function resolveSceneZoomTarget({
 		stageSize && baseMask
 			? getVisibleContentFocusBounds({ stageSize, mask: baseMask, scale })
 			: undefined;
-	const followConfig = (scale: number, zoomingOut: boolean) => ({
+	const followConfig = (scale: number, zoomingOut: boolean, followTyping = false) => ({
 		snapToEdgesRatio: SNAP_TO_EDGES_RATIO_AUTO,
 		sourceCrop,
 		zoomingOut,
+		followTyping,
 		lockToCenter: lockCursorToCenter === true && !zoomClassicMode,
 		focusBounds: focusBounds(scale),
 	});
+	// A typing zoom tracks the caret recorded with the keystrokes instead of
+	// the pointer, so text that grows or wraps stays framed.
+	let typingFollow = false;
 	// Vertical framing: the pointer is the camera target in every phase. A zoom
 	// region then changes only the scale around where the pointer already is,
 	// instead of pulling the camera to the region's stored focus (which makes
@@ -149,7 +156,9 @@ export function resolveSceneZoomTarget({
 		if (!lockCursorToCenter || zoomClassicMode || !cursorTelemetry?.length) return null;
 		// A manual region is an explicit framing choice; keep it.
 		if (region?.mode === "manual") return null;
-		const sourcePosition = interpolateCursorPosition(cursorTelemetry, cursorTimeMs);
+		const sourcePosition =
+			(typingFollow ? resolveTypingFocus(cursorTelemetry, cursorTimeMs) : null) ??
+			interpolateCursorPosition(cursorTelemetry, cursorTimeMs);
 		const position = sourcePosition
 			? projectCursorPositionToViewport(sourcePosition, sourceCrop)
 			: null;
@@ -186,6 +195,7 @@ export function resolveSceneZoomTarget({
 			connectedZoomDurationMs,
 			sourceCrop,
 		});
+	typingFollow = region?.follow === "typing";
 
 	if (!region || strength <= 0) {
 		connectedCameras.delete(cursorFollowCamera);
@@ -256,7 +266,7 @@ export function resolveSceneZoomTarget({
 						transition.endScale,
 						strength,
 						transition.endFocus,
-						followConfig(transition.endScale, zoomingOut),
+						followConfig(transition.endScale, zoomingOut, typingFollow),
 					)
 				: transition.endFocus;
 		const lockedTransitionFocus = lockedCursorFocus(scale);
@@ -273,6 +283,7 @@ export function resolveSceneZoomTarget({
 			},
 			progress: strength,
 			connected: true,
+			...(typingFollow ? { followTyping: true } : {}),
 			...(lockedTransitionFocus
 				? {
 						lockFocusToCenter: true,
@@ -300,6 +311,7 @@ export function resolveSceneZoomTarget({
 			focus: heldFocus?.focus ?? focus,
 			progress: strength,
 			connected: true,
+			...(typingFollow ? { followTyping: true } : {}),
 			...(heldFocus
 				? { lockFocusToCenter: true, trackingScaleFloor: heldFocus.scaleFloor }
 				: {}),
@@ -323,7 +335,7 @@ export function resolveSceneZoomTarget({
 			scale,
 			strength,
 			region.focus,
-			followConfig(scale, zoomingOut),
+			followConfig(scale, zoomingOut, typingFollow),
 		);
 	} else {
 		// Manual/classic framing owns the camera until automatic follow resumes.
@@ -337,6 +349,7 @@ export function resolveSceneZoomTarget({
 		focus: finalFocus?.focus ?? focus,
 		progress: strength,
 		connected: Boolean(completedTransition),
+		...(typingFollow ? { followTyping: true } : {}),
 		...(finalFocus
 			? { lockFocusToCenter: true, trackingScaleFloor: finalFocus.scaleFloor }
 			: {}),

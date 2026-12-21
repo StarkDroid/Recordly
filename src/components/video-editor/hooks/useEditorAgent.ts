@@ -524,8 +524,13 @@ export function useEditorAgent({
 							return apply(() => {
 								t.setZoomRegions([]);
 								t.setSelectedZoomId(null);
-								for (const { start, end, focus } of result.suggestions)
-									editing.zoomCommands.handleZoomSuggested({ start, end }, focus);
+								for (const { start, end, focus, follow } of result.suggestions)
+									editing.zoomCommands.handleZoomSuggested(
+										{ start, end },
+										focus,
+										undefined,
+										follow,
+									);
 								const depth = e.depth;
 								if (depth)
 									t.setZoomRegions((regions) =>

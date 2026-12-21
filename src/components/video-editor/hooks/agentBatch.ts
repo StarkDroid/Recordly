@@ -58,7 +58,7 @@ function plan(draft: Draft, step: Step, { editing, motion }: TimelineInput) {
 			});
 			if (!suggestions.length) throw new Error("No zooms available. " + status);
 			const depth = step.depth ?? DEFAULT_AUTO_ZOOM_DEPTH;
-			draft.zoomRegions = suggestions.map(({ start, end, focus }) => ({
+			draft.zoomRegions = suggestions.map(({ start, end, focus, follow }) => ({
 				id: "zoom-" + crypto.randomUUID(),
 				startMs: Math.round(start),
 				endMs: Math.round(end),
@@ -66,6 +66,7 @@ function plan(draft: Draft, step: Step, { editing, motion }: TimelineInput) {
 				focus: clampFocusToDepth(focus, depth),
 				focusSpace: "source",
 				mode: "auto",
+				...(follow ? { follow } : {}),
 			}));
 			return;
 		}

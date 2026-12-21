@@ -1530,8 +1530,14 @@ interface CursorTelemetryPoint {
 		| "double-click"
 		| "right-click"
 		| "middle-click"
-		| "mouseup";
+		| "mouseup"
+		| "typing";
 	cursorType?: import("../src/shared/cursorVisualTypes").CursorVisualType;
+	/**
+	 * Caret position in source coordinates for a typing sample. Only the
+	 * location is recorded, never the typed text or key identity.
+	 */
+	typingFocus?: { cx: number; cy: number };
 }
 
 interface SystemCursorAsset {

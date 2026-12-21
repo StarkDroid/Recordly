@@ -35,6 +35,23 @@ it("automatically applies zooms on every new recording, without a three-recordin
 	}
 });
 
+it("automatically applies zooms from typing activity on a fresh take", () => {
+	const params = input({
+		cursorTelemetry: [
+			{ timeMs: 0, cx: 0.5, cy: 0.5, interactionType: "move" },
+			{ timeMs: 3000, cx: 0.4, cy: 0.6, interactionType: "typing" },
+			{ timeMs: 3400, cx: 0.4, cy: 0.6, interactionType: "typing" },
+			{ timeMs: 6000, cx: 0.5, cy: 0.5, interactionType: "move" },
+		],
+	});
+	const added = vi.fn();
+	expect(applyAutomaticZooms(params, added)).toBe(true);
+	expect(added).toHaveBeenCalledWith(["zoom-23"]);
+	expect(params.onZoomSuggested).toHaveBeenCalledOnce();
+	expect(vi.mocked(params.onZoomSuggested).mock.calls[0][1]).toEqual({ cx: 0.4, cy: 0.6 });
+	expect(vi.mocked(params.onZoomSuggested).mock.calls[0][3]).toBe("typing");
+});
+
 it("waits for ready media and matching cursor data before applying", () => {
 	for (const patch of [
 		{ ready: false },

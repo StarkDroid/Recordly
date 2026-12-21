@@ -203,6 +203,77 @@ func focusedElement() -> AXUIElement? {
 	return unsafeBitCast(value, to: AXUIElement.self)
 }
 
+// The system-wide query is the normal path, but some sessions only expose
+// focus through the frontmost application's element.
+func focusedElementForInteraction() -> AXUIElement? {
+	if let element = focusedElement() {
+		return element
+	}
+
+	guard let frontmost = NSWorkspace.shared.frontmostApplication else {
+		return nil
+	}
+	let appElement = AXUIElementCreateApplication(frontmost.processIdentifier)
+	var value: CFTypeRef?
+	let error = AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &value)
+	guard error == .success, let value else {
+		return nil
+	}
+
+	return unsafeBitCast(value, to: AXUIElement.self)
+}
+
+// Returns the caret location, never the text around it. Reading the selected
+// range and its bounds keeps the typed content private while letting the editor
+// keep the insertion point framed as text grows or wraps.
+func caretScreenPoint() -> CGPoint? {
+	guard let element = focusedElementForInteraction() else {
+		return nil
+	}
+	// A busy target app must not stall the keyboard event tap.
+	AXUIElementSetMessagingTimeout(element, 0.25)
+
+	var rangeValue: CFTypeRef?
+	guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeValue) == .success,
+		  let rangeValue,
+		  CFGetTypeID(rangeValue) == AXValueGetTypeID()
+	else {
+		return nil
+	}
+	let rangeAX = rangeValue as! AXValue
+	guard AXValueGetType(rangeAX) == .cfRange else {
+		return nil
+	}
+
+	var boundsValue: CFTypeRef?
+	guard AXUIElementCopyParameterizedAttributeValue(
+		element,
+		kAXBoundsForRangeParameterizedAttribute as CFString,
+		rangeAX,
+		&boundsValue
+	) == .success,
+		  let boundsValue,
+		  CFGetTypeID(boundsValue) == AXValueGetTypeID()
+	else {
+		return nil
+	}
+	let boundsAX = boundsValue as! AXValue
+	guard AXValueGetType(boundsAX) == .cgRect else {
+		return nil
+	}
+	var rect = CGRect.zero
+	guard AXValueGetValue(boundsAX, .cgRect, &rect),
+		  rect.height > 0,
+		  rect.origin.x.isFinite,
+		  rect.origin.y.isFinite,
+		  rect.midY.isFinite
+	else {
+		return nil
+	}
+
+	return CGPoint(x: rect.origin.x, y: rect.midY)
+}
+
 func parentElement(of element: AXUIElement) -> AXUIElement? {
 	var value: CFTypeRef?
 	let error = AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &value)
@@ -448,6 +519,65 @@ func mouseInteractionCallback(
 	print("INTERACTION:\(action):\(button)")
 	fflush(stdout)
 	return Unmanaged.passUnretained(event)
+}
+
+// Only emit a typing timestamp; never log or persist which key was pressed.
+// Modifiers, shortcuts, function/navigation keys, and key repeats are not typing.
+let nonTypingKeycodes: Set<Int64> = [
+	48, 53, // Tab, Escape
+	54, 55, 56, 57, 58, 59, 60, 61, 62, 63, // Command, Shift, Option, Control, Caps Lock, Fn
+	64, 71, 72, 73, 74, 79, 80, 90, // F17-F20, keypad clear, volume keys
+	96, 97, 98, 99, 100, 101, 103, 105, 106, 107, 109, 111, 113, 118, 120, 122, // F1-F16
+	114, 115, 116, 119, 121, 123, 124, 125, 126, // Help, Home, Page Up/Down, End, arrows
+]
+
+func keyboardInteractionCallback(
+	proxy: CGEventTapProxy,
+	type: CGEventType,
+	event: CGEvent,
+	refcon: UnsafeMutableRawPointer?
+) -> Unmanaged<CGEvent>? {
+	guard type == .keyDown else {
+		return Unmanaged.passUnretained(event)
+	}
+	if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+		return Unmanaged.passUnretained(event)
+	}
+	let flags = event.flags
+	if flags.contains(.maskCommand) || flags.contains(.maskControl) || flags.contains(.maskAlternate) {
+		return Unmanaged.passUnretained(event)
+	}
+	let keycode = event.getIntegerValueField(.keyboardEventKeycode)
+	if nonTypingKeycodes.contains(keycode) {
+		return Unmanaged.passUnretained(event)
+	}
+
+	// Emit only a timestamp plus the caret location. The keycode and the typed
+	// text never leave this callback.
+	if let caret = caretScreenPoint() {
+		print(String(format: "INTERACTION:typing:%.1f:%.1f", caret.x, caret.y))
+	} else {
+		print("INTERACTION:typing")
+	}
+	fflush(stdout)
+	return Unmanaged.passUnretained(event)
+}
+
+let keyboardEventTap = CGEvent.tapCreate(
+	tap: .cgSessionEventTap,
+	place: .headInsertEventTap,
+	options: .listenOnly,
+	eventsOfInterest: CGEventMask(1) << CGEventType.keyDown.rawValue,
+	callback: keyboardInteractionCallback,
+	userInfo: nil
+)
+if let keyboardEventTap,
+	let keyboardEventTapSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, keyboardEventTap, 0) {
+	CFRunLoopAddSource(CFRunLoopGetMain(), keyboardEventTapSource, .commonModes)
+	CGEvent.tapEnable(tap: keyboardEventTap, enable: true)
+} else {
+	fputs("Keyboard interaction event tap unavailable; typing telemetry disabled\n", stderr)
+	fflush(stderr)
 }
 
 let mouseEventTypes: [CGEventType] = [

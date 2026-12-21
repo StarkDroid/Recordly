@@ -86,7 +86,7 @@ export function createCameraSampler() {
 					deltaMs: MOTION_STEP_MS,
 					snap: options.zoomClassicMode,
 					cursor:
-						projectedCursor && projectedCursor.visible
+						!target.followTyping && projectedCursor && projectedCursor.visible
 							? { cx: projectedCursor.cx, cy: projectedCursor.cy }
 							: null,
 					tuning: {
