@@ -3,6 +3,7 @@ import path from "node:path";
 import type { MessageBoxOptions, MessageBoxReturnValue } from "electron";
 import { app, BrowserWindow, dialog, shell } from "electron";
 import { autoUpdater } from "electron-updater";
+import { LOCAL_MODE } from "../src/lib/localMode";
 import { USER_DATA_PATH } from "./appPaths";
 import { readAppSetting, writeAppSetting } from "./appSettingsStore";
 import { nativeNumber, nativeT } from "./nativeI18n";
@@ -249,6 +250,9 @@ function canUseAutoUpdates() {
 }
 
 export function isAutoUpdateFeatureEnabled() {
+	// The local fork build stays on this fork: its published update feed belongs
+	// to upstream, so checking it would offer to replace our app with theirs.
+	if (LOCAL_MODE) return false;
 	// Store packages must never replace themselves with the direct-download installer.
 	return (
 		!AUTO_UPDATES_DISABLED && !process.windowsStore && Boolean(packagedRelease?.hasUpdateFeed)
