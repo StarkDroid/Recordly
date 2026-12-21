@@ -257,6 +257,45 @@ describe("buildInteractionZoomSuggestions (typing clustering)", () => {
 		]);
 	});
 
+	it("pans the follow camera across a growing typing line", () => {
+		const typing: CursorTelemetryPoint[] = [];
+		for (let t = 2000; t <= 8000; t += 100) {
+			typing.push(
+				makeTyping(t, 0.1, 0.9, {
+					cx: 0.25 + ((t - 2000) / 6000) * 0.6,
+					cy: 0.4,
+				}),
+			);
+		}
+		const telemetry = withMoves(typing, 10000);
+		const { suggestions } = buildInteractionZoomSuggestions({
+			cursorTelemetry: telemetry,
+			totalMs: 10000,
+			motion,
+		});
+		expect(suggestions[0]).toMatchObject({ follow: "typing" });
+
+		const state = createCursorFollowCameraState();
+		const config = { snapToEdgesRatio: 0.25, followTyping: true };
+		let early = 0;
+		let late = 0;
+		for (let t = 1000; t <= 7000; t += 20) {
+			const focus = computeCursorFollowFocus(
+				state,
+				telemetry,
+				t,
+				1.8,
+				1,
+				suggestions[0].focus,
+				config,
+			);
+			if (t === 2600) early = focus.cx;
+			if (t === 6800) late = focus.cx;
+		}
+		expect(late).toBeGreaterThan(early + 0.25);
+		expect(late).toBeGreaterThan(0.55);
+	});
+
 	it("ignores typing samples outside kept clip intervals when projecting", () => {
 		const result = buildInteractionZoomSuggestions({
 			cursorTelemetry: withMoves(
