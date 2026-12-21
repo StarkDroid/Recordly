@@ -223,6 +223,40 @@ func focusedElementForInteraction() -> AXUIElement? {
 	return unsafeBitCast(value, to: AXUIElement.self)
 }
 
+// Bounds of a character range. Never reads the characters themselves.
+func boundsOfRange(_ element: AXUIElement, _ range: CFRange) -> CGRect? {
+	var axRange = range
+	guard let rangeValue = AXValueCreate(.cfRange, &axRange) else {
+		return nil
+	}
+	var boundsValue: CFTypeRef?
+	guard AXUIElementCopyParameterizedAttributeValue(
+		element,
+		kAXBoundsForRangeParameterizedAttribute as CFString,
+		rangeValue,
+		&boundsValue
+	) == .success,
+		  let boundsValue,
+		  CFGetTypeID(boundsValue) == AXValueGetTypeID()
+	else {
+		return nil
+	}
+	let boundsAX = boundsValue as! AXValue
+	guard AXValueGetType(boundsAX) == .cgRect else {
+		return nil
+	}
+	var rect = CGRect.zero
+	guard AXValueGetValue(boundsAX, .cgRect, &rect),
+		  rect.height > 0,
+		  rect.origin.x.isFinite,
+		  rect.origin.y.isFinite,
+		  rect.midY.isFinite
+	else {
+		return nil
+	}
+	return rect
+}
+
 // Returns the caret location, never the text around it. Reading the selected
 // range and its bounds keeps the typed content private while letting the editor
 // keep the insertion point framed as text grows or wraps.
@@ -244,30 +278,18 @@ func caretScreenPoint() -> CGPoint? {
 	guard AXValueGetType(rangeAX) == .cfRange else {
 		return nil
 	}
+	var range = CFRange()
+	guard AXValueGetValue(rangeAX, .cfRange, &range) else {
+		return nil
+	}
 
-	var boundsValue: CFTypeRef?
-	guard AXUIElementCopyParameterizedAttributeValue(
-		element,
-		kAXBoundsForRangeParameterizedAttribute as CFString,
-		rangeAX,
-		&boundsValue
-	) == .success,
-		  let boundsValue,
-		  CFGetTypeID(boundsValue) == AXValueGetTypeID()
-	else {
-		return nil
-	}
-	let boundsAX = boundsValue as! AXValue
-	guard AXValueGetType(boundsAX) == .cgRect else {
-		return nil
-	}
-	var rect = CGRect.zero
-	guard AXValueGetValue(boundsAX, .cgRect, &rect),
-		  rect.height > 0,
-		  rect.origin.x.isFinite,
-		  rect.origin.y.isFinite,
-		  rect.midY.isFinite
-	else {
+	// Terminal-style views report an empty rect for a zero-length caret but a
+	// real line rect for one character, so retry with the character before it.
+	let fallbackStart = range.length > 0 ? range.location : max(0, range.location - 1)
+	let rect =
+		boundsOfRange(element, range)
+		?? boundsOfRange(element, CFRange(location: fallbackStart, length: 1))
+	guard let rect else {
 		return nil
 	}
 
