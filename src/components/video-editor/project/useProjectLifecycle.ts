@@ -220,6 +220,8 @@ export function useProjectLifecycle(input: Input) {
 			appearance.setCursorIdleHide(editor.cursorIdleHide);
 			appearance.setBorderRadius(editor.borderRadius);
 			appearance.setPadding(editor.padding);
+			appearance.setContentOffsetX(editor.contentOffsetX ?? 0);
+			appearance.setContentOffsetY(editor.contentOffsetY ?? 0);
 			appearance.setCropRegion(editor.cropRegion);
 			const webcam = {
 				...editor.webcam,

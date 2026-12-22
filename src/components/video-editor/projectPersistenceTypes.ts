@@ -63,6 +63,9 @@ export interface ProjectEditorState {
 	cursorZoomScaling: number;
 	borderRadius: number;
 	padding: Padding;
+	/** Content position nudge in percent of the frame (-50..50). */
+	contentOffsetX?: number;
+	contentOffsetY?: number;
 	cropRegion: CropRegion;
 	zoomRegions: ZoomRegion[];
 	trimRegions: TrimRegion[];

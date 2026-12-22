@@ -140,11 +140,17 @@ export interface SettingsPanelProps {
 	onClearWebcam?: () => void;
 	padding?: Padding;
 	onPaddingChange?: (padding: Padding) => void;
+	/** Content position nudge in percent of the frame (-50..50). */
+	contentOffsetX?: number;
+	contentOffsetY?: number;
+	onContentOffsetChange?: (axis: "x" | "y", value: number) => void;
 	/** Padding the frame section resets to for this recording's capture kind. */
 	defaultPadding?: Padding;
 	cropRegion?: CropRegion;
 	onCropChange?: (region: CropRegion) => void;
 	aspectRatio: AspectRatio;
+	/** Rendered frame aspect ratio (width / height), used to gate the split webcam layout. */
+	frameAspectValue?: number;
 	onAspectRatioChange?: (ratio: AspectRatio) => void;
 	selectedAnnotationId?: string | null;
 	annotationRegions?: AnnotationRegion[];

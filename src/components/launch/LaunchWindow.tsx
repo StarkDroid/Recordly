@@ -177,7 +177,6 @@ function LaunchWindowContent() {
 		webcamPreviewShape,
 		webcamPreviewLayout,
 		webcamPreviewSize,
-		webcamPreviewSplitHeight,
 		updateWebcamPreviewSettings,
 		showFloatingWebcamPreview,
 		setShowFloatingWebcamPreview,
@@ -510,16 +509,12 @@ function LaunchWindowContent() {
 				shape={webcamPreviewShape}
 				layout={webcamPreviewLayout}
 				size={webcamPreviewSize}
-				splitHeight={webcamPreviewSplitHeight}
 				onSizeChange={(value) =>
 					updateWebcamPreviewSettings({
 						width: value,
 						size: value,
 						...(webcamPreviewShape === "squircle" ? { height: value } : {}),
 					})
-				}
-				onSplitHeightChange={(value) =>
-					updateWebcamPreviewSettings({ splitHeight: value })
 				}
 				onRoundnessChange={(value) =>
 					updateWebcamPreviewSettings(getWebcamRoundnessPatch(value))

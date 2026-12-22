@@ -49,6 +49,8 @@ export function updateLayout(
 		videoHeight,
 		splitBandFrac: getWebcamSplitBandFrac(context.config.webcam),
 		coverFit: getWebcamCoverFit(context.config.webcam, { width, height }),
+		contentOffsetX: context.config.contentOffsetX,
+		contentOffsetY: context.config.contentOffsetY,
 	});
 
 	applyVideoContentLayout({

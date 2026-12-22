@@ -8,6 +8,7 @@ import {
 	getWebcamOverlayDimensionsPx,
 	getWebcamOverlayPosition,
 	getWebcamShapeExponent,
+	getWebcamSplitBandFrac,
 	isWebcamCropRegionDefault,
 	isWebcamCursorFollowEnabled,
 	normalizeWebcamCropRegion,
@@ -27,6 +28,22 @@ describe("isWebcamCursorFollowEnabled", () => {
 		[undefined, false],
 	])("maps %o to %s", (webcam, expected) => {
 		expect(isWebcamCursorFollowEnabled(webcam)).toBe(expected);
+	});
+});
+
+describe("getWebcamSplitBandFrac", () => {
+	it("returns the band fraction for an enabled split layout", () => {
+		expect(getWebcamSplitBandFrac({ layout: "split", splitHeight: 40, enabled: true })).toBe(0.4);
+	});
+
+	it("ignores the split band when the webcam is disabled", () => {
+		expect(
+			getWebcamSplitBandFrac({ layout: "split", splitHeight: 40, enabled: false }),
+		).toBeUndefined();
+	});
+
+	it("returns undefined for overlay layout", () => {
+		expect(getWebcamSplitBandFrac({ layout: "overlay", enabled: true })).toBeUndefined();
 	});
 });
 
