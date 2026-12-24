@@ -89,6 +89,33 @@ describe("computePaddedLayout", () => {
 		expect(layout.centerOffsetX).toBeCloseTo(-1166.67);
 		expect(layout.centerOffsetY).toBeCloseTo(0);
 	});
+
+	it("nudges the content by a percent of the frame", () => {
+		const centered = computePaddedLayout({ ...BASE_LAYOUT_PARAMS, padding: 0 });
+		const shifted = computePaddedLayout({
+			...BASE_LAYOUT_PARAMS,
+			padding: 0,
+			contentOffsetX: 10,
+			contentOffsetY: -5,
+		});
+
+		expect(shifted.centerOffsetX - centered.centerOffsetX).toBeCloseTo(100);
+		expect(shifted.centerOffsetY - centered.centerOffsetY).toBeCloseTo(-50);
+		expect(shifted.spriteX - centered.spriteX).toBeCloseTo(100);
+		expect(shifted.spriteY - centered.spriteY).toBeCloseTo(-50);
+	});
+
+	it("clamps the content offset to half the frame", () => {
+		const layout = computePaddedLayout({
+			...BASE_LAYOUT_PARAMS,
+			padding: 0,
+			contentOffsetX: 500,
+			contentOffsetY: -500,
+		});
+
+		expect(layout.centerOffsetX).toBeCloseTo(500);
+		expect(layout.centerOffsetY).toBeCloseTo(-500);
+	});
 });
 
 describe("scalePreviewBorderRadius", () => {

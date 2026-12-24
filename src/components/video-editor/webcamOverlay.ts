@@ -53,9 +53,13 @@ export function getWebcamSplitBandFrac(
 	webcam?: {
 		layout?: WebcamLayout;
 		splitHeight?: number;
+		enabled?: boolean;
 	} | null,
 ): number | undefined {
 	if (webcam?.layout !== "split") return undefined;
+	// A persisted split layout must not squeeze the screen into the top band
+	// when there is no webcam to show in the reserved space.
+	if (webcam.enabled === false) return undefined;
 	const percent = clamp(
 		Number.isFinite(webcam.splitHeight)
 			? (webcam.splitHeight as number)

@@ -42,6 +42,7 @@ export function OnboardingPermissions({
 		accessibility: false,
 	});
 	const [busy, setBusy] = useState<Permission>();
+	const accessibilityRequested = useRef(false);
 	const [allowClicked, setAllowClicked] = useState({ screen: false, accessibility: false });
 	const [statusError, setStatusError] = useState<string>();
 	const [requestError, setRequestError] = useState<string>();
@@ -98,6 +99,18 @@ export function OnboardingPermissions({
 			refreshing.current = false;
 		}
 	}, [t]);
+
+	// Ask macOS for Accessibility as soon as the dialog opens, alongside the
+	// other permission requests, instead of waiting for a second click.
+	useEffect(() => {
+		if (platform !== "mac" || preview || accessibilityGranted || accessibilityRequested.current)
+			return;
+		accessibilityRequested.current = true;
+		void window.electronAPI
+			.requestAccessibilityPermission()
+			.catch(() => undefined)
+			.finally(() => void refresh().catch(() => undefined));
+	}, [platform, preview, accessibilityGranted, refresh]);
 
 	useEffect(() => {
 		mounted.current = true;

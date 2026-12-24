@@ -22,7 +22,12 @@ interface Input {
 	cursorTelemetrySourcePath: string | null;
 	recordingZoomMarkers: RecordingZoomMarker[];
 	motion?: ZoomPresentationOptions;
-	onZoomSuggested: (span: Span, focus: ZoomFocus, mode?: ZoomMode) => string;
+	onZoomSuggested: (
+		span: Span,
+		focus: ZoomFocus,
+		mode?: ZoomMode,
+		follow?: ZoomRegion["follow"],
+	) => string;
 }
 
 /** Returns false while media or matching cursor data is still hydrating. */
@@ -61,7 +66,9 @@ export function applyAutomaticZooms(input: Input, onAdded?: (ids: string[]) => v
 		totalMs: input.totalMs,
 		motion: input.motion,
 	});
-	const ids = result.suggestions.map(({ focus, ...span }) => input.onZoomSuggested(span, focus));
+	const ids = result.suggestions.map(({ focus, follow, ...span }) =>
+		input.onZoomSuggested(span, focus, undefined, follow),
+	);
 	if (ids.length) onAdded?.(ids);
 	return true;
 }

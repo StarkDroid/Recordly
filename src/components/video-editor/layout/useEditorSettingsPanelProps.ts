@@ -1,4 +1,4 @@
-import { type ComponentProps, type Dispatch, type SetStateAction, useCallback } from "react";
+import { type ComponentProps, type Dispatch, type SetStateAction, useCallback, useEffect } from "react";
 import type { AspectRatio } from "@/utils/aspectRatioUtils";
 import { useClipAudioReset } from "../audio/useClipAudioReset";
 import type { useAutoCaptionController } from "../captions/useAutoCaptionController";
@@ -34,6 +34,7 @@ type Input = {
 	isPlaying: boolean;
 	aspectRatio: AspectRatio;
 	setAspectRatio: Dispatch<SetStateAction<AspectRatio>>;
+	frameAspectValue: number;
 	whisperExecutablePath: string | null;
 	whisperModelPath: string | null;
 	whisperModelDownloadStatus: "idle" | "downloading" | "downloaded" | "error";
@@ -63,6 +64,7 @@ export function useEditorSettingsPanelProps(input: Input): ComponentProps<typeof
 		isPlaying,
 		aspectRatio,
 		setAspectRatio,
+		frameAspectValue,
 		whisperExecutablePath,
 		whisperModelPath,
 		whisperModelDownloadStatus,
@@ -74,6 +76,13 @@ export function useEditorSettingsPanelProps(input: Input): ComponentProps<typeof
 		handleUploadWebcam,
 		handleClearWebcam,
 	} = input;
+	// A split layout persisted from a portrait session is invalid in a
+	// landscape or square frame; keep the stored setting consistent with the
+	// disabled control in the webcam settings.
+	useEffect(() => {
+		if (frameAspectValue < 1 || appearance.webcam.layout !== "split") return;
+		appearance.setWebcam({ ...appearance.webcam, layout: "overlay" });
+	}, [frameAspectValue, appearance.webcam, appearance.setWebcam]);
 	const selectedZoom = timeline.zoomRegions.find(
 		(region) => region.id === timeline.selectedZoomId,
 	);
@@ -206,10 +215,15 @@ export function useEditorSettingsPanelProps(input: Input): ComponentProps<typeof
 		onClearWebcam: handleClearWebcam,
 		padding: appearance.padding,
 		onPaddingChange: appearance.setPadding,
+		contentOffsetX: appearance.contentOffsetX,
+		contentOffsetY: appearance.contentOffsetY,
+		onContentOffsetChange: (axis, value) =>
+			axis === "x" ? appearance.setContentOffsetX(value) : appearance.setContentOffsetY(value),
 		defaultPadding: getDefaultPaddingForCaptureSource(sessionCaptureSourceKind),
 		cropRegion: appearance.cropRegion,
 		onCropChange: appearance.setCropRegion,
 		aspectRatio,
+		frameAspectValue,
 		onAspectRatioChange: setAspectRatio,
 		selectedAnnotationId: timeline.selectedAnnotationId,
 		annotationRegions: timeline.annotationRegions,

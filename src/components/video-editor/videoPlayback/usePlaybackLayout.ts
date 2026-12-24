@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { enablePitchPreservingPlayback } from "@/lib/mediaTiming";
+import { getWebcamSplitBandFrac } from "../webcamOverlay";
 import { type ZoomDepth, type ZoomFocus, type ZoomRegion } from "../types";
 import { clampFocusToStage as clampFocusToStageUtil } from "./focusUtils";
 import { layoutVideoContent as layoutVideoContentUtil } from "./layoutUtils";
@@ -40,12 +41,15 @@ export type usePlaybackLayoutInput = Pick<
 	| "webcamLayout"
 	| "webcamSplitHeight"
 	| "webcamCoverFit"
+	| "webcam"
 	| "animationStateRef"
 	| "annotationFrameStore"
 	| "motionBlurStateRef"
 	| "cropRegion"
 	| "borderRadius"
 	| "padding"
+	| "contentOffsetX"
+	| "contentOffsetY"
 	| "volume"
 	| "previewResolutionScale"
 	| "layoutVideoContentRef"
@@ -83,12 +87,15 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 		webcamLayout,
 		webcamSplitHeight,
 		webcamCoverFit,
+		webcam,
 		animationStateRef,
 		annotationFrameStore,
 		motionBlurStateRef,
 		cropRegion,
 		borderRadius,
 		padding,
+		contentOffsetX,
+		contentOffsetY,
 		volume,
 		previewResolutionScale,
 		layoutVideoContentRef,
@@ -195,9 +202,11 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 			lockedVideoDimensions: lockedVideoDimensionsRef.current,
 			borderRadius,
 			padding,
+			contentOffsetX,
+			contentOffsetY,
 			frameInsets: null,
-			splitBandFrac: webcamLayout === "split" ? webcamSplitHeight / 100 : undefined,
-			coverFit: webcamCoverFit || stageSizeRef.current.height > stageSizeRef.current.width,
+			splitBandFrac: getWebcamSplitBandFrac(webcam),
+			coverFit: webcamCoverFit || container.clientHeight > container.clientWidth,
 			resolution: (window.devicePixelRatio || 1) * previewResolutionScaleRef.current,
 			filterAreaTarget: videoEffectsContainerRef.current,
 		});
@@ -280,9 +289,12 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 		cropRegion,
 		borderRadius,
 		padding,
+		contentOffsetX,
+		contentOffsetY,
 		webcamLayout,
 		webcamSplitHeight,
 		webcamCoverFit,
+		webcam,
 		applyWebcamBubbleLayout,
 		syncPreviewMotionBlurQuality,
 		videoEffectsContainerRef,

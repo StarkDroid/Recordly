@@ -65,9 +65,7 @@ export function WebcamPopover({
 	onRoundnessChange,
 	layout,
 	size,
-	splitHeight,
 	onSizeChange,
-	onSplitHeightChange,
 	setWebcamPreviewNode,
 	videoDevices,
 	webcamDeviceId,
@@ -89,9 +87,7 @@ export function WebcamPopover({
 	onRoundnessChange?: (roundness: number) => void;
 	layout?: WebcamLayout;
 	size: number;
-	splitHeight: number;
 	onSizeChange?: (size: number) => void;
-	onSplitHeightChange?: (value: number) => void;
 	setWebcamPreviewNode: (node: HTMLVideoElement | null) => void;
 	videoDevices: DeviceOption[];
 	webcamDeviceId?: string;
@@ -172,15 +168,6 @@ export function WebcamPopover({
 						</div>
 					)}
 				</div>
-			)}
-			{webcamEnabled && layout === "split" && onSplitHeightChange && (
-				<PopoverSlider
-					label={appT("settings.effects.webcamSplitHeight", "Split height")}
-					value={splitHeight}
-					min={10}
-					max={90}
-					onChange={onSplitHeightChange}
-				/>
 			)}
 			{webcamEnabled && layout !== "split" && onSizeChange && (
 				<PopoverSlider

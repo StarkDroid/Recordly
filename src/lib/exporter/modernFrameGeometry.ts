@@ -42,6 +42,8 @@ export class FrameGeometry {
 			videoHeight,
 			splitBandFrac: getWebcamSplitBandFrac(this.context.config.webcam),
 			coverFit: getWebcamCoverFit(this.context.config.webcam, { width, height }),
+			contentOffsetX: this.context.config.contentOffsetX,
+			contentOffsetY: this.context.config.contentOffsetY,
 		});
 
 		const scaledBorderRadius = applyVideoContentLayout({

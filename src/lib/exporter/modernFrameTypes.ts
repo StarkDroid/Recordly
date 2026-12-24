@@ -45,6 +45,9 @@ export interface FrameRenderConfig extends Pick<ExportDiagnosticCallbacks, "onDi
 	connectedZoomEasing?: ZoomTransitionEasing;
 	borderRadius?: number;
 	padding?: Padding | number;
+	/** Content position nudge in percent of the frame (-50..50). */
+	contentOffsetX?: number;
+	contentOffsetY?: number;
 	cropRegion: CropRegion;
 	webcam?: WebcamOverlaySettings;
 	webcamUrl?: string | null;

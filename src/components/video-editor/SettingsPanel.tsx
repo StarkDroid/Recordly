@@ -263,6 +263,7 @@ export function SettingsPanel(input: SettingsPanelProps) {
 				return (
 					<WebcamSettings
 						advanced={advanced}
+						frameAspectValue={props.frameAspectValue}
 						webcam={webcam}
 						webcamPreviewSrc={webcamPreviewSrc}
 						webcamPreviewCurrentTime={webcamPreviewCurrentTime}

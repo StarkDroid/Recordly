@@ -71,7 +71,7 @@ export function detectInteractionCandidates(
 	samples: CursorTelemetryPoint[],
 	recordingEndMs = samples[samples.length - 1]?.timeMs ?? 0,
 ): CursorInteractionCandidate[] {
-	// --- Phase 1: Explicit interaction events (from uiohook telemetry) ---
+	// --- Phase 1: Explicit interaction events (from uiohook/native telemetry) ---
 	const presses = getCursorPressIntervals(samples, recordingEndMs);
 
 	const explicitInteractionCandidates: CursorInteractionCandidate[] = [];
@@ -97,6 +97,21 @@ export function detectInteractionCandidates(
 			focus: { cx: clickSample.cx, cy: clickSample.cy },
 			strength: baseStrength,
 			kind,
+			source: "explicit",
+		});
+	}
+
+	// Typing activity is recorded as timestamps plus, where the platform can
+	// report it, the caret location (never key identities or text). Each burst
+	// feeds the same explicit clustering as clicks, and typing outranks the
+	// pointer so the camera frames the text being edited.
+	for (const sample of samples) {
+		if (sample.interactionType !== "typing") continue;
+		explicitInteractionCandidates.push({
+			centerTimeMs: Math.round(sample.timeMs),
+			focus: sample.typingFocus ?? { cx: sample.cx, cy: sample.cy },
+			strength: 2000,
+			kind: "typing",
 			source: "explicit",
 		});
 	}

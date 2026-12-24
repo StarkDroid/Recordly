@@ -13,7 +13,7 @@ import {
 	setNativeCursorMonitorProcess,
 } from "../state";
 import type { CursorVisualType } from "../types";
-import { recordCursorMouseDown, recordCursorMouseUp } from "./interaction";
+import { recordCursorMouseDown, recordCursorMouseUp, recordCursorTyping } from "./interaction";
 
 export function emitCursorStateChanged(cursorType: CursorVisualType) {
 	BrowserWindow.getAllWindows().forEach((window) => {
@@ -29,6 +29,18 @@ export function handleCursorMonitorStdout(chunk: Buffer) {
 	setNativeCursorMonitorOutputBuffer(lines.pop() ?? "");
 
 	for (const line of lines) {
+		const typingMatch = line.match(/^INTERACTION:typing(?::(-?[\d.]+):(-?[\d.]+))?$/);
+		if (typingMatch) {
+			const x = Number(typingMatch[1]);
+			const y = Number(typingMatch[2]);
+			if (Number.isFinite(x) && Number.isFinite(y)) {
+				recordCursorTyping(undefined, { x, y });
+			} else {
+				recordCursorTyping();
+			}
+			continue;
+		}
+
 		const interactionMatch = line.match(/^INTERACTION:(mousedown|mouseup)(?::([123]))?$/);
 		if (interactionMatch) {
 			if (interactionMatch[1] === "mouseup") {

@@ -62,6 +62,22 @@ describe("held cursor presses", () => {
 		expect(getCursorPressState(samples, 3000, 350).pressed).toBe(false);
 	});
 
+	it("never treats typing samples as click presses or bounce effects", () => {
+		const samples = [
+			point(100, "typing"),
+			point(180, "typing"),
+			point(500, "move"),
+			point(4000, "typing"),
+		];
+		for (const at of [100, 120, 180, 500, 4000, 4100]) {
+			expect(getCursorPressState(samples, at, 350)).toMatchObject({
+				pressed: false,
+				bounceProgress: 0,
+				sample: null,
+			});
+		}
+	});
+
 	it.each([
 		0, 5, 20, 85, 180, 229, 230, 231, 5000,
 	])("releases a %d ms click exactly at mouse-up", (holdMs) => {

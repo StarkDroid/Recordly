@@ -86,6 +86,9 @@ export interface VideoPlaybackProps {
 	connectedZoomEasing?: ZoomTransitionEasing;
 	borderRadius?: number;
 	padding?: Padding | number;
+	/** Content position nudge in percent of the frame (-50..50). */
+	contentOffsetX?: number;
+	contentOffsetY?: number;
 	cropRegion?: import("../types").CropRegion;
 	webcam?: WebcamOverlaySettings;
 	webcamVideoPath?: string | null;

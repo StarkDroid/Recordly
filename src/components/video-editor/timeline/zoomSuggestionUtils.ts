@@ -32,7 +32,8 @@ export interface CursorInteractionCandidate extends ZoomDwellCandidate {
 		| "text-focus-like"
 		| "dropdown-open"
 		| "text-selection"
-		| "text-field-click";
+		| "text-field-click"
+		| "typing";
 	source: "explicit" | "heuristic";
 }
 
@@ -40,6 +41,8 @@ export interface SuggestedZoomRegion {
 	start: number;
 	end: number;
 	focus: ZoomFocus;
+	/** The camera should track the caret instead of the pointer. */
+	follow?: "typing";
 }
 
 export type InteractionZoomSuggestionStatus =
@@ -60,17 +63,18 @@ const AUTO_ZOOM_LEAD_IN_MS = 1000;
 const AUTO_ZOOM_DELAY_MS = 500;
 const MIN_AUTO_ZOOM_LEAD_MS = AUTO_ZOOM_LEAD_IN_MS - AUTO_ZOOM_DELAY_MS;
 
-const EXPLICIT_CLICK_TYPES = new Set<NonNullable<CursorTelemetryPoint["interactionType"]>>([
+const EXPLICIT_INTERACTION_TYPES = new Set<NonNullable<CursorTelemetryPoint["interactionType"]>>([
 	"click",
 	"double-click",
 	"right-click",
 	"middle-click",
+	"typing",
 ]);
 
-function isExplicitClickType(
+function isExplicitInteractionType(
 	interactionType: CursorTelemetryPoint["interactionType"],
 ): interactionType is NonNullable<CursorTelemetryPoint["interactionType"]> {
-	return typeof interactionType === "string" && EXPLICIT_CLICK_TYPES.has(interactionType);
+	return typeof interactionType === "string" && EXPLICIT_INTERACTION_TYPES.has(interactionType);
 }
 
 function normalizeTelemetrySample(
@@ -83,6 +87,7 @@ function normalizeTelemetrySample(
 		cy: Math.max(0, Math.min(sample.cy, 1)),
 		interactionType: sample.interactionType,
 		...(sample.mouseButton ? { mouseButton: sample.mouseButton } : {}),
+		...(sample.typingFocus ? { typingFocus: sample.typingFocus } : {}),
 		cursorType: sample.cursorType,
 		...(typeof sample.cursorVisible === "boolean"
 			? { cursorVisible: sample.cursorVisible }
@@ -219,12 +224,12 @@ export function buildInteractionZoomSuggestions(params: {
 
 	if (
 		normalizedSamples.length === 1 &&
-		!isExplicitClickType(normalizedSamples[0].interactionType)
+		!isExplicitInteractionType(normalizedSamples[0].interactionType)
 	) {
 		return { status: "no-telemetry", suggestions: [] };
 	}
 
-	// Only use explicit click events (uiohook telemetry) – ignore dwell heuristics
+	// Only use explicit interaction events (uiohook/native telemetry) – ignore dwell heuristics
 	const recordingEndMs =
 		clipRegions.length > 0
 			? Math.max(
@@ -232,11 +237,12 @@ export function buildInteractionZoomSuggestions(params: {
 					...clipRegions.map(getClipSourceEndMs),
 				)
 			: totalMs;
-	const clickCandidates = detectInteractionCandidates(normalizedSamples, recordingEndMs).filter(
-		(candidate) => candidate.source === "explicit",
-	);
+	const interactionCandidates = detectInteractionCandidates(
+		normalizedSamples,
+		recordingEndMs,
+	).filter((candidate) => candidate.source === "explicit");
 
-	if (clickCandidates.length === 0) {
+	if (interactionCandidates.length === 0) {
 		return { status: "no-interactions", suggestions: [] };
 	}
 
@@ -251,7 +257,7 @@ export function buildInteractionZoomSuggestions(params: {
 						const sourceEnd = getClipSourceEndMs(clip);
 						const speed =
 							Number.isFinite(clip.speed) && clip.speed > 0 ? clip.speed : 1;
-						const candidates = clickCandidates.flatMap((candidate) => {
+						const candidates = interactionCandidates.flatMap((candidate) => {
 							const end = candidate.endTimeMs ?? candidate.centerTimeMs;
 							if (
 								candidate.centerTimeMs >= sourceEnd ||
@@ -279,7 +285,7 @@ export function buildInteractionZoomSuggestions(params: {
 							end: Math.min(totalMs, clip.endMs),
 						};
 					})
-			: [{ candidates: clickCandidates, start: 0, end: totalMs }];
+			: [{ candidates: interactionCandidates, start: 0, end: totalMs }];
 	if (!groups.some(({ candidates }) => candidates.length > 0)) {
 		return { status: "no-interactions", suggestions: [] };
 	}
@@ -322,7 +328,12 @@ export function buildInteractionZoomSuggestions(params: {
 			// Keep at least half a second of anticipation where the cut allows it.
 			const leadSlack = Math.max(0, Math.floor(firstClickMs - start - MIN_AUTO_ZOOM_LEAD_MS));
 			blocks.push({
-				region: { start, end, focus: strongest.focus },
+				region: {
+					start,
+					end,
+					focus: strongest.focus,
+					...(strongest.kind === "typing" ? { follow: "typing" as const } : {}),
+				},
 				latestEnd: Math.min(Math.floor(limit), end + leadSlack),
 			});
 		}

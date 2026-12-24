@@ -210,6 +210,12 @@ export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): Pro
 			? clamp(editor.borderRadius, 0, 50)
 			: getDefaultBorderRadiusPercent(),
 		padding: normalizePadding(editor.padding),
+		contentOffsetX: isFiniteNumber(editor.contentOffsetX)
+			? clamp(editor.contentOffsetX, -50, 50)
+			: 0,
+		contentOffsetY: isFiniteNumber(editor.contentOffsetY)
+			? clamp(editor.contentOffsetY, -50, 50)
+			: 0,
 		cropRegion: {
 			x: cropX,
 			y: cropY,

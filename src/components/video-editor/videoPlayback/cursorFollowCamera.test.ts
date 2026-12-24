@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { computeCursorFollowFocus, createCursorFollowCameraState } from "./cursorFollowCamera";
+import {
+	computeCursorFollowFocus,
+	createCursorFollowCameraState,
+	resolveTypingFocus,
+} from "./cursorFollowCamera";
 
 describe("computeCursorFollowFocus", () => {
 	it("follows projected cursor movement inside the crop", () => {
@@ -46,7 +50,8 @@ describe("computeCursorFollowFocus", () => {
 		).toBeCloseTo(0.7);
 	});
 
-	it("discards frozen viewport focus when the crop changes during zoom-out", () => {		const state = createCursorFollowCameraState();
+	it("discards frozen viewport focus when the crop changes during zoom-out", () => {
+		const state = createCursorFollowCameraState();
 		const samples = [{ timeMs: 0, cx: 0.6, cy: 0.5 }];
 		computeCursorFollowFocus(state, samples, 0, 5, 1, { cx: 0.6, cy: 0.5 });
 		const focus = computeCursorFollowFocus(
@@ -184,6 +189,51 @@ describe("computeCursorFollowFocus", () => {
 		expect(initialFocus).toEqual({ cx: 0.75, cy: 0.25 });
 	});
 
+	it("tracks the caret instead of the pointer while a typing zoom follows", () => {
+		const state = createCursorFollowCameraState();
+		const samples = [
+			{ timeMs: 0, cx: 0.5, cy: 0.5, interactionType: "move" as const },
+			{
+				timeMs: 100,
+				cx: 0.2,
+				cy: 0.2,
+				interactionType: "typing" as const,
+				typingFocus: { cx: 0.7, cy: 0.7 },
+			},
+		];
+		const config = { snapToEdgesRatio: 0.25, followTyping: true };
+		computeCursorFollowFocus(state, samples, 0, 2, 1, { cx: 0.5, cy: 0.5 }, config);
+		const focus = computeCursorFollowFocus(
+			state,
+			samples,
+			100,
+			2,
+			1,
+			{ cx: 0.5, cy: 0.5 },
+			config,
+		);
+		expect(focus.cx).toBeCloseTo(0.7);
+		expect(focus.cy).toBeCloseTo(0.7);
+	});
+
+	it("keeps using the pointer when the region does not follow typing", () => {
+		const state = createCursorFollowCameraState();
+		const samples = [
+			{ timeMs: 0, cx: 0.5, cy: 0.5, interactionType: "move" as const },
+			{
+				timeMs: 100,
+				cx: 0.2,
+				cy: 0.2,
+				interactionType: "typing" as const,
+				typingFocus: { cx: 0.7, cy: 0.6 },
+			},
+		];
+		computeCursorFollowFocus(state, samples, 0, 2, 1, { cx: 0.5, cy: 0.5 });
+		const focus = computeCursorFollowFocus(state, samples, 100, 2, 1, { cx: 0.5, cy: 0.5 });
+		expect(focus.cx).toBeCloseTo(0.25);
+		expect(focus.cy).toBeCloseTo(0.25);
+	});
+
 	it("preserves the saved region focus when the initial cursor is already inside its safe zone", () => {
 		const focus = computeCursorFollowFocus(
 			createCursorFollowCameraState(),
@@ -194,6 +244,38 @@ describe("computeCursorFollowFocus", () => {
 			{ cx: 0.5, cy: 0.5 },
 		);
 		expect(focus).toEqual({ cx: 0.5, cy: 0.5 });
+	});
+});
+
+describe("resolveTypingFocus", () => {
+	const samples = [
+		{ timeMs: 1000, cx: 0.5, cy: 0.5, interactionType: "move" as const },
+		{
+			timeMs: 2000,
+			cx: 0.2,
+			cy: 0.2,
+			interactionType: "typing" as const,
+			typingFocus: { cx: 0.4, cy: 0.5 },
+		},
+		{ timeMs: 2400, cx: 0.2, cy: 0.2, interactionType: "move" as const },
+		{
+			timeMs: 3000,
+			cx: 0.2,
+			cy: 0.2,
+			interactionType: "typing" as const,
+			typingFocus: { cx: 0.6, cy: 0.55 },
+		},
+	];
+
+	it("aims at the first caret during the lead-in and holds the last one afterwards", () => {
+		expect(resolveTypingFocus(samples, 0)).toEqual({ cx: 0.4, cy: 0.5 });
+		expect(resolveTypingFocus(samples, 2100)).toEqual({ cx: 0.4, cy: 0.5 });
+		expect(resolveTypingFocus(samples, 3100)).toEqual({ cx: 0.6, cy: 0.55 });
+		expect(resolveTypingFocus(samples, 9000)).toEqual({ cx: 0.6, cy: 0.55 });
+	});
+
+	it("returns null without caret-bearing typing samples", () => {
+		expect(resolveTypingFocus([{ timeMs: 0, cx: 0.5, cy: 0.5 }], 0)).toBeNull();
 	});
 });
 

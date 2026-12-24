@@ -16,6 +16,12 @@ const mocks = vi.hoisted(() => ({
 	dialog: vi.fn(async () => ({ response: 1 })),
 	openExternal: vi.fn(async () => undefined),
 	packagedRelease: { official: false, hasUpdateFeed: true },
+	localMode: { enabled: false },
+}));
+vi.mock("../src/lib/localMode", () => ({
+	get LOCAL_MODE() {
+		return mocks.localMode.enabled;
+	},
 }));
 vi.mock("electron", () => ({
 	app: { getVersion: () => "1.4.0", isPackaged: true, on: vi.fn(), quit: mocks.quit },
@@ -164,6 +170,20 @@ describe("background updates", () => {
 		expect(updater.isAutoUpdateFeatureEnabled()).toBe(false);
 		expect(mocks.check).not.toHaveBeenCalled();
 	});
+	it("blocks update checks in local mode so the fork never installs upstream", async () => {
+		mocks.localMode.enabled = true;
+		try {
+			const { updater } = await setup();
+			await updater.checkForAppUpdates(() => null, { manual: true });
+			await vi.advanceTimersByTimeAsync(1500);
+			expect(updater.isAutoUpdateFeatureEnabled()).toBe(false);
+			expect(mocks.setFeedURL).not.toHaveBeenCalled();
+			expect(mocks.check).not.toHaveBeenCalled();
+		} finally {
+			mocks.localMode.enabled = false;
+		}
+	});
+
 	it("uses the shared stable channel for official builds even with a saved beta preference", async () => {
 		mocks.packagedRelease = { official: true, hasUpdateFeed: true };
 		mocks.settings.set("experimentalUpdatesEnabled", true);

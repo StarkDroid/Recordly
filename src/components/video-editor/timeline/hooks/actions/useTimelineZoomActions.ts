@@ -19,7 +19,12 @@ interface UseTimelineZoomActionsParams {
 	cursorTelemetry: CursorTelemetryPoint[];
 	zoomPresentationOptions?: ZoomPresentationOptions;
 	onZoomAdded: (span: Span) => void;
-	onZoomSuggested?: (span: Span, focus: ZoomFocus) => void;
+	onZoomSuggested?: (
+		span: Span,
+		focus: ZoomFocus,
+		mode?: ZoomRegion["mode"],
+		follow?: ZoomRegion["follow"],
+	) => void;
 }
 
 export function useTimelineZoomActions({
@@ -181,8 +186,8 @@ export function useTimelineZoomActions({
 			return;
 		}
 
-		for (const { focus, ...span } of result.suggestions) {
-			onZoomSuggested(span, focus);
+		for (const { focus, follow, ...span } of result.suggestions) {
+			onZoomSuggested(span, focus, undefined, follow);
 		}
 
 		timelineNotifications.success(

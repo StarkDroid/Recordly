@@ -337,6 +337,123 @@ describe("automatic zoom camera lifecycle", () => {
 		expect(target.progress).toBe(0);
 	});
 
+	it("follows the caret instead of the pointer in a typing zoom and holds it through zoom-out", () => {
+		const cursorFollowCamera = createCursorFollowCameraState();
+		const region: ZoomRegion = {
+			id: "typing",
+			startMs: 1000,
+			endMs: 5000,
+			depth: 2,
+			mode: "auto",
+			focus: { cx: 0.3, cy: 0.4 },
+			follow: "typing",
+		};
+		const telemetry: CursorTelemetryPoint[] = [
+			{ timeMs: 0, cx: 0.1, cy: 0.4, interactionType: "move" },
+			{
+				timeMs: 1500,
+				cx: 0.1,
+				cy: 0.4,
+				interactionType: "typing",
+				typingFocus: { cx: 0.6, cy: 0.4 },
+			},
+			{
+				timeMs: 2500,
+				cx: 0.1,
+				cy: 0.4,
+				interactionType: "typing",
+				typingFocus: { cx: 0.62, cy: 0.4 },
+			},
+			{ timeMs: 6000, cx: 0.1, cy: 0.4, interactionType: "move" },
+		];
+		const sample = (timeMs: number) =>
+			resolveSceneZoomTarget({
+				zoomRegions: [region],
+				timeMs,
+				cursorFollowCamera,
+				cursorTelemetry: telemetry,
+				zoomInDurationMs: 200,
+				zoomOutDurationMs: 200,
+			});
+		for (let timeMs = 1000; timeMs <= 4900; timeMs += 20) sample(timeMs);
+		const zoomed = sample(4700);
+		expect(zoomed.followTyping).toBe(true);
+		expect(zoomed.focus.cx).toBeCloseTo(0.6, 2);
+		expect(zoomed.focus.cy).toBeCloseTo(0.4, 2);
+		// The caret holds while the zoom ramps back out.
+		expect(sample(4950).focus.cx).toBeCloseTo(0.6, 2);
+	});
+
+	it("keeps framing the pointer for regions without the typing follow flag", () => {
+		const cursorFollowCamera = createCursorFollowCameraState();
+		const region: ZoomRegion = {
+			id: "click",
+			startMs: 1000,
+			endMs: 5000,
+			depth: 2,
+			mode: "auto",
+			focus: { cx: 0.3, cy: 0.4 },
+		};
+		const telemetry: CursorTelemetryPoint[] = [
+			{ timeMs: 0, cx: 0.9, cy: 0.9, interactionType: "move" },
+			{
+				timeMs: 1500,
+				cx: 0.9,
+				cy: 0.9,
+				interactionType: "typing",
+				typingFocus: { cx: 0.6, cy: 0.4 },
+			},
+			{ timeMs: 6000, cx: 0.9, cy: 0.9, interactionType: "move" },
+		];
+		const sample = (timeMs: number) =>
+			resolveSceneZoomTarget({
+				zoomRegions: [region],
+				timeMs,
+				cursorFollowCamera,
+				cursorTelemetry: telemetry,
+				zoomInDurationMs: 200,
+				zoomOutDurationMs: 200,
+			});
+		for (let timeMs = 1000; timeMs <= 4700; timeMs += 20) sample(timeMs);
+		expect(sample(4700).focus.cx).toBeCloseTo(2 / 3, 2);
+	});
+
+	it("prefers the caret in vertical framing when the region follows typing", () => {
+		const region: ZoomRegion = {
+			id: "typing",
+			startMs: 1000,
+			endMs: 4000,
+			depth: 3,
+			mode: "auto",
+			focus: { cx: 0.3, cy: 0.4 },
+			follow: "typing",
+		};
+		const telemetry: CursorTelemetryPoint[] = [
+			{ timeMs: 0, cx: 0.8, cy: 0.6 },
+			{
+				timeMs: 1500,
+				cx: 0.8,
+				cy: 0.6,
+				interactionType: "typing",
+				typingFocus: { cx: 0.3, cy: 0.4 },
+			},
+			{ timeMs: 6000, cx: 0.8, cy: 0.6 },
+		];
+		const target = resolveSceneZoomTarget({
+			zoomRegions: [region],
+			timeMs: 3000,
+			cursorFollowCamera: createCursorFollowCameraState(),
+			cursorTelemetry: telemetry,
+			zoomInDurationMs: 200,
+			zoomOutDurationMs: 200,
+			stageSize: { width: 1080, height: 1920 },
+			baseMask: { width: 3068, height: 1920 },
+			lockCursorToCenter: true,
+		});
+		expect(target.focus.cx).toBeCloseTo(0.3, 5);
+		expect(target.focus.cy).toBeCloseTo(0.4, 5);
+	});
+
 	it("zooms around the live pointer in vertical framing instead of the region focus", () => {
 		const cursorFollowCamera = createCursorFollowCameraState();
 		const region: ZoomRegion = {

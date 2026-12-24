@@ -34,7 +34,12 @@ interface UseTimelineEditorRuntimeParams {
 	zoomPresentationOptions?: ZoomPresentationOptions;
 	zoomRegions: ZoomRegion[];
 	onZoomAdded: (span: Span) => void;
-	onZoomSuggested?: (span: Span, focus: ZoomFocus) => void;
+	onZoomSuggested?: (
+		span: Span,
+		focus: ZoomFocus,
+		mode?: ZoomRegion["mode"],
+		follow?: ZoomRegion["follow"],
+	) => void;
 	onZoomSpanChange: (id: string, span: Span, trackIndex?: number) => void;
 	onZoomDelete: (target: string | readonly string[]) => void;
 	onDuplicateSelectedRegion?: () => void;

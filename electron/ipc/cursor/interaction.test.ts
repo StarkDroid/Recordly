@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({
 	app: {
@@ -23,22 +23,28 @@ vi.mock("../utils", () => ({
 	getScreen: vi.fn(),
 }));
 
+const mockTelemetryState = vi.hoisted(() => ({ paused: false }));
+
 vi.mock("./telemetry", () => ({
 	getCursorCaptureElapsedMs: (ms?: number) => ms ?? 42,
 	getCursorScreenPoint: vi.fn(),
 	getNormalizedCursorPoint: () => ({ cx: 0.2, cy: 0.3 }),
-	isCursorCapturePaused: () => false,
+	normalizeScreenPoint: vi.fn(() => ({ cx: 0.4, cy: 0.6 })),
+	isCursorCapturePaused: () => mockTelemetryState.paused,
 	pushCursorSample: vi.fn(),
 }));
 
 import { getHudOverlayInteractiveBounds } from "../../windows";
 import { setIsCursorCaptureActive, setLastLeftClick } from "../state";
 import {
+	isTypingHookKey,
 	recordCursorMouseDown,
+	recordCursorTyping,
 	repairBundledUiohookBinaryForCurrentArch,
 	shouldStartGlobalInteractionHook,
+	stopInteractionCapture,
 } from "./interaction";
-import { getCursorScreenPoint, pushCursorSample } from "./telemetry";
+import { getCursorScreenPoint, normalizeScreenPoint, pushCursorSample } from "./telemetry";
 
 describe("recordCursorMouseDown with recording overlays", () => {
 	afterEach(() => {
@@ -92,6 +98,80 @@ describe("recordCursorMouseDown with recording overlays", () => {
 			undefined,
 			1,
 		);
+	});
+});
+
+describe("recordCursorTyping", () => {
+	beforeEach(() => {
+		vi.mocked(getHudOverlayInteractiveBounds).mockReset();
+		vi.mocked(getCursorScreenPoint).mockReset();
+	});
+	afterEach(() => {
+		mockTelemetryState.paused = false;
+		setIsCursorCaptureActive(false);
+		stopInteractionCapture();
+		vi.mocked(getHudOverlayInteractiveBounds).mockReset();
+		vi.mocked(getCursorScreenPoint).mockReset();
+		vi.clearAllMocks();
+	});
+
+	it("throttles generic typing samples at the pointer position", () => {
+		setIsCursorCaptureActive(true);
+		expect(recordCursorTyping(1000)).toBe(true);
+		expect(recordCursorTyping(1040)).toBe(false);
+		expect(recordCursorTyping(1080)).toBe(true);
+		expect(vi.mocked(pushCursorSample).mock.calls).toEqual([
+			[0.2, 0.3, 1000, "typing"],
+			[0.2, 0.3, 1080, "typing"],
+		]);
+
+		stopInteractionCapture();
+		expect(recordCursorTyping(1000)).toBe(true);
+	});
+
+	it("keeps the pointer position and attaches the caret location when reported", () => {
+		setIsCursorCaptureActive(true);
+		expect(recordCursorTyping(1000, { x: 300, y: 200 })).toBe(true);
+		expect(normalizeScreenPoint).toHaveBeenCalledWith({ x: 300, y: 200 });
+		expect(pushCursorSample).toHaveBeenCalledExactlyOnceWith(
+			0.2,
+			0.3,
+			1000,
+			"typing",
+			undefined,
+			undefined,
+			{ cx: 0.4, cy: 0.6 },
+		);
+	});
+
+	it("skips typing while inactive, paused or over the HUD", () => {
+		expect(recordCursorTyping(1000)).toBe(false);
+
+		setIsCursorCaptureActive(true);
+		mockTelemetryState.paused = true;
+		expect(recordCursorTyping(1000)).toBe(false);
+		mockTelemetryState.paused = false;
+
+		vi.mocked(getHudOverlayInteractiveBounds).mockReturnValue([
+			{ left: 100, top: 100, right: 400, bottom: 150 },
+		]);
+		vi.mocked(getCursorScreenPoint)
+			.mockReturnValueOnce({ x: 200, y: 125 })
+			.mockReturnValueOnce({ x: 500, y: 250 });
+		expect(recordCursorTyping(1000)).toBe(false);
+		expect(recordCursorTyping(1080)).toBe(true);
+		expect(pushCursorSample).toHaveBeenCalledExactlyOnceWith(0.2, 0.3, 1080, "typing");
+	});
+
+	it("filters modifier keys, shortcuts and navigation keys", () => {
+		expect(isTypingHookKey({ keycode: 30 })).toBe(true);
+		expect(isTypingHookKey({ keycode: 30, shiftKey: true })).toBe(true);
+		expect(isTypingHookKey({ keycode: 30, ctrlKey: true })).toBe(false);
+		expect(isTypingHookKey({ keycode: 30, altKey: true })).toBe(false);
+		expect(isTypingHookKey({ keycode: 30, metaKey: true })).toBe(false);
+		for (const keycode of [1, 15, 29, 42, 56, 58, 59, 68, 57416, 3675])
+			expect(isTypingHookKey({ keycode })).toBe(false);
+		expect(isTypingHookKey({})).toBe(false);
 	});
 });
 

@@ -38,6 +38,8 @@ interface WebcamSettingsProps {
 	webcamPreviewPlaying: boolean;
 	onWebcamChange?: (webcam: WebcamOverlaySettings) => void;
 	onUploadWebcam?: () => void;
+	/** Rendered frame aspect ratio (width / height), used to gate the split layout. */
+	frameAspectValue?: number;
 }
 
 const RECTANGLE_WEBCAM_HEIGHT = 35;
@@ -159,6 +161,7 @@ export function WebcamSettings({
 	webcamPreviewPlaying,
 	onWebcamChange,
 	onUploadWebcam,
+	frameAspectValue,
 }: WebcamSettingsProps) {
 	const tSettings = useScopedT("settings");
 	const webcamFileName = webcam?.sourcePath?.split(/[\\/]/).pop() ?? null;
@@ -169,6 +172,9 @@ export function WebcamSettings({
 	const webcamHeight = webcam?.height ?? webcam?.size ?? DEFAULT_WEBCAM_SIZE;
 	const webcamCrop = normalizeWebcamCropRegion(webcam?.cropRegion);
 	const isSplit = webcam?.layout === "split";
+	// Split stacks the webcam under the screen, which only works in a portrait
+	// frame. Landscape and square frames keep the overlay layout.
+	const splitDisabled = frameAspectValue !== undefined && frameAspectValue >= 1;
 
 	const updateWebcam = (patch: Partial<WebcamOverlaySettings>) => {
 		if (!webcam || !onWebcamChange) return;
@@ -265,13 +271,14 @@ export function WebcamSettings({
 				value={isSplit ? "split" : "overlay"}
 				className="grid grid-cols-2 gap-2"
 				onValueChange={(layout) => {
-					if (layout === "split")
+					if (layout === "split") {
+						if (splitDisabled) return;
 						updateWebcam({
 							layout,
 							enabled: true,
 							splitHeight: webcam?.splitHeight ?? DEFAULT_WEBCAM_SPLIT_HEIGHT,
 						});
-					else if (layout === "overlay") updateWebcam({ layout, enabled: true });
+					} else if (layout === "overlay") updateWebcam({ layout, enabled: true });
 				}}
 			>
 				{(
@@ -283,14 +290,27 @@ export function WebcamSettings({
 					<ChoiceItem
 						key={value}
 						value={value}
+						isDisabled={value === "split" && splitDisabled}
 						aria-label={tSettings(`effects.${key}`, label)}
-						className="!h-auto min-w-0 !rounded-xl !px-2 !py-1.5 text-center text-xs whitespace-normal"
+						className={`!h-auto min-w-0 !rounded-xl !px-2 !py-1.5 text-center text-xs whitespace-normal ${
+							value === "split" && splitDisabled
+								? "cursor-not-allowed opacity-40 saturate-0"
+								: ""
+						}`}
 					>
 						<span>{tSettings(`effects.${key}`, label)}</span>
 					</ChoiceItem>
 				))}
 			</ChoiceGroup>
-			{isSplit && (
+			{splitDisabled && (
+				<p className="text-xs leading-relaxed text-muted-foreground">
+					{tSettings(
+						"effects.splitNeedsPortrait",
+						"Split layout needs a portrait frame. Pick 9:16, 4:5 or 10:16, or use the Overlay layout.",
+					)}
+				</p>
+			)}
+			{isSplit && !splitDisabled && (
 				<SliderControl
 					label={tSettings("effects.webcamSplitHeight", "Split height")}
 					value={webcam?.splitHeight ?? DEFAULT_WEBCAM_SPLIT_HEIGHT}
@@ -388,38 +408,6 @@ export function WebcamSettings({
 					</div>
 				)}
 
-				{advanced && !isSplit ? (
-					<>
-						<SliderControl
-							label={tSettings("effects.webcamHorizontal", "Horizontal")}
-							value={webcamPositionX * 100}
-							min={0}
-							max={100}
-							step={1}
-							onChange={(v) =>
-								updateWebcam({
-									positionPreset: "custom",
-									positionX: v / 100,
-								})
-							}
-							formatValue={(v) => `${Math.round(v)}%`}
-						/>
-						<SliderControl
-							label={tSettings("effects.webcamVertical", "Vertical")}
-							value={webcamPositionY * 100}
-							min={0}
-							max={100}
-							step={1}
-							onChange={(v) =>
-								updateWebcam({
-									positionPreset: "custom",
-									positionY: v / 100,
-								})
-							}
-							formatValue={(v) => `${Math.round(v)}%`}
-						/>
-					</>
-				) : null}
 				{!isSplit && (
 					<div className="flex flex-col gap-2">
 						<ChoiceGroup
@@ -535,6 +523,38 @@ export function WebcamSettings({
 						onChange={(v) => updateWebcam({ margin: v })}
 						formatValue={(v) => `${Math.round(v)}px`}
 					/>
+				)}
+				{!isSplit && (
+					<>
+						<SliderControl
+							label={tSettings("effects.webcamHorizontal", "Horizontal")}
+							value={webcamPositionX * 100}
+							min={0}
+							max={100}
+							step={1}
+							onChange={(v) =>
+								updateWebcam({
+									positionPreset: "custom",
+									positionX: v / 100,
+								})
+							}
+							formatValue={(v) => `${Math.round(v)}%`}
+						/>
+						<SliderControl
+							label={tSettings("effects.webcamVertical", "Vertical")}
+							value={webcamPositionY * 100}
+							min={0}
+							max={100}
+							step={1}
+							onChange={(v) =>
+								updateWebcam({
+									positionPreset: "custom",
+									positionY: v / 100,
+								})
+							}
+							formatValue={(v) => `${Math.round(v)}%`}
+						/>
+					</>
 				)}
 				<SliderControl
 					label={tSettings("effects.webcamRoundness", "Corner radius")}

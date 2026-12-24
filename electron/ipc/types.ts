@@ -138,6 +138,7 @@ export type CursorInteractionType =
 	| "right-click"
 	| "middle-click"
 	| "mouseup"
+	| "typing"
 	| "manual-zoom";
 
 export interface CursorTelemetryPoint {
@@ -150,6 +151,11 @@ export interface CursorTelemetryPoint {
 	/** Button whose down/up transition this sample records. */
 	mouseButton?: 1 | 2 | 3;
 	cursorType?: CursorVisualType;
+	/**
+	 * Caret position in source coordinates for a typing sample. Only the
+	 * location is recorded, never the typed text or key identity.
+	 */
+	typingFocus?: { cx: number; cy: number };
 }
 
 export type NativeMacWindowSource = {
@@ -168,7 +174,11 @@ export type NativeMacWindowSource = {
 	ownerPid?: number;
 };
 
-export type HookEventName = "mousedown" | "mouseup" | "mousemove";
+export type HookMouseEventName = "mousedown" | "mouseup" | "mousemove";
+
+export type HookKeyboardEventName = "keydown" | "keyup";
+
+export type HookEventName = HookMouseEventName | HookKeyboardEventName;
 
 export type HookMouseEvent = {
 	button?: number;
@@ -187,15 +197,30 @@ export type HookMouseEvent = {
 	};
 };
 
-export type HookEventListener = (event: HookMouseEvent) => void;
-
-export type UiohookLike = {
-	on: (eventName: HookEventName, listener: HookEventListener) => void;
-	off?: (eventName: HookEventName, listener: HookEventListener) => void;
-	removeListener?: (eventName: HookEventName, listener: HookEventListener) => void;
-	start: () => void;
-	stop?: () => void;
+export type HookKeyboardEvent = {
+	keycode?: number;
+	altKey?: boolean;
+	ctrlKey?: boolean;
+	metaKey?: boolean;
+	shiftKey?: boolean;
 };
+
+export type HookMouseEventListener = (event: HookMouseEvent) => void;
+
+export type HookKeyboardEventListener = (event: HookKeyboardEvent) => void;
+
+export type HookEventListener = HookMouseEventListener | HookKeyboardEventListener;
+
+export interface UiohookLike {
+	on(eventName: HookMouseEventName, listener: HookMouseEventListener): void;
+	on(eventName: HookKeyboardEventName, listener: HookKeyboardEventListener): void;
+	off?(eventName: HookMouseEventName, listener: HookMouseEventListener): void;
+	off?(eventName: HookKeyboardEventName, listener: HookKeyboardEventListener): void;
+	removeListener?(eventName: HookMouseEventName, listener: HookMouseEventListener): void;
+	removeListener?(eventName: HookKeyboardEventName, listener: HookKeyboardEventListener): void;
+	start(): void;
+	stop?(): void;
+}
 
 export type UiohookModuleNamespace = {
 	uIOhook?: UiohookLike;

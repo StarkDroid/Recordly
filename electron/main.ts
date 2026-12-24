@@ -16,6 +16,7 @@ import {
 	systemPreferences,
 	Tray,
 } from "electron";
+import { LOCAL_MODE } from "../src/lib/localMode";
 import { hasCompletedOnboarding } from "../src/shared/onboarding";
 import { isDemoSession } from "./agentDemo";
 import { activateFromDesktopIcon } from "./appActivation";
@@ -49,8 +50,8 @@ import {
 	registerIpcHandlers,
 } from "./ipc/handlers";
 import { prewarmMonitorHandles } from "./ipc/monitorResolver";
-import { setRecordingDrawingShortcutActive } from "./ipc/recording/drawingOverlay";
 import { pruneOrphanProjectThumbnails } from "./ipc/project/manager";
+import { setRecordingDrawingShortcutActive } from "./ipc/recording/drawingOverlay";
 import { recordingFocus } from "./ipc/recording/focus";
 import { clearRecordingTrashUndo } from "./ipc/recording/library";
 import { setRecordingZoomShortcutActive } from "./ipc/recording/zoomShortcut";
@@ -789,7 +790,8 @@ function setupApplicationMenu() {
 		},
 		{
 			label: nativeT("help"),
-			submenu: [createUpdateMenuItem()],
+			// Local mode sticks to the fork, so there is no upstream update to offer.
+			submenu: LOCAL_MODE ? [] : [createUpdateMenuItem()],
 		},
 	);
 
@@ -1014,7 +1016,7 @@ ipcMain.handle("get-current-update-toast-payload", () => {
 
 const releaseVersionCatalog = createReleaseVersionCatalog(process.platform, process.arch);
 ipcMain.handle("list-release-versions", async () => {
-	if (process.windowsStore || process.mas) return { success: true, versions: [] };
+	if (LOCAL_MODE || process.windowsStore || process.mas) return { success: true, versions: [] };
 	try {
 		return { success: true, versions: await releaseVersionCatalog.list() };
 	} catch {
@@ -1022,7 +1024,7 @@ ipcMain.handle("list-release-versions", async () => {
 	}
 });
 ipcMain.handle("download-release-version", async (_event, tag: unknown) => {
-	if (process.windowsStore || process.mas) return { success: false };
+	if (LOCAL_MODE || process.windowsStore || process.mas) return { success: false };
 	const installer = releaseVersionCatalog.installer(tag);
 	if (!installer) return { success: false };
 	try {

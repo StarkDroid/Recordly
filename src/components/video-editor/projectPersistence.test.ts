@@ -168,6 +168,35 @@ describe("normalizeProjectEditor", () => {
 		expect(normalizeProjectEditor(editor).zoomRegions[0]).toEqual(editor.zoomRegions[0]);
 	});
 
+	it("retains typing follow on saved zooms and drops unknown values", () => {
+		const editor = normalizeProjectEditor({
+			zoomRegions: [
+				{
+					id: "typing",
+					startMs: 0,
+					endMs: 4000,
+					depth: 3,
+					focus: { cx: 0.5, cy: 0.5 },
+					mode: "auto",
+					follow: "typing",
+				},
+				{
+					id: "other",
+					startMs: 5000,
+					endMs: 8000,
+					depth: 3,
+					focus: { cx: 0.5, cy: 0.5 },
+					follow: "cursor",
+				},
+			],
+		} as never);
+		expect(editor.zoomRegions[0].follow).toBe("typing");
+		expect(editor.zoomRegions[1].follow).toBeUndefined();
+		expect(normalizeProjectEditor(JSON.parse(JSON.stringify(editor))).zoomRegions).toEqual(
+			editor.zoomRegions,
+		);
+	});
+
 	it("ignores retired temporal blur fields when opening an older project", () => {
 		const savedEditor = {
 			zoomMotionBlur: 0.6,
@@ -518,9 +547,16 @@ describe("legacy motion preset compatibility", () => {
 		expect(result.zoomInDurationMs).toBe(preset.zoomInDurationMs);
 		expect(result.zoomOutDurationMs).toBe(preset.zoomOutDurationMs);
 	});
-	it.each(["focused", "smooth"] as const)("keeps timed pointer paths on reload with %s zoom", (id) => {
+	it.each([
+		"focused",
+		"smooth",
+	] as const)("keeps timed pointer paths on reload with %s zoom", (id) => {
 		const preset = CURSOR_MOTION_PRESETS[id];
-		const saved = normalizeProjectEditor({ ...preset, cursorSmoothing: 0, cursorClickBounce: 0 });
+		const saved = normalizeProjectEditor({
+			...preset,
+			cursorSmoothing: 0,
+			cursorClickBounce: 0,
+		});
 		const reopened = normalizeProjectEditor(saved);
 		expect(reopened.cursorSmoothing).toBe(0);
 		expect(reopened.cursorClickBounce).toBe(0);

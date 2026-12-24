@@ -52,6 +52,9 @@ export interface GifExporterConfig extends ExportDiagnosticCallbacks {
 	connectedZoomEasing?: ZoomTransitionEasing;
 	borderRadius?: number;
 	padding?: Padding | number;
+	/** Content position nudge in percent of the frame (-50..50). */
+	contentOffsetX?: number;
+	contentOffsetY?: number;
 	videoPadding?: Padding | number;
 	cropRegion: CropRegion;
 	webcam?: WebcamOverlaySettings;

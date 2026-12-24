@@ -74,6 +74,9 @@ upstream account flows). Gates live at UI call sites, not inside shared
 primitives, so billing components stay testable:
 
 - pricing/auth/account menus, onboarding, shared links and cloud publish are hidden
+- automatic update checks, the update menu item, update toasts and the release
+  version picker are disabled, so a local build never installs an upstream release
+  over the fork
 - caption sidecars and export options are available without an account
 
 When adding a new account/share surface from upstream, wrap its entry point in

@@ -153,6 +153,9 @@ export function useAppearanceState(preferences: EditorPreferences) {
 	const [borderRadius, setBorderRadius] = useState(preferences.borderRadius);
 	const [padding, setPadding] = useState(preferences.screenPadding);
 	const [cropRegion, setCropRegion] = useState<CropRegion>(DEFAULT_CROP_REGION);
+	// Content position nudge in percent of the frame; 0 keeps the computed centering.
+	const [contentOffsetX, setContentOffsetX] = useState(0);
+	const [contentOffsetY, setContentOffsetY] = useState(0);
 	const [webcam, setWebcam] = useState<WebcamOverlaySettings>(
 		preferences.webcam ?? DEFAULT_WEBCAM_OVERLAY,
 	);
@@ -249,6 +252,10 @@ export function useAppearanceState(preferences: EditorPreferences) {
 		setPadding,
 		cropRegion,
 		setCropRegion,
+		contentOffsetX,
+		setContentOffsetX,
+		contentOffsetY,
+		setContentOffsetY,
 		webcam,
 		setWebcam,
 		resolvedWebcamVideoUrl,

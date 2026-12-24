@@ -18,6 +18,9 @@ export const frameSettingsKeys = [
 	"padding",
 	"onPaddingChange",
 	"defaultPadding",
+	"contentOffsetX",
+	"contentOffsetY",
+	"onContentOffsetChange",
 	"aspectRatio",
 	"onAspectRatioChange",
 ] as const;
@@ -33,6 +36,7 @@ export function useFrameSettings(
 		padding,
 		onPaddingChange,
 		defaultPadding,
+		onContentOffsetChange,
 		aspectRatio,
 		onAspectRatioChange,
 	} = props;
@@ -121,5 +125,6 @@ export function useFrameSettings(
 		handleRemoveBackgroundToggle,
 		togglePaddingLink,
 		handlePaddingSideChange,
+		onContentOffsetChange,
 	};
 }

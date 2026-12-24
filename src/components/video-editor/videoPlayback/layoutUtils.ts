@@ -92,6 +92,10 @@ export function computePaddedLayout(params: {
 	splitBandFrac?: number;
 	/** Cover-fit the screen into the padded frame instead of letterboxing. */
 	coverFit?: boolean;
+	/** Horizontal content offset in percent of frame width (-50..50). */
+	contentOffsetX?: number;
+	/** Vertical content offset in percent of frame height (-50..50). */
+	contentOffsetY?: number;
 }): PaddedLayoutResult {
 	const {
 		width,
@@ -103,6 +107,8 @@ export function computePaddedLayout(params: {
 		videoHeight,
 		splitBandFrac,
 		coverFit,
+		contentOffsetX = 0,
+		contentOffsetY = 0,
 	} = params;
 
 	// Apply asymmetrical padding
@@ -190,13 +196,21 @@ export function computePaddedLayout(params: {
 	const centerOffsetX = insets ? frameCenterX + insets.left * fullFrameDisplayW : frameCenterX;
 	const centerOffsetY = insets ? frameCenterY + insets.top * fullFrameDisplayH : frameCenterY;
 
-	const spriteX = centerOffsetX - crop.x * fullVideoDisplayWidth;
-	const spriteY = centerOffsetY - crop.y * fullVideoDisplayHeight;
+	// Manual nudge for content that isn't centered the way the user wants
+	// (window captures, asymmetrical UI). Percent of the frame, resolution
+	// independent so preview and every export path agree.
+	const offsetXFrac = Math.min(50, Math.max(-50, contentOffsetX)) / 100;
+	const offsetYFrac = Math.min(50, Math.max(-50, contentOffsetY)) / 100;
+	const shiftedCenterX = centerOffsetX + offsetXFrac * width;
+	const shiftedCenterY = centerOffsetY + offsetYFrac * height;
+
+	const spriteX = shiftedCenterX - crop.x * fullVideoDisplayWidth;
+	const spriteY = shiftedCenterY - crop.y * fullVideoDisplayHeight;
 
 	return {
 		scale,
-		centerOffsetX,
-		centerOffsetY,
+		centerOffsetX: shiftedCenterX,
+		centerOffsetY: shiftedCenterY,
 		spriteX,
 		spriteY,
 		fullFrameDisplayW,
@@ -227,6 +241,10 @@ interface LayoutParams {
 	splitBandFrac?: number;
 	/** Cover-fit the screen into the padded frame instead of letterboxing. */
 	coverFit?: boolean;
+	/** Horizontal content offset in percent of frame width (-50..50). */
+	contentOffsetX?: number;
+	/** Vertical content offset in percent of frame height (-50..50). */
+	contentOffsetY?: number;
 	/** Container whose filter area should track the drawn content mask. */
 	filterAreaTarget?: { filterArea?: Rectangle } | null;
 }
@@ -324,6 +342,8 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		frameInsets,
 		splitBandFrac,
 		coverFit,
+		contentOffsetX,
+		contentOffsetY,
 		filterAreaTarget,
 	} = params;
 
@@ -356,6 +376,8 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		videoHeight,
 		splitBandFrac,
 		coverFit,
+		contentOffsetX,
+		contentOffsetY,
 	});
 
 	applyVideoContentLayout({

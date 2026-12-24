@@ -169,6 +169,8 @@ export async function exportNativeStaticLayout(
 			width: session.config.width,
 			height: session.config.height,
 		}),
+		contentOffsetX: session.config.contentOffsetX,
+		contentOffsetY: session.config.contentOffsetY,
 	});
 	const contentSize = roundNativeStaticLayoutContentSize({
 		width: layout.croppedDisplayWidth,

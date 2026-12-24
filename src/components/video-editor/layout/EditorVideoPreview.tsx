@@ -109,6 +109,8 @@ export function EditorVideoPreview({
 			connectedZoomEasing={appearance.connectedZoomEasing}
 			borderRadius={appearance.borderRadius}
 			padding={appearance.padding}
+			contentOffsetX={appearance.contentOffsetX}
+			contentOffsetY={appearance.contentOffsetY}
 			cropRegion={appearance.cropRegion}
 			webcam={appearance.webcam}
 			webcamVideoPath={

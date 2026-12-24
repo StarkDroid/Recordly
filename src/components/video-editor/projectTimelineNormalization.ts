@@ -56,6 +56,7 @@ export function normalizeProjectTimeline(editor: Partial<ProjectEditorState>) {
 						trackIndex: isFiniteNumber(region.trackIndex)
 							? clamp(Math.floor(region.trackIndex), 0, 16)
 							: undefined,
+						...(region.follow === "typing" ? { follow: "typing" as const } : {}),
 					};
 				})
 		: [];

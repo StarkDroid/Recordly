@@ -1,11 +1,7 @@
 import type { CropRegion, CursorTelemetryPoint, ZoomFocus } from "../types";
 import { interpolateCursorPosition } from "./cursorPosition";
 import { projectCursorPositionToViewport } from "./cursorViewport";
-import {
-	clampFocusToBounds,
-	clampFocusToScale,
-	type FocusBounds,
-} from "./focusUtils";
+import { clampFocusToBounds, clampFocusToScale, type FocusBounds } from "./focusUtils";
 
 /**
  * Cursor-follow camera.
@@ -53,6 +49,8 @@ export interface CursorFollowConfig {
 	focusBounds?: FocusBounds;
 	/** Keep the pointer centered instead of only recentering after a safe zone. */
 	lockToCenter?: boolean;
+	/** Track the recorded caret instead of the pointer (typing zooms). */
+	followTyping?: boolean;
 }
 
 export const DEFAULT_CURSOR_FOLLOW_CONFIG: CursorFollowConfig = {
@@ -82,6 +80,46 @@ export function resetCursorFollowCamera(state: CursorFollowCameraState): void {
 	state.reachedFullZoom = false;
 	state.frozenFocusX = 0.5;
 	state.frozenFocusY = 0.5;
+}
+
+const typingFocusCache = new WeakMap<readonly CursorTelemetryPoint[], CursorTelemetryPoint[]>();
+
+function getTypingFocusSamples(samples: readonly CursorTelemetryPoint[]) {
+	let typing = typingFocusCache.get(samples);
+	if (!typing) {
+		typing = samples.filter(
+			(sample) => sample.interactionType === "typing" && sample.typingFocus,
+		);
+		typingFocusCache.set(samples, typing);
+	}
+
+	return typing;
+}
+
+/**
+ * Caret location at a media time: the last typing sample, or the first one
+ * during the lead-in before typing starts. The whole burst resolves to the
+ * latest caret so the camera holds the text through a pause until zoom-out.
+ */
+export function resolveTypingFocus(
+	samples: CursorTelemetryPoint[],
+	timeMs: number,
+): ZoomFocus | null {
+	const typing = getTypingFocusSamples(samples);
+	if (typing.length === 0) {
+		return null;
+	}
+
+	let lo = 0;
+	let hi = typing.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >>> 1;
+		if (typing[mid].timeMs <= timeMs) lo = mid + 1;
+		else hi = mid;
+	}
+
+	const focus = typing[Math.max(0, lo - 1)].typingFocus;
+	return focus ? { cx: focus.cx, cy: focus.cy } : null;
 }
 
 function clampSafeZoneRatio(ratio: number) {
@@ -128,9 +166,7 @@ function recenterFocusWhenCursorLeavesSafeZone(
 	}
 
 	const next = { cx: nextFocusX, cy: nextFocusY };
-	return focusBounds
-		? clampFocusToBounds(next, focusBounds)
-		: clampFocusToScale(next, zoomScale);
+	return focusBounds ? clampFocusToBounds(next, focusBounds) : clampFocusToScale(next, zoomScale);
 }
 
 /**
@@ -178,10 +214,17 @@ export function computeCursorFollowFocus(
 		return clampedRegionFocus;
 	}
 
+	const projectPosition = (position: { cx: number; cy: number } | null) =>
+		position ? projectCursorPositionToViewport(position, config.sourceCrop) : null;
 	const sourceCursorPos = interpolateCursorPosition(cursorSamples, timeMs);
-	const cursorPos = sourceCursorPos
-		? projectCursorPositionToViewport(sourceCursorPos, config.sourceCrop)
-		: null;
+	// While a typing zoom is active the caret outranks the pointer, so the
+	// camera keeps the text being edited in view even when the mouse is idle
+	// somewhere else on screen.
+	const typingFocus = config.followTyping ? resolveTypingFocus(cursorSamples, timeMs) : null;
+	let cursorPos = projectPosition(typingFocus ?? sourceCursorPos);
+	if (typingFocus && !cursorPos?.visible) {
+		cursorPos = projectPosition(sourceCursorPos);
+	}
 	// Hidden cursor movement outside the crop must not steer the visible camera.
 	if (!cursorPos?.visible) {
 		if (state.initialized) {

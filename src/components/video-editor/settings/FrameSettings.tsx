@@ -15,6 +15,8 @@ export const frameSettingsKeys = [
 	"borderRadius",
 	"onBorderRadiusChange",
 	"padding",
+	"contentOffsetX",
+	"contentOffsetY",
 ] as const;
 type Props = Pick<ResolvedSettingsPanelProps, (typeof frameSettingsKeys)[number]> & {
 	frame: ReturnType<typeof useFrameSettings>;
@@ -27,6 +29,8 @@ export function FrameSettings(props: Props) {
 		borderRadius,
 		onBorderRadiusChange,
 		padding,
+		contentOffsetX,
+		contentOffsetY,
 	} = props;
 	const { te, tSettings } = useSettingsTranslations();
 	const {
@@ -101,6 +105,24 @@ export function FrameSettings(props: Props) {
 						</div>
 					)}
 				</div>
+				<SliderControl
+					label={tSettings("effects.contentOffsetX", "Horizontal offset")}
+					value={contentOffsetX ?? 0}
+					min={-50}
+					max={50}
+					step={1}
+					onChange={(v) => props.frame.onContentOffsetChange?.("x", v)}
+					formatValue={(v) => `${v}%`}
+				/>
+				<SliderControl
+					label={tSettings("effects.contentOffsetY", "Vertical offset")}
+					value={contentOffsetY ?? 0}
+					min={-50}
+					max={50}
+					step={1}
+					onChange={(v) => props.frame.onContentOffsetChange?.("y", v)}
+					formatValue={(v) => `${v}%`}
+				/>
 				<BackgroundDetails
 					backgroundBlur={props.backgroundBlur}
 					onBackgroundBlurChange={props.onBackgroundBlurChange}

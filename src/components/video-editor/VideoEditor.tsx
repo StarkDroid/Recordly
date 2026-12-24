@@ -109,15 +109,29 @@ function VideoEditorContent({ preparedProject, shareAfterOpen, importedMediaPath
 	// The webcam size is a percentage of the frame's shorter side, so the same
 	// value looks much larger once the frame turns landscape. Apply the
 	// orientation's default when it changes; the user can still adjust it after.
-	const previousAspectValue = useRef(getAspectRatioValue(initialEditorPreferences.aspectRatio));
+	const nativeAspectValue = getEffectiveNativeAspectRatio(
+		getSourceVideoDimensions(videoPlaybackRef.current),
+		cropRegion,
+	);
+	const previousAspectValue = useRef(
+		getAspectRatioValue(initialEditorPreferences.aspectRatio, nativeAspectValue),
+	);
 	useEffect(() => {
-		const next = getAspectRatioValue(aspectRatio);
+		const next = getAspectRatioValue(aspectRatio, nativeAspectValue);
 		const previous = previousAspectValue.current;
 		previousAspectValue.current = next;
 		if (previous < 1 === next < 1) return;
 		const size = next < 1 ? 50 : 25;
-		appearance.setWebcam((current) => ({ ...current, width: size, height: size, size }));
-	}, [aspectRatio, appearance.setWebcam]);
+		appearance.setWebcam((current) => ({
+			...current,
+			// Split reserves a bottom band that only makes sense in a portrait
+			// frame; fall back to the overlay when the frame turns landscape.
+			...(next >= 1 && current.layout === "split" ? { layout: "overlay" as const } : {}),
+			width: size,
+			height: size,
+			size,
+		}));
+	}, [aspectRatio, nativeAspectValue, appearance.setWebcam]);
 	const effectiveShowCursor = sessionShowCursorOverride ?? showCursor;
 	const [trafficLightsVisible, setTrafficLightsVisible] = useState(false);
 	useEffect(() => {
@@ -391,13 +405,7 @@ function VideoEditorContent({ preparedProject, shareAfterOpen, importedMediaPath
 		agentPreview: exportController.agentPreview,
 		nextLayer: nextAnnotationZIndexRef,
 	});
-	const previewAspectRatioValue = getAspectRatioValue(
-		aspectRatio,
-		getEffectiveNativeAspectRatio(
-			getSourceVideoDimensions(videoPlaybackRef.current),
-			cropRegion,
-		),
-	);
+	const previewAspectRatioValue = getAspectRatioValue(aspectRatio, nativeAspectValue);
 	const settingsPanelProps = useEditorSettingsPanelProps({
 		activeEffectSection,
 		appearance,
@@ -414,6 +422,7 @@ function VideoEditorContent({ preparedProject, shareAfterOpen, importedMediaPath
 		isPlaying,
 		aspectRatio,
 		setAspectRatio,
+		frameAspectValue: previewAspectRatioValue,
 		whisperExecutablePath,
 		whisperModelPath,
 		whisperModelDownloadStatus,
