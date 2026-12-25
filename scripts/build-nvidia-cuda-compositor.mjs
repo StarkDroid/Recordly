@@ -58,18 +58,21 @@ function fallbackToBundledHelperOrExit(reason) {
 		process.exit(0);
 	}
 
+	const requireHelper =
+		process.env.RECORDLY_REQUIRE_NVIDIA_HELPER === "1" &&
+		process.env.RECORDLY_POSTINSTALL !== "1" &&
+		process.env.RECORDLY_ALLOW_MISSING_NVIDIA_HELPER !== "1";
 	console.error(`[build-nvidia-cuda-compositor] ${reason}`);
-	if (process.env.RECORDLY_POSTINSTALL === "1") {
-		console.warn(
-			"[build-nvidia-cuda-compositor] The NVIDIA CUDA compositor is an optional export helper; continuing without it.",
+	if (requireHelper) {
+		console.error(
+			"[build-nvidia-cuda-compositor] No bundled helper is available; install CUDA Toolkit + NVIDIA Video Codec SDK or provide a staged helper.",
 		);
-		process.exit(0);
+		process.exit(1);
 	}
-
-	console.error(
-		"[build-nvidia-cuda-compositor] No bundled helper is available; install CUDA Toolkit + NVIDIA Video Codec SDK or provide a staged helper.",
+	console.warn(
+		"[build-nvidia-cuda-compositor] The NVIDIA CUDA compositor is an optional export helper; continuing without it. Set RECORDLY_REQUIRE_NVIDIA_HELPER=1 to make this a build error.",
 	);
-	process.exit(1);
+	process.exit(0);
 }
 
 function findCmake() {

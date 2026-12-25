@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { buildPinnedFfmpeg, withPinnedFfmpegWorkspace } from "./build-pinned-ffmpeg.mjs";
+import {
+	buildPinnedFfmpeg,
+	supportsPinnedBuild,
+	withPinnedFfmpegWorkspace,
+} from "./build-pinned-ffmpeg.mjs";
 import { assertFfmpegSourceClearance } from "./ffmpeg-source-clearance.mjs";
 import { peContentHash } from "./pe-content-hash.mjs";
 
@@ -56,8 +60,24 @@ async function install(work) {
 	);
 }
 
+function hasVerifiedPinnedBuild() {
+	if (!supportsPinnedBuild(platform, arch)) return false;
+	try {
+		assertFfmpegSourceClearance({ platform, arch, ffmpeg, ffprobe, sources });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 try {
-	await withPinnedFfmpegWorkspace(install);
+	if (hasVerifiedPinnedBuild()) {
+		console.log(
+			`[ffmpeg-source] Existing pinned FFmpeg build and sources verified for ${platform}/${arch}; skipping rebuild.`,
+		);
+	} else {
+		await withPinnedFfmpegWorkspace(install);
+	}
 } catch (error) {
 	console.error(`[ffmpeg-source] ${error.message}`);
 	process.exitCode = 1;

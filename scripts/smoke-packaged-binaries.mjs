@@ -178,13 +178,6 @@ function getExpectedNativeHelperFiles(archTag) {
 			{ name: "whisper-cli.exe", label: "Whisper CLI runtime", executable: true },
 			{ name: "whisper-runtime.json", label: "Whisper runtime manifest" },
 		];
-		if (archTag === "win32-x64" && process.env.RECORDLY_ALLOW_MISSING_NVIDIA_HELPER !== "1") {
-			helpers.push({
-				name: "recordly-nvidia-cuda-compositor.exe",
-				label: "NVIDIA CUDA compositor helper",
-				executable: true,
-			});
-		}
 		return helpers;
 	}
 
@@ -305,6 +298,22 @@ function verifyNativeHelpers(unpackedRoot) {
 					executable: expectedFile.executable,
 				},
 			);
+		}
+
+		if (archTag === "win32-x64") {
+			const nvidiaHelper = path.join(archDir, "recordly-nvidia-cuda-compositor.exe");
+			const requireNvidia =
+				process.env.RECORDLY_REQUIRE_NVIDIA_HELPER === "1" &&
+				process.env.RECORDLY_ALLOW_MISSING_NVIDIA_HELPER !== "1";
+			if (existsSync(nvidiaHelper) || requireNvidia) {
+				assertFile(nvidiaHelper, `NVIDIA CUDA compositor helper (${archTag})`, {
+					executable: true,
+				});
+			} else {
+				console.warn(
+					`[packaged-smoke] NVIDIA CUDA compositor helper is not bundled (${archTag}); continuing without the optional CUDA export path. Set RECORDLY_REQUIRE_NVIDIA_HELPER=1 to require it.`,
+				);
+			}
 		}
 	}
 }

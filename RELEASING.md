@@ -93,11 +93,12 @@ reporting the repository permissions API as enabled while dispatch returns
 HTTP 422.
 
 Hosted runners produce unsigned artifacts unless signing is configured later.
-The hosted Windows runner does not include NVIDIA's Video Codec SDK, so the
-workflow builds without the optional CUDA compositor (`RECORDLY_POSTINSTALL=1`
-and `RECORDLY_ALLOW_MISSING_NVIDIA_HELPER=1`); the regular GPU export helper is
-still bundled. To shoot a release with the CUDA compositor, run the native
-helpers on a machine with the SDK installed.
+The NVIDIA CUDA compositor is an optional export helper: builds and packaged
+smoke tests skip it with a warning when CUDA Toolkit + NVIDIA Video Codec SDK
+are not available (including on GitHub hosted Windows runners and default local
+builds). The regular GPU export helper is still bundled. Set
+`RECORDLY_REQUIRE_NVIDIA_HELPER=1` to make a missing CUDA compositor a build or
+smoke-test error; stage the SDK on the machine to include it.
 
 To build locally on the matching OS instead:
 
@@ -106,6 +107,15 @@ npm run build:win      # Windows
 npm run build:mac      # macOS
 npm run build:linux    # Linux
 ```
+
+`build:win` and `build:linux` run `build:ffmpeg-source` first: it verifies an
+existing pinned FFmpeg/FFprobe build and corresponding sources and skips the
+compile when they are already present. On Windows the first run needs an MSYS2
+UCRT64 toolchain (set `RECORDLY_MSYS2_ROOT` if it is not at `C:/msys64`) with
+`make`, `diffutils`, `perl`, `mingw-w64-ucrt-x86_64-gcc`,
+`mingw-w64-ucrt-x86_64-nasm` and `mingw-w64-ucrt-x86_64-pkgconf`; the GitHub
+workflow installs the same packages. On Linux install `build-essential`,
+`binutils`, `diffutils`, `nasm`, `perl`, `pkg-config` and `zsync`.
 
 The `publish` target in `electron-builder.json5` points at
 `StarkDroid/Recordly`, so update metadata (`latest.yml`, `latest-mac.yml`,

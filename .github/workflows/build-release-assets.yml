@@ -121,9 +121,10 @@ jobs:
       - name: Build Windows app
         shell: pwsh
         env:
-          # GitHub-hosted runners do not ship NVIDIA's Video Codec SDK. Skip the
-          # optional CUDA compositor here; other GPU export paths remain bundled.
+          # Hosted runners have no NVIDIA Video Codec SDK. These aliases keep
+          # older release tags' optional-helper checks working too.
           RECORDLY_POSTINSTALL: "1"
+          RECORDLY_ALLOW_MISSING_NVIDIA_HELPER: "1"
         run: |
           npm run build:platform-native-helpers
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
