@@ -87,6 +87,11 @@ dispatch the workflow manually for the release tag:
 gh workflow run build-release-assets.yml -f tag_name=v2.1.0 --repo StarkDroid/Recordly
 ```
 
+If the fork's Actions tab shows a banner that Actions are disabled, re-enable
+them there first. GitHub disables Actions on idle or new forks and keeps
+reporting the repository permissions API as enabled while dispatch returns
+HTTP 422.
+
 Hosted runners produce unsigned artifacts unless signing is configured later.
 The hosted Windows runner does not include NVIDIA's Video Codec SDK, so the
 workflow builds without the optional CUDA compositor (`RECORDLY_POSTINSTALL=1`
