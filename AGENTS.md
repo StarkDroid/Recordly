@@ -142,8 +142,10 @@ run `git rm -r --cached electron/native/bin` if a merge reintroduces them.
 - Push finished work to `fork` (`main` and active `feat/*` branches only).
 - Merged PRs into `main` or `feat/local-production` are released automatically
   by `.github/workflows/release-on-merge.yml`, which batches every merged PR not
-  yet behind a release tag. Label the PR `release:major`, `release:minor` or
-  `release:patch` when the title alone does not describe the bump. The PR title
-  and description feed the grouped changelog and GitHub release notes. A failed
-  or missed release is caught up by the next merge or a manual
-  `workflow_dispatch` / `npm run release`.
+  yet behind a release tag and then calls `.github/workflows/build-release-assets.yml`
+  to build and attach platform installers. Label the PR `release:major`,
+  `release:minor` or `release:patch` when the title alone does not describe the
+  bump. The PR title and description feed the grouped changelog and GitHub
+  release notes. A failed or missed release is caught up by the next merge or a
+  manual `workflow_dispatch` / `npm run release`; a failed asset build can be
+  retried by dispatching `Build release assets` for the release tag.

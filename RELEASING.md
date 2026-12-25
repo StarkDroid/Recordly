@@ -75,8 +75,26 @@ merged PRs, equivalent to dispatching `Release on merge` manually.
 
 ## Building installers
 
-Releases only create the tag, changelog and GitHub release. Build platform
-installers on the matching OS and upload them to the release:
+Every new release also dispatches `Build release assets`
+(`.github/workflows/build-release-assets.yml`) as a reusable workflow. It
+builds Windows x64, Linux x64, macOS x64 and macOS arm64 on matching GitHub
+hosted runners, then attaches the installers, archives, update metadata
+(`latest.yml`, `latest-linux.yml`, merged `latest-mac.yml`), FFmpeg source
+archives and checksums to the GitHub release. If a build job fails, rerun it or
+dispatch the workflow manually for the release tag:
+
+```bash
+gh workflow run build-release-assets.yml -f tag_name=v2.1.0 --repo StarkDroid/Recordly
+```
+
+Hosted runners produce unsigned artifacts unless signing is configured later.
+The hosted Windows runner does not include NVIDIA's Video Codec SDK, so the
+workflow builds without the optional CUDA compositor (`RECORDLY_POSTINSTALL=1`
+and `RECORDLY_ALLOW_MISSING_NVIDIA_HELPER=1`); the regular GPU export helper is
+still bundled. To shoot a release with the CUDA compositor, run the native
+helpers on a machine with the SDK installed.
+
+To build locally on the matching OS instead:
 
 ```bash
 npm run build:win      # Windows

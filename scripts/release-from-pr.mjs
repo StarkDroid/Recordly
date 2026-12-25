@@ -343,6 +343,13 @@ function releaseDate() {
 	return `${now.getFullYear()}-${month}-${day}`;
 }
 
+function writeGithubOutput(values) {
+	const outputFile = process.env.GITHUB_OUTPUT;
+	if (!outputFile) return;
+	const lines = Object.entries(values).map(([key, value]) => `${key}=${value}`);
+	fs.appendFileSync(outputFile, `${lines.join("\n")}\n`, "utf8");
+}
+
 function updateManifests(version) {
 	const packageFile = path.join(ROOT, "package.json");
 	const manifest = JSON.parse(fs.readFileSync(packageFile, "utf8"));
@@ -382,6 +389,7 @@ async function main() {
 	} else {
 		prs = resolveUnreleasedPrs({ repo, branch });
 		if (prs.length === 0) {
+			writeGithubOutput({ released: "false", tag: "" });
 			console.log(`No unreleased merged pull requests on ${branch}.`);
 			return;
 		}
@@ -435,6 +443,7 @@ async function main() {
 			{ stdio: "inherit" },
 		);
 	}
+	writeGithubOutput({ released: "true", tag });
 	console.log(`\nReleased ${tag} on ${repo}.`);
 }
 

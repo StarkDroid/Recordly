@@ -21,6 +21,9 @@ concurrency:
 jobs:
   release:
     name: Version, changelog and GitHub release
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+      tag: ${{ steps.release.outputs.tag }}
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.merged == true &&
@@ -48,7 +51,17 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Release unreleased pull requests
+        id: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_BUMP: ${{ inputs.bump }}
         run: node scripts/release-from-pr.mjs ${RELEASE_BUMP:+--bump "$RELEASE_BUMP"}
+
+  build-release-assets:
+    name: Build and attach installers
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    uses: ./.github/workflows/build-release-assets.yml
+    with:
+      tag_name: ${{ needs.release.outputs.tag }}
+    secrets: inherit

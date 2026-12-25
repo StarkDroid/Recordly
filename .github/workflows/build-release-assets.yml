@@ -1,0 +1,519 @@
+name: Build release assets
+
+on:
+  workflow_call:
+    inputs:
+      tag_name:
+        description: Release tag to build and attach assets to
+        required: true
+        type: string
+      source_ref:
+        description: Optional source ref to build when its package.json matches tag_name
+        required: false
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Release tag to build and attach assets to (for example v2.1.0)
+        required: true
+        type: string
+      source_ref:
+        description: Optional source ref to build instead of the tag (package.json version must still match)
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-assets-${{ inputs.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Validate release tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag_name: ${{ steps.prepare.outputs.tag_name }}
+      version: ${{ steps.prepare.outputs.version }}
+      source_sha: ${{ steps.prepare.outputs.source_sha }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || inputs.tag_name }}
+          fetch-depth: 0
+
+      - name: Validate tag and GitHub release
+        id: prepare
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAG_NAME" ]; then
+            echo "A release tag is required." >&2
+            exit 1
+          fi
+          VERSION="${TAG_NAME#v}"
+          PACKAGE_VERSION=$(node -p "require('./package.json').version")
+          if [ "$PACKAGE_VERSION" != "$VERSION" ]; then
+            echo "Release tag version ($VERSION) does not match package.json version ($PACKAGE_VERSION)." >&2
+            exit 1
+          fi
+          gh release view "$TAG_NAME" --repo "${{ github.repository }}" >/dev/null
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build-windows-x64:
+    name: Build Windows x64
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Set up Windows FFmpeg compiler
+        uses: msys2/setup-msys2@v2
+        id: ffmpeg-msys2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make
+            diffutils
+            perl
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-pkgconf
+
+      - name: Build FFmpeg and FFprobe from pinned source
+        env:
+          RECORDLY_MSYS2_ROOT: ${{ steps.ffmpeg-msys2.outputs.msys2-location }}
+        run: npm run build:ffmpeg-source
+
+      - name: Install app dependencies
+        run: npx electron-builder install-app-deps
+
+      - name: Build Windows app
+        shell: pwsh
+        env:
+          # GitHub-hosted runners do not ship NVIDIA's Video Codec SDK. Skip the
+          # optional CUDA compositor here; other GPU export paths remain bundled.
+          RECORDLY_POSTINSTALL: "1"
+        run: |
+          npm run build:platform-native-helpers
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx tsc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx vite build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run normalize:electron-main-cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run smoke:electron-main-cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx electron-builder --win dir nsis zip --x64 --publish never
+
+      - name: Smoke test the extracted Windows x64 ZIP
+        shell: pwsh
+        env:
+          RECORDLY_ALLOW_MISSING_NVIDIA_HELPER: "1"
+        run: |
+          $env:RECORDLY_RELEASE_DIR = 'release/zip-smoke'
+          New-Item -ItemType Directory -Path $env:RECORDLY_RELEASE_DIR -Force | Out-Null
+          tar -xf release/Recordly-windows-x64.zip -C $env:RECORDLY_RELEASE_DIR
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run smoke:packaged-binaries
+
+      - name: Archive corresponding FFmpeg source
+        run: tar -a -cf release/Recordly-windows-x64-ffmpeg-source.zip -C node_modules/ffmpeg-static/ffmpeg.exe.sources .
+
+      - name: Generate Windows x64 artifact checksums
+        run: npm run checksums:release -- SHA256SUMS-windows-x64.txt
+
+      - name: Upload Windows x64 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-release
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest*.yml
+            release/Recordly-windows-x64.zip
+            release/*-ffmpeg-source.zip
+            release/SHA256SUMS*.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  build-linux-x64:
+    name: Build Linux x64
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      RECORDLY_APPIMAGE_DELTA: "1"
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential binutils diffutils nasm perl pkg-config zsync \
+            libx11-dev libxt-dev libxtst-dev libxkbfile-dev libxi-dev \
+            libxrandr-dev libxinerama-dev libpipewire-0.3-dev libspa-0.2-dev \
+            libclang-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build FFmpeg and FFprobe from pinned source
+        run: npm run build:ffmpeg-source
+
+      - name: Remove stale uiohook build output
+        run: rm -rf node_modules/uiohook-napi/build
+
+      - name: Install app dependencies
+        run: npx electron-builder install-app-deps
+
+      - name: Build Linux app
+        run: |
+          npm run build:platform-native-helpers
+          npx tsc
+          npx vite build
+          npm run normalize:electron-main-cjs
+          npm run smoke:electron-main-cjs
+          npx electron-builder --linux dir AppImage --x64 --publish never
+          test -s release/Recordly-linux-x64.AppImage.zsync
+
+      - name: Smoke test packaged Linux paths
+        run: npm run smoke:packaged-binaries
+
+      - name: Archive corresponding FFmpeg source
+        working-directory: node_modules/ffmpeg-static/ffmpeg.sources
+        run: zip -qr ../../../release/Recordly-linux-x64-ffmpeg-source.zip .
+
+      - name: Generate Linux x64 artifact checksums
+        run: npm run checksums:release -- SHA256SUMS-linux-x64.txt
+
+      - name: Upload Linux x64 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-release
+          path: |
+            release/*.AppImage
+            release/*.AppImage.zsync
+            release/*.blockmap
+            release/latest-linux.yml
+            release/*-ffmpeg-source.zip
+            release/SHA256SUMS*.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  build-macos:
+    name: Build macOS ${{ matrix.arch }}
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            arch_tag: darwin-x64
+            runner: macos-26-intel
+          - arch: arm64
+            arch_tag: darwin-arm64
+            runner: macos-26
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install bundled FFmpeg binary
+        run: node scripts/install-ffmpeg-static.mjs
+
+      - name: Install app dependencies
+        run: npx electron-builder install-app-deps
+
+      - name: Build macOS app
+        run: |
+          npm run build:platform-native-helpers
+          npx tsc
+          npx vite build
+          npm run normalize:electron-main-cjs
+          npm run smoke:electron-main-cjs
+          npx electron-builder --mac dir dmg zip --${{ matrix.arch }} --publish never
+
+      - name: Smoke test packaged macOS paths
+        env:
+          PACKAGED_SMOKE_ARCH_TAGS: ${{ matrix.arch_tag }}
+        run: npm run smoke:packaged-binaries
+
+      - name: Generate macOS ${{ matrix.arch }} artifact checksums
+        run: npm run checksums:release -- SHA256SUMS-macos-${{ matrix.arch }}.txt
+
+      - name: Upload macOS ${{ matrix.arch }} artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}-release
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.blockmap
+            release/latest-mac.yml
+            release/SHA256SUMS*.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  merge-macos-metadata:
+    name: Merge macOS update metadata
+    needs:
+      - prepare
+      - build-macos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download macOS x64 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-x64-release
+          path: release-assets/macos-x64
+
+      - name: Download macOS arm64 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-arm64-release
+          path: release-assets/macos-arm64
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyYAML
+        run: python -m pip install pyyaml
+
+      - name: Merge latest-mac.yml
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets/merged
+          python <<'PY'
+          from pathlib import Path
+          import yaml
+
+          x64 = yaml.safe_load(Path("release-assets/macos-x64/latest-mac.yml").read_text())
+          arm64 = yaml.safe_load(Path("release-assets/macos-arm64/latest-mac.yml").read_text())
+
+          files = []
+          seen = set()
+          for info in (x64, arm64):
+              for entry in info.get("files", []):
+                  url = entry.get("url")
+                  if url and url not in seen:
+                      seen.add(url)
+                      files.append(entry)
+
+          if not files:
+              raise SystemExit("No macOS update files found to merge.")
+
+          preferred = next((item for item in files if "x64" in item.get("url", "")), files[0])
+          merged = dict(x64)
+          merged["files"] = files
+          merged["path"] = preferred.get("url", merged.get("path"))
+          merged["sha512"] = preferred.get("sha512", merged.get("sha512"))
+          if not merged.get("releaseDate") and arm64.get("releaseDate"):
+              merged["releaseDate"] = arm64["releaseDate"]
+
+          Path("release-assets/merged/latest-mac.yml").write_text(
+              yaml.safe_dump(merged, sort_keys=False)
+          )
+          PY
+
+      - name: Upload merged macOS metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-merged-metadata
+          path: release-assets/merged/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-assets:
+    name: Attach assets to release
+    needs:
+      - prepare
+      - build-windows-x64
+      - build-linux-x64
+      - build-macos
+      - merge-macos-metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download Windows x64 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-release
+          path: release-assets/windows-x64
+
+      - name: Download Linux x64 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-x64-release
+          path: release-assets/linux-x64
+
+      - name: Download macOS x64 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-x64-release
+          path: release-assets/macos-x64
+
+      - name: Download macOS arm64 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-arm64-release
+          path: release-assets/macos-arm64
+
+      - name: Download merged macOS metadata
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-merged-metadata
+          path: release-assets/macos-merged
+
+      - name: Stage release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p release-assets/upload
+
+          required_metadata=(
+            release-assets/windows-x64/latest.yml
+            release-assets/linux-x64/latest-linux.yml
+            release-assets/macos-merged/latest-mac.yml
+          )
+          for file in "${required_metadata[@]}"; do
+            if [ ! -f "$file" ]; then
+              echo "Required update metadata is missing: $file" >&2
+              exit 1
+            fi
+          done
+
+          assets=(
+            release-assets/windows-x64/*.exe
+            release-assets/windows-x64/*.blockmap
+            release-assets/windows-x64/Recordly-windows-x64.zip
+            release-assets/windows-x64/*-ffmpeg-source.zip
+            release-assets/windows-x64/SHA256SUMS*.txt
+            release-assets/linux-x64/*.AppImage
+            release-assets/linux-x64/*.AppImage.zsync
+            release-assets/linux-x64/*.blockmap
+            release-assets/linux-x64/*-ffmpeg-source.zip
+            release-assets/linux-x64/SHA256SUMS*.txt
+            release-assets/macos-x64/*.dmg
+            release-assets/macos-x64/*.zip
+            release-assets/macos-x64/*.blockmap
+            release-assets/macos-x64/SHA256SUMS*.txt
+            release-assets/macos-arm64/*.dmg
+            release-assets/macos-arm64/*.zip
+            release-assets/macos-arm64/*.blockmap
+            release-assets/macos-arm64/SHA256SUMS*.txt
+            "${required_metadata[@]}"
+          )
+
+          for file in "${assets[@]}"; do
+            name="$(basename "$file")"
+            target="release-assets/upload/$name"
+            if [ -e "$target" ]; then
+              echo "Duplicate release asset name: $name" >&2
+              exit 1
+            fi
+            cp "$file" "$target"
+          done
+
+          cd release-assets/upload
+          for file in *; do
+            if [ "$file" = "SHA256SUMS.txt" ]; then
+              continue
+            fi
+            sha256sum "$file"
+          done | sort -k2,2 > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Upload assets to GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(release-assets/upload/*)
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo "No release assets found to upload." >&2
+            exit 1
+          fi
+          gh release upload "$TAG_NAME" "${assets[@]}" \
+            --repo "${{ github.repository }}" \
+            --clobber
