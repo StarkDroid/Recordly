@@ -62,9 +62,9 @@ integrating a PR, and deleted afterwards.
   (`trackIndex`): new zooms take the lowest free lane, higher lanes win when
   lanes overlap, and connected pans only chain within a lane.
 - Own the release pipeline: no upstream contribution templates or package-manager
-  workflows. Every merged PR becomes a release with a generated semver version,
-  a `CHANGELOG.md` entry built from the PR description, and a matching GitHub
-  release (see `RELEASING.md`).
+  workflows. Each release collects every merged PR not yet covered by a release
+  tag, bumps semver across the batch, groups the PR titles and descriptions into
+  `CHANGELOG.md`, and creates a matching GitHub release (see `RELEASING.md`).
 
 ## Local mode
 
@@ -108,7 +108,8 @@ npm run dev            # Vite dev server for the renderer
 npm run typecheck      # tsc --noEmit (must pass after every merge)
 npm test               # Vitest suite
 npm run lint           # Biome
-npm run release -- --pr <n>  # Version bump + changelog + tag + GitHub release
+npm run release -- --dry-run  # Preview pending PRs, version and changelog entry
+npm run release        # Release all merged PRs not yet covered by a tag
 npm run build:win      # Full Windows build (rebuilds native helpers, then packages)
 ```
 
@@ -140,6 +141,9 @@ run `git rm -r --cached electron/native/bin` if a merge reintroduces them.
   integration fallout, and update this file if the shape of the project changes.
 - Push finished work to `fork` (`main` and active `feat/*` branches only).
 - Merged PRs into `main` or `feat/local-production` are released automatically
-  by `.github/workflows/release-on-merge.yml`. Label the PR `release:major`,
-  `release:minor` or `release:patch` when the title alone does not describe the
-  bump. The PR description becomes the changelog and GitHub release notes.
+  by `.github/workflows/release-on-merge.yml`, which batches every merged PR not
+  yet behind a release tag. Label the PR `release:major`, `release:minor` or
+  `release:patch` when the title alone does not describe the bump. The PR title
+  and description feed the grouped changelog and GitHub release notes. A failed
+  or missed release is caught up by the next merge or a manual
+  `workflow_dispatch` / `npm run release`.

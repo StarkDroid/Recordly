@@ -1,11 +1,33 @@
 # Releasing Recordly
 
-This fork releases from its own repository (`StarkDroid/Recordly`). Each merged
-pull request becomes a release; there is no separate manual version bump.
+This fork releases from its own repository (`StarkDroid/Recordly`). Each
+release bundles every merged pull request that is not yet covered by an earlier
+release tag, so a missed or failed run is recovered by the next one. There is no
+separate manual version bump.
+
+## Workflow
+
+`.github/workflows/release-on-merge.yml` runs when a PR is merged into `main`
+(or `feat/local-production`). It checks out the base branch and runs
+`scripts/release-from-pr.mjs`, which:
+
+1. Finds the latest reachable `vX.Y.Z` release tag.
+2. Collects merged PRs on the current branch whose merge commit is not in that
+   tag, excluding PRs labeled `skip-release`.
+3. Releases them together under one version: bumps `package.json` and
+   `package-lock.json`, prepends a grouped `CHANGELOG.md` entry, commits
+   `chore(release): vX.Y.Z`, tags `vX.Y.Z`, pushes the branch and tag, and
+   creates the GitHub release with the grouped notes.
+
+If there are no unreleased merged PRs, the script exits without changes, so the
+next merge (or a manual `workflow_dispatch` run from the Actions tab) is always
+safe. The workflow also accepts an optional `bump` input (`patch`, `minor` or
+`major`) when dispatched manually.
 
 ## Versioning
 
-`scripts/release-from-pr.mjs` reads the merged PR and decides the semver bump:
+The bump is the highest bump across all PRs in the release (`major` > `minor` >
+`patch`). For each PR:
 
 1. An explicit label wins: `release:major`, `release:minor`, `release:patch`
    (plain `major` / `minor` / `patch`, or any label containing `breaking` for a
@@ -15,33 +37,41 @@ pull request becomes a release; there is no separate manual version bump.
    **minor**, everything else is **patch**.
 3. A patch on a prerelease finalizes it: `2.0.0-beta.3` + patch becomes `2.0.0`.
 
-A PR labeled `skip-release` does not release at all: the `Release on merge`
-workflow skips it. Use it for upstream syncs and other mechanical merges.
+A PR labeled `skip-release` is never released and never appears in the
+changelog. The workflow skips it and unreleased scans ignore it, so use that
+label for upstream syncs and other mechanical merges. A merged PR without that
+label that was not released (failed workflow, direct merge, no CI) is picked up
+by the next release automatically.
 
 The version lives in `package.json` (and `package-lock.json`). The app reads it
 through Electron's `app.getVersion()`, so the in-app version, installer names and
 update metadata all follow the released tag.
 
-## What a release does
+## Changelog format
 
-`npm run release -- --pr <number>` (or the `Release on merge` workflow, which runs
-automatically when a PR is merged into `main` or `feat/local-production`):
+Entries in `CHANGELOG.md` are grouped by PR title type (`Features`, `Fixes`,
+`Performance`, `Refactoring`, `Build`, `Maintenance`, `Documentation`, `Tests`,
+and `Changes` for everything else), newest release first. Each PR gets a heading
+with its cleaned title and link, followed by its PR description (headings
+demoted to stay nested). The same grouped content becomes the GitHub release
+notes, followed by the version and PR links. The PR title and description remain
+the source of truth, so write both clearly before merging.
 
-- prepends the PR description to `CHANGELOG.md` under `## vX.Y.Z - YYYY-MM-DD`,
-- bumps `package.json` / `package-lock.json`,
-- commits `chore(release): vX.Y.Z`, tags `vX.Y.Z`, and pushes the branch and tag,
-- creates the GitHub release titled `vX.Y.Z` with the PR description as its notes.
+## Manual release
 
-Useful options:
+Run from an up-to-date `main` with a clean working tree:
 
 ```bash
-npm run release -- --pr 42 --dry-run          # print version and changelog entry
-npm run release -- --pr 42 --bump minor       # force a bump
-npm run release -- --pr 42 --draft --no-push  # local commit + tag only
+npm run release -- --dry-run          # print pending PRs, version and changelog entry
+npm run release                       # release every unreleased merged PR
+npm run release -- --pr 42            # release one specific merged PR only
+npm run release -- --pr 42 --bump minor
+npm run release -- --dry-run --bump major
+npm run release -- --draft --no-push  # local commit + tag only
 ```
 
-A PR without labels and a non-conventional title is a patch release. Label the
-PR before merging if it deserves a minor or major bump.
+`npm run release` without arguments is the recovery command for unreleased
+merged PRs, equivalent to dispatching `Release on merge` manually.
 
 ## Building installers
 
