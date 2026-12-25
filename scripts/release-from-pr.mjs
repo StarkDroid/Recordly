@@ -343,6 +343,20 @@ function releaseDate() {
 	return `${now.getFullYear()}-${month}-${day}`;
 }
 
+function updateManifests(version) {
+	const packageFile = path.join(ROOT, "package.json");
+	const manifest = JSON.parse(fs.readFileSync(packageFile, "utf8"));
+	manifest.version = version;
+	fs.writeFileSync(packageFile, `${JSON.stringify(manifest, null, "\t")}\n`, "utf8");
+
+	const lockFile = path.join(ROOT, "package-lock.json");
+	if (!fs.existsSync(lockFile)) return;
+	const lock = JSON.parse(fs.readFileSync(lockFile, "utf8"));
+	lock.version = version;
+	if (lock.packages?.[""]) lock.packages[""].version = version;
+	fs.writeFileSync(lockFile, `${JSON.stringify(lock, null, "\t")}\n`, "utf8");
+}
+
 function updateChangelog(entry) {
 	const file = path.join(ROOT, "CHANGELOG.md");
 	const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
@@ -392,11 +406,7 @@ async function main() {
 
 	if (args.dryRun) return;
 
-	run(
-		process.platform === "win32" ? "npm.cmd" : "npm",
-		["version", version, "--no-git-tag-version", "--allow-same-version"],
-		{ stdio: "inherit" },
-	);
+	updateManifests(version);
 	updateChangelog(entry);
 	run("git", ["add", "package.json", "package-lock.json", "CHANGELOG.md"]);
 	const commitBody = prs.map((pr) => `- ${pr.title} (#${pr.number})`).join("\n");
