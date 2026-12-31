@@ -211,6 +211,7 @@ export function useEditorProjectController(input: Input) {
 		setDuration: input.setDuration,
 		applyLoadedProject: lifecycle.applyLoadedProject,
 		openUnsavedChangesDialog: lifecycle.openUnsavedChangesDialog,
+		discardRecording: saveActions.discardRecording,
 		saveProject: saveActions.saveProject,
 		refreshProjectLibrary: input.refreshProjectLibrary,
 		resetSourceScopedEditorState: lifecycle.resetSourceScopedEditorState,

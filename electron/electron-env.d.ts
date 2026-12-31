@@ -1055,6 +1055,8 @@ interface Window {
 		findDuplicateRecordingSources: () => Promise<
 			import("../src/types/recordingLibrary").LibraryResult<string[][]>
 		>;
+		setRecordingSidecarsPending: (file: string, pending: boolean) => void;
+		resolveRecordingTake: (file: string) => Promise<string | null>;
 		listRecordings: (
 			includeSources?: boolean,
 		) => Promise<
@@ -1203,7 +1205,11 @@ interface Window {
 		}>;
 		trashProjectFiles: (
 			paths: string[],
-			options?: { includeSources?: boolean; protectedSources?: string[] },
+			options?: {
+				includeSources?: boolean;
+				protectedSources?: string[];
+				requiredSource?: string;
+			},
 		) => Promise<{
 			success: boolean;
 			deleted: string[];
