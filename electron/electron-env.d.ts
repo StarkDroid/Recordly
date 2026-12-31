@@ -1486,9 +1486,11 @@ interface Window {
 			success: boolean;
 			microphoneEnabled: boolean;
 			microphoneDeviceId?: string;
+			microphoneDeviceLabel?: string;
 			systemAudioEnabled: boolean;
 			webcamEnabled: boolean;
 			webcamDeviceId?: string;
+			webcamDeviceLabel?: string;
 			floatingWebcamPreviewVisible: boolean;
 		}>;
 		getRecordingAudioLabConfig: () => Promise<{
@@ -1498,9 +1500,11 @@ interface Window {
 		setRecordingPreferences: (prefs: {
 			microphoneEnabled?: boolean;
 			microphoneDeviceId?: string;
+			microphoneDeviceLabel?: string;
 			systemAudioEnabled?: boolean;
 			webcamEnabled?: boolean;
 			webcamDeviceId?: string;
+			webcamDeviceLabel?: string;
 			floatingWebcamPreviewVisible?: boolean;
 		}) => Promise<{ success: boolean; error?: string }>;
 		/** Countdown timer before recording */
