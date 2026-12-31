@@ -1,3 +1,10 @@
+import {
+	getIOSCaptureController,
+	interruptIOSCapture,
+	shutdownIOSCapture,
+} from "./ipc/register/iosCapture";
+import { hasPendingIOSWebcams } from "./ipc/recording/ios/webcam";
+import { getRecordingLease } from "./ipc/recording/recordingLease";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -10,6 +17,7 @@ import {
 	ipcMain,
 	Menu,
 	nativeImage,
+	powerMonitor,
 	screen,
 	session,
 	shell,
@@ -17,6 +25,7 @@ import {
 	Tray,
 } from "electron";
 import { LOCAL_MODE } from "../src/lib/localMode";
+import { appIconFilename, watchChristmasIcons } from "../src/shared/appIcon";
 import { hasCompletedOnboarding } from "../src/shared/onboarding";
 import { isDemoSession } from "./agentDemo";
 import { activateFromDesktopIcon } from "./appActivation";
@@ -24,6 +33,7 @@ import { createAppLinkRelay, findActivationLink, shouldForwardPlainLaunch } from
 import { initializeInstanceSession, RECORDINGS_DIR, usesPrimaryInstanceSession } from "./appPaths";
 import { readAppSetting, writeAppSetting } from "./appSettingsStore";
 import { createAuthCallbackController } from "./authCallback";
+import { parseCliRenderArgs, runCliRender } from "./cli-render";
 import { showCursor } from "./cursorHider";
 import {
 	desktopPresenceNeedsTray,
@@ -77,9 +87,11 @@ import { shouldGrantDisplayCapture, shouldGrantMediaPermission } from "./permiss
 import { createReleaseVersionCatalog } from "./releaseVersions";
 import { ensurePackagedRendererServer, getPackagedRendererBaseUrl } from "./rendererServer";
 import { createSaveBeforeCloseController } from "./saveBeforeClose";
+import { syncStartMenuIcon } from "./startMenuIcon";
 import { isTrustedRenderer } from "./trustedRenderer";
 import { getUpdatePresentation } from "./updatePresentation";
 import {
+	cancelUpdateRestart,
 	checkForAppUpdates,
 	checkForUpdatesFromMenu,
 	deferUpdateReminder,
@@ -131,7 +143,7 @@ const IS_SMOKE_EXPORT = process.env.RECORDLY_SMOKE_EXPORT === "1";
 let startupWindowsReady = false;
 let firstRunIntroStarted = false;
 let devOnboardingShown = false;
-initializeInstanceSession();
+const deferForUpdate = initializeInstanceSession();
 
 function ignoreBrokenConsolePipe(stream: NodeJS.WritableStream | undefined) {
 	stream?.on("error", (error: NodeJS.ErrnoException) => {
@@ -310,6 +322,7 @@ const exportingRenderers = new Set<number>();
 const observedExportRenderers = new WeakSet<Electron.WebContents>();
 let isForceClosing = false;
 let isAppQuitting = false;
+let iosQuitState: "idle" | "waiting" | "ready" = "idle";
 let isCreatingMainWindow = false;
 let isCreatingEditorWindow = false;
 // Multiple app instances are supported. Recording handlers acquire the OS
@@ -456,9 +469,10 @@ function getExistingEditorWindow(): BrowserWindow | null {
 let defaultTrayIcon: ReturnType<typeof getTrayIcon> | null = null;
 let recordingTrayIcon: ReturnType<typeof getTrayIcon> | null = null;
 
-function getPlatformAppIconFilename(size: 32 | 128 | 512) {
-	const baseName = process.platform === "darwin" ? "recordlymac" : "recordly";
-	return `app-icons/${baseName}-${size}.png`;
+let christmasIcon = false;
+
+function getPlatformAppIconFilename(size: 32 | 512) {
+	return `app-icons/${appIconFilename(process.platform, christmasIcon, size)}`;
 }
 
 function getDefaultTrayIcon() {
@@ -890,16 +904,46 @@ function getTrayIcon(filename: string) {
 	});
 }
 
-function syncDockIcon() {
-	// Packaged builds use the system-rendered Icon Composer asset in the app bundle.
-	if (process.platform !== "darwin" || app.isPackaged || !app.dock) {
+function syncDockIcon(restore = false) {
+	if (!app.dock) return;
+	if (app.isPackaged && !christmasIcon) {
+		// An empty image clears the AppKit override, restoring the bundle's Icon Composer asset.
+		if (restore) app.dock.setIcon(nativeImage.createEmpty());
 		return;
 	}
+	const icon = getAppImage(getPlatformAppIconFilename(512));
+	if (!icon.isEmpty()) app.dock.setIcon(icon);
+}
 
-	const dockIcon = getAppImage(getPlatformAppIconFilename(512));
-	if (!dockIcon.isEmpty()) {
-		app.dock.setIcon(dockIcon);
+function installSeasonalIcons() {
+	let windowIcon: Electron.NativeImage | undefined;
+	if (process.platform !== "darwin") {
+		app.on("browser-window-created", (_, win) => {
+			if (christmasIcon && windowIcon && !windowIcon.isEmpty()) win.setIcon(windowIcon);
+		});
 	}
+	const watcher = watchChristmasIcons((christmas) => {
+		const restore = christmasIcon && !christmas;
+		christmasIcon = christmas;
+		syncStartMenuIcon(christmas);
+		defaultTrayIcon = null;
+		if (tray && !desktopRecordingActive) tray.setImage(getDefaultTrayIcon());
+		if (process.platform === "darwin") {
+			syncDockIcon(restore);
+		} else if (christmas || restore) {
+			windowIcon = getAppImage(getPlatformAppIconFilename(512));
+			if (!windowIcon.isEmpty()) {
+				for (const win of BrowserWindow.getAllWindows()) {
+					if (!win.isDestroyed()) win.setIcon(windowIcon);
+				}
+			}
+		}
+	});
+	powerMonitor.on("resume", watcher.refresh);
+	app.once("quit", () => {
+		watcher.stop();
+		powerMonitor.off("resume", watcher.refresh);
+	});
 }
 
 let notifyAboutUpdateOnOpen = true;
@@ -1270,11 +1314,14 @@ function createEditorWindowWrapper(inactive = false, background = false) {
 		},
 		close: closeAfterSave,
 		cancel: () => {
+			cancelUpdateRestart();
 			isAppQuitting = false;
+			iosQuitState = "idle";
 		},
 	});
 	editorWindow.once("closed", closeSave.dispose);
 	editorWindow.on("close", (event) => {
+		if (finishCliRender) return;
 		if (isForceClosing || !editorHasUnsavedChanges) {
 			if (
 				process.platform === "win32" &&
@@ -1304,10 +1351,24 @@ function createSourceSelectorWindowWrapper() {
 
 // On macOS, applications and their menu bar stay active until the user quits
 // explicitly with Cmd + Q.
-app.on("before-quit", () => {
+app.on("before-quit", (event) => {
+	if (
+		iosQuitState === "waiting" ||
+		(iosQuitState === "idle" &&
+			(getIOSCaptureController()?.getSnapshot().sessionId || hasPendingIOSWebcams()))
+	) {
+		event.preventDefault();
+		if (iosQuitState === "idle") {
+			iosQuitState = "waiting";
+			void shutdownIOSCapture().finally(() => {
+				iosQuitState = "ready";
+				app.quit();
+			});
+		}
+		return;
+	}
 	recordingFocus.stop();
 	isAppQuitting = true;
-	authCallbacks.close();
 	void clearRecordingTrashUndo().catch((error) =>
 		console.warn("Could not clear recording undo cache", error),
 	);
@@ -1317,8 +1378,9 @@ app.on("before-quit", () => {
 });
 
 // "quit" cannot be cancelled (unlike before-quit, which an unsaved editor can
-// cancel), so the activation relay stays available until the app really exits.
+// cancel), so both relays stay available until the app really exits.
 app.on("quit", () => {
+	authCallbacks.close();
 	void appLinks.close();
 });
 
@@ -1326,6 +1388,12 @@ let quitCleanupState: "idle" | "waiting" | "ready" = "idle";
 app.on("will-quit", (event) => {
 	setRecordingZoomShortcutActive(false);
 	setRecordingDrawingShortcutActive(false);
+	// Menu Quit skips window-all-closed. Let the CLI validate its report,
+	// drain streams and set the process exit code before Electron exits.
+	if (finishCliRender) {
+		event.preventDefault();
+		return finishCliRender();
+	}
 	if (quitCleanupState === "ready") return;
 	if (quitCleanupState === "waiting") {
 		event.preventDefault();
@@ -1351,7 +1419,9 @@ app.on("will-quit", (event) => {
 	);
 });
 
+let finishCliRender: (() => void) | undefined;
 app.on("window-all-closed", () => {
+	if (finishCliRender) return finishCliRender();
 	if (IS_SMOKE_EXPORT || process.platform !== "darwin") {
 		app.quit();
 	}
@@ -1393,10 +1463,22 @@ app.whenReady().then(async () => {
 	}
 	const routedStartupAuth = await authCallbacks.routeStartup(startupAuthCallback);
 	if (isAppQuitting) return;
-	if (routedStartupAuth === "forwarded") {
-		// A separate protocol launcher exits only after the exact existing owner
-		// accepted the callback into its private in-memory queue.
+	if (routedStartupAuth === "forwarded" || deferForUpdate) {
+		// An undelivered browser return cannot outlive this launcher. Give
+		// recovery guidance without opening a session in the updating bundle.
+		if (routedStartupAuth === "local" || routedStartupAuth === "unavailable") {
+			dialog.showMessageBoxSync({ type: "info", message: nativeT("retrySignInAfterUpdate") });
+		}
 		app.quit();
+		return;
+	}
+
+	try {
+		const cliArgs = parseCliRenderArgs(process.argv);
+		if (cliArgs) finishCliRender = runCliRender(cliArgs);
+	} catch (error) {
+		console.error("[cli-render]", error);
+		app.exit(1);
 		return;
 	}
 
@@ -1484,7 +1566,7 @@ app.whenReady().then(async () => {
 			}
 		}, 100);
 	});
-	syncDockIcon();
+	installSeasonalIcons();
 	initializeDesktopPresence({
 		refreshDockIcon: syncDockIcon,
 		refreshEntryPoints: refreshTrayPresence,
@@ -1574,7 +1656,7 @@ app.whenReady().then(async () => {
 				`[dev-open-recording] Starting editor for ${process.env.RECORDLY_DEV_OPEN_RECORDING_INPUT}`,
 			);
 		}
-		createEditorWindowWrapper();
+		createEditorWindowWrapper(false, Boolean(finishCliRender));
 		return;
 	}
 
@@ -1602,9 +1684,13 @@ app.whenReady().then(async () => {
 	// via an unsafe cast breaks Electron's internal cursor-constraint
 	// propagation and causes cursor: 'never' from the renderer to be silently
 	// ignored by the native capture pipeline.
+	powerMonitor.on("suspend", () => {
+		void interruptIOSCapture();
+	});
 	session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
 		// Electron accepts null for denial, but its generated Streams type omits it.
 		const respond = callback as (streams: Electron.Streams | null) => void;
+		if (getRecordingLease()?.owner === "ios-device") return respond(null);
 		let video: Awaited<ReturnType<typeof resolveDisplayMediaSource>>;
 		try {
 			const frame = request.frame;

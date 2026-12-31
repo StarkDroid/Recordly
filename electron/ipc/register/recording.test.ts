@@ -1,6 +1,16 @@
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { RECORD_SHORTCUTS_SETTING } from "../../../src/shared/recordingShortcuts";
+import { readAppSettingsStoreWithStatus } from "../../appSettingsStore";
+import { startInteractionCapture } from "../cursor/interaction";
+import { startNativeCursorMonitor } from "../cursor/monitor";
+
+vi.mock("../../appSettingsStore", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../appSettingsStore")>()),
+	readAppSettingsStoreWithStatus: vi.fn(() => ({ success: true, store: {} })),
+}));
+
 const mocks = vi.hoisted(() => ({
 	handlers: new Map<string, (...args: unknown[]) => unknown>(),
 	listeners: new Map<string, (...args: unknown[]) => unknown>(),
@@ -8,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 	acquire: vi.fn(() => true),
 	release: vi.fn(),
 	broadcast: vi.fn(),
+	getWindows: vi.fn(),
 	showCursor: vi.fn(),
 	stopTelemetry: vi.fn(),
 	startTelemetry: vi.fn(),
@@ -29,14 +40,7 @@ vi.mock("electron", () => ({
 		on: (channel: string, listener: (...args: unknown[]) => unknown) =>
 			mocks.listeners.set(channel, listener),
 	},
-	BrowserWindow: {
-		getAllWindows: () => [
-			{
-				isDestroyed: () => false,
-				webContents: { isDestroyed: () => false, send: mocks.broadcast },
-			},
-		],
-	},
+	BrowserWindow: { getAllWindows: mocks.getWindows },
 	dialog: { showMessageBox: vi.fn() },
 	shell: { showItemInFolder: vi.fn(), openExternal: vi.fn() },
 }));
@@ -103,6 +107,23 @@ vi.mock("../recording/linuxPortal", async () => {
 		isLinuxPortalCaptureActive: isLinuxPortalActive,
 	};
 });
+const hyprland = vi.hoisted(() => ({
+	available: vi.fn(() => false),
+	windowMatchesFrame: vi.fn(async () => false),
+}));
+vi.mock("../cursor/linuxWaylandPointer", () => ({
+	isLinuxWaylandPointerCaptureAvailable: hyprland.available,
+	hyprlandWindowMatchesFrame: hyprland.windowMatchesFrame,
+}));
+vi.mock("../utils", async () => {
+	const actual = await vi.importActual<typeof import("../utils")>("../utils");
+	return {
+		...actual,
+		getScreen: () => ({
+			getAllDisplays: () => [{ id: 7, bounds: { width: 1366, height: 768 }, scaleFactor: 1 }],
+		}),
+	};
+});
 vi.mock("../recording/windows", () => ({
 	isNativeWindowsCaptureAvailable: vi.fn(),
 	recoverNativeWindowsCaptureOutput: mocks.recoverWindows,
@@ -114,11 +135,13 @@ vi.mock("../recording/windows", () => ({
 
 import { snapshotBrowserCursor, snapshotCursorTelemetryForPersistence } from "../cursor/telemetry";
 import { RecordingFileStreams } from "../recording/recordingFileStreams";
+import { endDesktopRecording } from "../recording/recordingLease";
 import {
 	activeCursorSamples,
 	beginPortalPicker,
 	cursorCaptureStartTimeMs,
 	isCursorCaptureActive,
+	portalDisplayId,
 	portalMonitorActive,
 	setActiveCursorSamples,
 	setCurrentVideoPath,
@@ -132,6 +155,10 @@ import { registerRecordingHandlers } from "./recording";
 const platform = process.platform;
 const invoke = (channel: string, ...args: unknown[]) => mocks.handlers.get(channel)!(...args);
 const sender = () => Object.assign(new EventEmitter(), { id: 42 });
+const openWindow = () => ({
+	isDestroyed: () => false,
+	webContents: { isDestroyed: () => false, send: mocks.broadcast },
+});
 
 describe("recording IPC composition", () => {
 	beforeEach(() => {
@@ -140,6 +167,7 @@ describe("recording IPC composition", () => {
 		mocks.listeners.clear();
 		mocks.trusted.mockReturnValue(true);
 		mocks.acquire.mockReturnValue(true);
+		mocks.getWindows.mockReturnValue([openWindow()]);
 		setSelectedSource(null);
 		setCurrentVideoPath(null);
 		setWindowsPendingVideoPath(null);
@@ -147,7 +175,10 @@ describe("recording IPC composition", () => {
 		setIsCursorCaptureActive(false);
 		Object.defineProperty(process, "platform", { value: "linux" });
 	});
-	afterEach(() => Object.defineProperty(process, "platform", { value: platform }));
+	afterEach(() => {
+		endDesktopRecording();
+		Object.defineProperty(process, "platform", { value: platform });
+	});
 
 	it("seals only the matching screen stream and ignores delayed duplicate stops", () => {
 		const bind = vi
@@ -161,8 +192,8 @@ describe("recording IPC composition", () => {
 			expect(() => invoke("set-recording-state", event, true, 1000, true, "bad")).toThrow();
 			for (const id of ["first", "second"]) {
 				invoke("reserve-recording-session", event);
-				beginPortalPicker(event.sender.id)?.("42");
-				invoke("set-recording-state", event, true, 1000, true, id);
+				beginPortalPicker(event.sender.id)?.("7");
+				invoke("set-recording-state", event, true, 1000, { width: 1366, height: 768 }, id);
 				expect(portalMonitorActive).toBe(true);
 				if (id === "second") {
 					invoke("set-recording-state", event, false, undefined, undefined, "first");
@@ -183,6 +214,7 @@ describe("recording IPC composition", () => {
 			[
 				"append-recording-file-stream",
 				"begin-windows-recording-cursor-capture",
+				"can-track-portal-frame",
 				"close-recording-file-stream",
 				"discard-recording-file-stream",
 				"get-cursor-telemetry",
@@ -240,14 +272,15 @@ describe("recording IPC composition", () => {
 		expect(mocks.release).not.toHaveBeenCalled();
 	});
 
-	it("lets separate main processes reserve sessions even when the OS app lock is unavailable", () => {
+	it("lets separate main processes reserve sessions even when the OS app lock is unavailable", async () => {
 		mocks.acquire.mockReturnValue(false);
 		registerRecordingHandlers();
 		const reserveFirst = mocks.handlers.get("reserve-recording-session")!;
-		// Simulate the independent IPC registry in another main process.
+		// A second main process has its own IPC registry and module-scoped recording lease.
+		vi.resetModules();
 		mocks.handlers.clear();
 		mocks.listeners.clear();
-		registerRecordingHandlers();
+		(await import("./recording")).registerRecordingHandlers();
 		const reserveSecond = mocks.handlers.get("reserve-recording-session")!;
 		const event = { sender: sender() };
 		expect(reserveFirst(event)).toMatchObject({ success: true });
@@ -272,6 +305,7 @@ describe("recording IPC composition", () => {
 		]) {
 			expect(() => invoke(channel, event, true)).toThrow(/caller/);
 		}
+		expect(await invoke("can-track-portal-frame", event, true)).toBe(false);
 		await expect(
 			invoke("open-recording-file-stream", event, "recording.webm", "video/webm"),
 		).resolves.toMatchObject({
@@ -279,6 +313,25 @@ describe("recording IPC composition", () => {
 			error: expect.stringContaining("Untrusted"),
 		});
 		expect(mocks.acquire).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		[{ success: true, store: {} }, true],
+		[{ success: true, store: { [RECORD_SHORTCUTS_SETTING]: false } }, false],
+		[{ success: true, store: { [RECORD_SHORTCUTS_SETTING]: true } }, true],
+		[{ success: true, store: { [RECORD_SHORTCUTS_SETTING]: "false" } }, false],
+		[{ success: false }, false],
+	] as const)("respects shortcut preferences when recording starts (%j)", (settings, enabled) => {
+		vi.mocked(readAppSettingsStoreWithStatus).mockReturnValueOnce(settings);
+		registerRecordingHandlers();
+		const event = { sender: sender() };
+		invoke("set-recording-state", event, true);
+		try {
+			expect(startNativeCursorMonitor).toHaveBeenLastCalledWith(enabled);
+			expect(startInteractionCapture).toHaveBeenLastCalledWith(enabled);
+		} finally {
+			invoke("set-recording-state", event, false);
+		}
 	});
 
 	it("uses live source state and preserves cursor cleanup and broadcasts", () => {
@@ -301,6 +354,29 @@ describe("recording IPC composition", () => {
 		});
 	});
 
+	it("announces a stopped recording when a closing window has already lost its contents", () => {
+		const closingSend = vi.fn(() => {
+			throw new TypeError("Object has been destroyed");
+		});
+		mocks.getWindows.mockReturnValue([
+			{
+				isDestroyed: () => false,
+				webContents: { isDestroyed: () => true, send: closingSend },
+			},
+			openWindow(),
+		]);
+		const onRecordingStateChange = vi.fn();
+		registerRecordingHandlers(onRecordingStateChange);
+
+		invoke("set-recording-state", { sender: sender() }, false);
+
+		expect(closingSend).not.toHaveBeenCalled();
+		expect(mocks.broadcast).toHaveBeenCalledWith("recording-state-changed", {
+			recording: false,
+			sourceName: "Screen",
+		});
+		expect(onRecordingStateChange).toHaveBeenCalledWith(false, "Screen");
+	});
 	it("skips Electron cursor telemetry polling while native Linux portal capture is active", () => {
 		const changed = vi.fn();
 		registerRecordingHandlers(changed);
@@ -339,6 +415,74 @@ describe("recording IPC composition", () => {
 			invoke("set-recording-state", event, true, origin);
 			expect(cursorCaptureStartTimeMs).toBe(expected);
 		} finally {
+			vi.restoreAllMocks();
+		}
+	});
+
+	it.each([
+		[false, true],
+		[true, false],
+	])("on Hyprland, a frame that a window also matches (%s) keeps pointer capture %s", async (windowSized, active) => {
+		hyprland.available.mockReturnValue(true);
+		vi.spyOn(RecordingFileStreams.prototype, "bindCursor").mockReturnValue(() => {});
+		hyprland.windowMatchesFrame.mockResolvedValue(windowSized);
+		registerRecordingHandlers();
+		const event = { sender: sender() };
+		invoke("reserve-recording-session", event);
+		beginPortalPicker(event.sender.id)?.("7");
+		const frame = { width: 1366, height: 768 };
+		expect(await invoke("can-track-portal-frame", event, frame)).toBe(active);
+		await invoke("set-recording-state", event, true, 1000, frame, "screen-stream");
+		expect(hyprland.windowMatchesFrame).toHaveBeenCalledWith(frame);
+		expect(portalMonitorActive).toBe(active);
+		expect(portalDisplayId).toBe(active ? "7" : null);
+		expect(isCursorCaptureActive).toBe(true);
+		invoke("set-recording-state", event, false, undefined, undefined, "screen-stream");
+		hyprland.available.mockReturnValue(false);
+		vi.restoreAllMocks();
+	});
+
+	it.each([
+		["a stop", false],
+		["owner loss", false],
+		["a rejected call from another renderer", true],
+	] as const)("a Hyprland start pending its window check after %s applies: %s", async (interruption, applies) => {
+		hyprland.available.mockReturnValue(true);
+		vi.spyOn(RecordingFileStreams.prototype, "bindCursor").mockReturnValue(() => {});
+		let finishCheck = (_windowSized: boolean) => {};
+		hyprland.windowMatchesFrame.mockReturnValue(
+			new Promise((resolve) => {
+				finishCheck = resolve;
+			}),
+		);
+		try {
+			registerRecordingHandlers();
+			const event = { sender: sender() };
+			invoke("reserve-recording-session", event);
+			beginPortalPicker(event.sender.id)?.("7");
+			const start = invoke(
+				"set-recording-state",
+				event,
+				true,
+				1000,
+				{ width: 1366, height: 768 },
+				"screen-stream",
+			);
+			if (interruption === "a stop")
+				invoke("set-recording-state", event, false, undefined, undefined, "screen-stream");
+			else if (interruption === "owner loss") event.sender.emit("destroyed");
+			else
+				expect(() =>
+					invoke("set-recording-state", { sender: { id: 99 } }, false),
+				).toThrow();
+			finishCheck(false);
+			await start;
+			expect(isCursorCaptureActive).toBe(applies);
+			expect(portalMonitorActive).toBe(applies);
+			if (applies)
+				invoke("set-recording-state", event, false, undefined, undefined, "screen-stream");
+		} finally {
+			hyprland.available.mockReturnValue(false);
 			vi.restoreAllMocks();
 		}
 	});

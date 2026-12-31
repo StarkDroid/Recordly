@@ -17,7 +17,11 @@
 		"addedSuggestions": "{{count}} sugestão(ões) de zoom por interação adicionada(s)",
 		"label": "Zoom {{index}}",
 		"addZoom": "Adicionar zoom (Z)",
-		"suggestZooms": "Sugerir zooms pelo cursor"
+		"suggestZooms": "Sugerir zooms pelo cursor",
+		"automaticOne": "Foi adicionada 1 sugestão de zoom com base nas suas interações",
+		"automaticMany": "Foram adicionadas {{count}} sugestões de zoom com base nas suas interações",
+		"stopAutomatic": "Desativar",
+		"fit": "Ajustar linha do tempo"
 	},
 	"trim": {
 		"cannotPlace": "Não é possível inserir corte aqui",
@@ -54,5 +58,9 @@
 		"noneFound": "Nenhum trecho ocioso maior que {{seconds}} s encontrado",
 		"spedUpCount": "Trechos ociosos acelerados para {{speed}}×: {{count}}",
 		"cutCount": "Trechos ociosos cortados: {{count}}"
-	}
+	},
+	"addShortcut": "Adicionar atalho",
+	"importShortcuts": "Adicionar atalhos gravados",
+	"shortcuts": "Atalhos",
+	"actions": "Ações da linha do tempo"
 }

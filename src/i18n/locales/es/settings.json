@@ -150,6 +150,10 @@
 			"echo": {
 				"label": "Eco",
 				"description": "Dos anillos suaves se expanden hacia fuera con un pulso más definido."
+			},
+			"ink": {
+				"label": "Tinta",
+				"description": "Una salpicadura de tinta se dispersa en gotas."
 			}
 		},
 		"cursorMotionBlur": "Desenfoque de movimiento del cursor",
@@ -240,7 +244,9 @@
 		"webcamPreviewFrame": "Marco",
 		"webcamFrameStandard": "Estándar",
 		"webcamFrameSoftBlur": "Desenfoque suave",
-		"webcamFrameHide": "Ocultar"
+		"webcamFrameHide": "Ocultar",
+		"webcamEndHere": "Finalizar cámara aquí",
+		"webcamRestore": "Restablecer fin de cámara"
 	},
 	"sections": {
 		"scene": "Escena",
@@ -297,7 +303,9 @@
 			"end": "Fin",
 			"split": "Dividir",
 			"merge": "Combinar",
-			"delete": "Eliminar"
+			"delete": "Eliminar",
+			"splitNeedsWords": "Para dividir el subtítulo, cada idioma debe tener al menos dos palabras.",
+			"mergeNeedsTracks": "Para combinar los subtítulos, ambos deben tener las mismas pistas de idioma y el mismo idioma activo."
 		},
 		"generation": "Generación",
 		"useCustomModel": "Usar personalizado",
@@ -346,6 +354,8 @@
 		"video": "Vídeo",
 		"web": "Web",
 		"savedWallpapers": "Guardados",
+		"showMore": "Mostrar más fondos",
+		"showFewer": "Mostrar menos fondos",
 		"favoriteWallpaper": "Marcar {{name}} como favorito",
 		"savedWallpapersEmpty": "Marca un fondo como favorito para encontrarlo aquí.",
 		"wallpaperSignIn": "Inicia sesión para buscar fondos",
@@ -439,7 +449,8 @@
 			"current": "{{ratio}} (actual)",
 			"auto": "Auto",
 			"hint": "Cada relación adicional se guarda como un archivo propio junto al primero, con la relación en el nombre."
-		}
+		},
+		"nativeMetal": "Usar exportación nativa con Metal (beta)"
 	},
 	"audio": {
 		"title": "Audio",
@@ -559,6 +570,8 @@
 		"marketingConsent": "Envíame las últimas novedades, promociones y ofertas de Recordly por correo."
 	},
 	"application": {
+		"captureCommands": "Grabar atajos y teclas de navegación",
+		"commandsHint": "Guarda los atajos y las teclas como Esc, Intro, Tab y las flechas en todas las aplicaciones durante la grabación. Requiere permisos previos. No se guarda el texto escrito.",
 		"restart": "Reinicia Recordly para cargar las preferencias de la aplicación.",
 		"updateFailed": "No se pudieron actualizar las preferencias de la aplicación. Inténtalo de nuevo.",
 		"loading": "Cargando preferencias de la aplicación…",
@@ -567,6 +580,7 @@
 		"launchDescription": "Abre Recordly automáticamente al iniciar sesión en el ordenador.",
 		"showDock": "Mostrar Recordly en el Dock",
 		"showTaskbar": "Mostrar Recordly en la barra de tareas",
+		"dimOutsideRecording": "Atenuar la pantalla fuera del área de grabación",
 		"hideDock": "Ocultar del Dock durante la grabación",
 		"hideTaskbar": "Ocultar de la barra de tareas durante la grabación",
 		"dockDescription": "Mantén Recordly disponible en el Dock mientras la aplicación esté abierta.",
@@ -578,6 +592,8 @@
 		"behavior": "Comportamiento de la app"
 	},
 	"appPreferences": {
+		"dimOtherDisplays": "Atenuar otras pantallas",
+		"dimmingIntensity": "Intensidad de atenuación",
 		"folderUnavailable": "La ubicación de la carpeta no está disponible.",
 		"openFolderFailed": "No se pudo abrir esta carpeta.",
 		"appearance": "Apariencia",
@@ -673,5 +689,21 @@
 	},
 	"annotation": {
 		"delete": "Eliminar anotación"
+	},
+	"deviceFrame": {
+		"loadError": "No se pudo cargar el marco del iPhone. Elige «Ninguno» o inténtalo de nuevo.",
+		"title": "Marco del dispositivo",
+		"none": {
+			"name": "Ninguno",
+			"label": "Sin marco de dispositivo"
+		},
+		"iphone-black": {
+			"name": "Negro",
+			"label": "Marco de iPhone negro"
+		},
+		"iphone-silver": {
+			"name": "Blanco",
+			"label": "Marco de iPhone blanco"
+		}
 	}
 }

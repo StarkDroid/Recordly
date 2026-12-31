@@ -1,6 +1,29 @@
+import { lazy, Suspense } from "react";
 import { LOCAL_MODE } from "@/lib/localMode";
+import { useBilling } from "./BillingProvider";
 import { ClassicPricingModal } from "./ClassicPricingModal";
 import { SplitPricingModal } from "./SplitPricingModal";
+
+const Preview =
+	import.meta.env.DEV && import.meta.env.VITE_LOCAL_PLAN_COMPARISON === "true"
+		? lazy(async () => ({
+				default: (await import("./PreviewPricingModal")).PreviewPricingModal,
+			}))
+		: null;
+
+function LocalComparison() {
+	const { pricingOpen, setPricingOpen, pricingReason, isMac } = useBilling();
+	return pricingOpen && Preview ? (
+		<Suspense fallback={null}>
+			<Preview
+				pricingOpen={pricingOpen}
+				setPricingOpen={setPricingOpen}
+				reason={pricingReason}
+				isMac={isMac}
+			/>
+		</Suspense>
+	) : null;
+}
 
 export { formatCloudBytes } from "./formatBillingValues";
 
@@ -15,12 +38,16 @@ export function PricingModal({
 	onSignIn: () => void;
 	design?: UpgradeModalDesign;
 }) {
+	const { status, catalog } = useBilling();
 	if (LOCAL_MODE) return null;
+	const experiment = status?.billing.desktopExperiment || catalog?.desktopPricingTest === "flex";
 	const previewClassic =
 		import.meta.env.DEV &&
 		new URLSearchParams(window.location.search).get("upgradeModal") === "classic";
 	return design === "classic" || previewClassic ? (
 		<ClassicPricingModal onSignIn={onSignIn} />
+	) : Preview && !experiment ? (
+		<LocalComparison />
 	) : (
 		<SplitPricingModal onSignIn={onSignIn} />
 	);

@@ -1,15 +1,24 @@
-import type { ReactElement } from "react";
-import { MicrophoneSlashIcon, SpeakerHighIcon, SpeakerXIcon } from "@/components/ui/icons";
+import { useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import {
+	MicrophoneIcon,
+	MicrophoneSlashIcon,
+	SpeakerHighIcon,
+	SpeakerXIcon,
+} from "@/components/ui/icons";
 import { useScopedT } from "@/contexts/I18nContext";
 import styles from "../LaunchWindow.module.css";
-import { useHudPopoverState } from "./LaunchPopoverCoordinator";
+import {
+	useHudPopoverState,
+	useLaunchPopoverCoordinator,
+} from "./LaunchPopoverCoordinator";
 import type { DeviceOption } from "./launchPopoverTypes";
 import { DropdownItem, HudPopover, MicDeviceRow } from "./PopoverScaffold";
 
 const POPOVER_ID = "mic";
 
 export function MicPopover({
-	trigger,
+	deviceAudio,
 	disabled,
 	systemAudioEnabled,
 	onToggleSystemAudio,
@@ -20,7 +29,7 @@ export function MicPopover({
 	selectedDeviceId,
 	onSelectDevice,
 }: {
-	trigger: ReactElement;
+	deviceAudio?: "available" | "unknown" | "unavailable";
 	disabled?: boolean;
 	systemAudioEnabled: boolean;
 	onToggleSystemAudio: () => void;
@@ -33,9 +42,12 @@ export function MicPopover({
 }) {
 	const t = useScopedT("launch");
 	const { open, onOpenChange, close } = useHudPopoverState(POPOVER_ID, disabled);
+	const { requestClose } = useLaunchPopoverCoordinator();
+	const output = t(deviceAudio ? "ios.deviceAudio" : "recording.systemAudio");
+	useEffect(() => () => requestClose(POPOVER_ID), [requestClose]);
 	const activeSources = [
 		microphoneEnabled ? t("recording.microphone") : null,
-		systemAudioEnabled ? t("recording.systemAudio") : null,
+		systemAudioEnabled ? output : null,
 	].filter((source): source is string => source !== null);
 	const tooltip = t("recording.settingValue", "{{setting}}: {{value}}", {
 		setting: t("recording.audioSettings", "Audio settings"),
@@ -48,28 +60,55 @@ export function MicPopover({
 		});
 	const description = [
 		describeSource(t("recording.microphone"), microphoneEnabled),
-		describeSource(t("recording.systemAudio"), systemAudioEnabled),
+		describeSource(output, systemAudioEnabled),
 	].join(". ");
 
 	return (
 		<HudPopover
 			open={open}
 			onOpenChange={onOpenChange}
-			trigger={trigger}
+			trigger={
+				<Button
+					variant="ghost"
+					size="icon"
+					iconSize="lg"
+					disabled={disabled}
+					aria-label={t("recording.audioSettings", "Audio settings")}
+					className={microphoneEnabled || systemAudioEnabled ? "text-accent" : ""}
+				>
+					{microphoneEnabled ? (
+						<MicrophoneIcon weight="fill" className="size-5" size={18} />
+					) : systemAudioEnabled ? (
+						<SpeakerHighIcon className="size-5" />
+					) : (
+						<MicrophoneSlashIcon className="size-5" />
+					)}
+				</Button>
+			}
 			align="start"
 			label={t("recording.audioSettings", "Audio settings")}
 			tooltip={tooltip}
 			description={description}
 		>
-			<DropdownItem
-				icon={
-					systemAudioEnabled ? <SpeakerHighIcon size={16} /> : <SpeakerXIcon size={16} />
-				}
-				selected={systemAudioEnabled}
-				onClick={onToggleSystemAudio}
-			>
-				{t("recording.systemAudio")}
-			</DropdownItem>
+			{deviceAudio === "unavailable" ? (
+				<div className="px-3 py-2 text-xs text-[var(--launch-text-muted)]">
+					{output} · {t("ios.availability.unavailable")}
+				</div>
+			) : (
+				<DropdownItem
+					icon={
+						systemAudioEnabled ? (
+							<SpeakerHighIcon size={16} />
+						) : (
+							<SpeakerXIcon size={16} />
+						)
+					}
+					selected={systemAudioEnabled}
+					onClick={onToggleSystemAudio}
+				>
+					{output}
+				</DropdownItem>
+			)}
 			<div className={styles.ddLabel}>{t("recording.microphone")}</div>
 			{microphoneEnabled && (
 				<DropdownItem
@@ -87,18 +126,37 @@ export function MicPopover({
 					{t("recording.selectMicToEnable")}
 				</div>
 			)}
-			{devices.map((device) => (
-				<MicDeviceRow
-					key={device.deviceId}
-					device={device}
-					selected={
-						microphoneEnabled &&
-						(microphoneDeviceId === device.deviceId ||
-							selectedDeviceId === device.deviceId)
-					}
-					onSelect={() => onSelectDevice(device.deviceId)}
-				/>
-			))}
+			{devices.map((device) => {
+				const selected =
+					microphoneEnabled &&
+					(microphoneDeviceId === device.deviceId ||
+						selectedDeviceId === device.deviceId);
+				const onSelect = () => onSelectDevice(device.deviceId);
+				// Native AVFoundation tokens cannot be passed to Chromium's audio meter.
+				return deviceAudio ? (
+					<DropdownItem
+						key={device.deviceId}
+						icon={
+							selected ? (
+								<MicrophoneIcon size={16} />
+							) : (
+								<MicrophoneSlashIcon size={16} />
+							)
+						}
+						selected={selected}
+						onClick={onSelect}
+					>
+						{device.label}
+					</DropdownItem>
+				) : (
+					<MicDeviceRow
+						key={device.deviceId}
+						device={device}
+						selected={selected}
+						onSelect={onSelect}
+					/>
+				);
+			})}
 			{devices.length === 0 && (
 				<div className="text-center text-xs text-[var(--launch-text-muted)] py-4">
 					{t("recording.noMicrophonesFound")}

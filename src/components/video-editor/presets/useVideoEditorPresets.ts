@@ -74,12 +74,14 @@ export function useVideoEditorPresets({
 			cursorSway: appearance.cursorSway,
 			cursorZoomScaling: appearance.cursorZoomScaling,
 			cursorIdleHide: appearance.cursorIdleHide,
+			deviceFrame: appearance.deviceFrame,
 			borderRadius: appearance.borderRadius,
 			borderRadiusUnit: "percent",
 			padding: { ...appearance.padding },
 			cropRegion: { ...appearance.cropRegion },
 			webcam: (({
 				sourcePath: _sourcePath,
+				hideAfterMs: _hideAfterMs,
 				visibleRanges: _visibleRanges,
 				loop: _loop,
 				...settings
@@ -131,6 +133,7 @@ export function useVideoEditorPresets({
 			appearance.setCursorSway(snapshot.cursorSway);
 			appearance.setCursorZoomScaling(snapshot.cursorZoomScaling);
 			appearance.setCursorIdleHide(snapshot.cursorIdleHide);
+			appearance.setDeviceFrame(snapshot.deviceFrame);
 			appearance.setBorderRadius(snapshot.borderRadius);
 			appearance.setPadding({ ...snapshot.padding });
 			appearance.setCropRegion({ ...snapshot.cropRegion });
@@ -139,6 +142,7 @@ export function useVideoEditorPresets({
 				appearance.setWebcam((current) => ({
 					...webcam,
 					sourcePath: current.sourcePath,
+					hideAfterMs: current.hideAfterMs,
 					visibleRanges: current.visibleRanges,
 					loop: current.loop,
 				}));

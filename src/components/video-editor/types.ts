@@ -304,6 +304,8 @@ export interface WebcamOverlaySettings {
 	splitHeight?: number;
 	/** Shared edge appearance in the editor and exported video. */
 	previewFrame?: "standard" | "soft-blur";
+	/** Exclusive timeline cutoff, independent of edits that rewind the source. */
+	hideAfterMs?: number;
 	/** Source-time intervals containing webcam footage in an imported sequence. */
 	visibleRanges?: { startMs: number; endMs: number }[];
 	/** Repeat independently uploaded webcam footage. */
@@ -334,8 +336,8 @@ export const DEFAULT_CURSOR_MOTION_BLUR = 0.6;
 export const DEFAULT_CURSOR_CLICK_BOUNCE = 1.5;
 export const DEFAULT_CURSOR_CLICK_BOUNCE_DURATION = 230;
 export const DEFAULT_CURSOR_SWAY = 0.4;
-/** 0 keeps the cursor's on-screen size fixed through zooms; 1 magnifies it with the camera. */
-export const DEFAULT_CURSOR_ZOOM_SCALING = 0;
+/** Full zoom scaling is 0% on the editor's inverse "Keep cursor size constant" slider. */
+export const DEFAULT_CURSOR_ZOOM_SCALING = 1;
 export const DEFAULT_ZOOM_SMOOTHNESS = 0.5;
 export const DEFAULT_ZOOM_MOTION_BLUR = 0.35;
 export interface ZoomMotionBlurTuning {
@@ -617,7 +619,13 @@ export function trimsToClips(trims: TrimRegion[], totalDurationMs: number): Clip
 	return clips;
 }
 
-export type AnnotationType = "text" | "image" | "figure" | "blur" | "drawing";
+export type AnnotationType =
+	| "shortcut"
+	| "text"
+	| "image"
+	| "figure"
+	| "blur"
+	| "drawing";
 /** How a mask hides the source: a soft blur or coarse pixel blocks. */
 export type BlurMode = "blur" | "pixelate";
 export const BLUR_ANNOTATION_STRENGTH = 20;
@@ -670,15 +678,19 @@ export function getDefaultCaptionFontFamily() {
 	return '"SF Pro Text", "SF Pro Display", "Helvetica Neue", sans-serif';
 }
 
+export type ShortcutStyle = "flat" | "raised" | "keyboard";
 export interface AnnotationRegion {
-	motion?: import("./annotationMotion").AnnotationMotion;
+	shortcutStyle?: ShortcutStyle;
+	maskGroup?: import("./annotations/tracking").MaskGroup;
+	maskTrack?: import("./annotations/tracking").MaskTrack;
+	motion?: import("./annotationMotion").TimelineMotion;
 	id: string;
 	startMs: number;
 	endMs: number;
 	type: AnnotationType;
-	content: string; // Legacy - still used for current type
-	textContent?: string; // Separate storage for text
-	imageContent?: string; // Separate storage for image data URL
+	content: string; // Active text or image payload
+	textContent?: string; // Inactive text draft
+	imageContent?: string; // Inactive image draft
 	position: AnnotationPosition;
 	size: AnnotationSize;
 	style: AnnotationTextStyle;

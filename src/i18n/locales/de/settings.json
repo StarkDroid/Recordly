@@ -150,6 +150,10 @@
 			"echo": {
 				"label": "Echo",
 				"description": "Zwei weiche Ringe breiten sich mit einem klaren Impuls nach außen aus."
+			},
+			"ink": {
+				"label": "Tinte",
+				"description": "Ein Tintenklecks zerspritzt in kleine Tropfen."
 			}
 		},
 		"cursorMotionBlur": "Cursor-Bewegungsunschärfe",
@@ -240,7 +244,9 @@
 		"webcamPreviewFrame": "Rahmen",
 		"webcamFrameStandard": "Standard",
 		"webcamFrameSoftBlur": "Weicher Rand",
-		"webcamFrameHide": "Ausblenden"
+		"webcamFrameHide": "Ausblenden",
+		"webcamEndHere": "Webcam hier beenden",
+		"webcamRestore": "Webcam-Ende zurücksetzen"
 	},
 	"sections": {
 		"scene": "Szene",
@@ -297,7 +303,9 @@
 			"end": "Ende",
 			"split": "Teilen",
 			"merge": "Zusammenführen",
-			"delete": "Löschen"
+			"delete": "Löschen",
+			"splitNeedsWords": "Zum Teilen sind in jeder Sprache mindestens zwei Wörter erforderlich.",
+			"mergeNeedsTracks": "Zum Zusammenführen müssen beide Untertitel dieselben Sprachspuren und dieselbe aktive Sprache haben."
 		},
 		"generation": "Erstellung",
 		"useCustomModel": "Eigenes Modell verwenden",
@@ -346,6 +354,8 @@
 		"video": "Video",
 		"web": "Web",
 		"savedWallpapers": "Gespeichert",
+		"showMore": "Mehr Hintergründe anzeigen",
+		"showFewer": "Weniger Hintergründe anzeigen",
 		"favoriteWallpaper": "{{name}} zu Favoriten hinzufügen",
 		"savedWallpapersEmpty": "Markiere einen Hintergrund als Favorit, um ihn hier wiederzufinden.",
 		"wallpaperSignIn": "Anmelden, um Hintergründe zu suchen",
@@ -439,7 +449,8 @@
 			"current": "{{ratio}} (aktuell)",
 			"auto": "Auto",
 			"hint": "Jedes zusätzliche Seitenverhältnis wird als eigene Datei neben der ersten gespeichert und nach dem Verhältnis benannt."
-		}
+		},
+		"nativeMetal": "Nativen Metal-Export verwenden (Beta)"
 	},
 	"audio": {
 		"title": "Audio",
@@ -559,6 +570,8 @@
 		"marketingConsent": "Ich möchte die neuesten Updates, Aktionen und Angebote von Recordly per E-Mail erhalten."
 	},
 	"application": {
+		"captureCommands": "Tastenkürzel und Navigationstasten aufzeichnen",
+		"commandsHint": "Speichert während der Aufnahme appübergreifend Tastenkürzel und Tasten wie Esc, Eingabetaste, Tab und Pfeiltasten. Die Berechtigung muss bereits erteilt sein. Eingegebener Text wird nicht gespeichert.",
 		"restart": "Starte Recordly neu, um die Anwendungseinstellungen zu laden.",
 		"updateFailed": "Anwendungseinstellungen konnten nicht aktualisiert werden. Versuche es erneut.",
 		"loading": "Anwendungseinstellungen werden geladen…",
@@ -567,6 +580,7 @@
 		"launchDescription": "Recordly automatisch öffnen, wenn du dich am Computer anmeldest.",
 		"showDock": "Recordly im Dock anzeigen",
 		"showTaskbar": "Recordly in der Taskleiste anzeigen",
+		"dimOutsideRecording": "Bildschirm außerhalb des Aufnahmebereichs abdunkeln",
 		"hideDock": "Während der Aufnahme im Dock ausblenden",
 		"hideTaskbar": "Während der Aufnahme in der Taskleiste ausblenden",
 		"dockDescription": "Recordly im Dock verfügbar halten, solange die App geöffnet ist.",
@@ -578,6 +592,8 @@
 		"behavior": "App-Verhalten"
 	},
 	"appPreferences": {
+		"dimOtherDisplays": "Andere Bildschirme abdunkeln",
+		"dimmingIntensity": "Stärke der Abdunklung",
 		"folderUnavailable": "Der Ordnerpfad ist nicht verfügbar.",
 		"openFolderFailed": "Dieser Ordner konnte nicht geöffnet werden.",
 		"appearance": "Erscheinungsbild",
@@ -673,5 +689,21 @@
 	},
 	"annotation": {
 		"delete": "Anmerkung löschen"
+	},
+	"deviceFrame": {
+		"loadError": "Der iPhone-Rahmen konnte nicht geladen werden. Wählen Sie „Keiner“ oder versuchen Sie es erneut.",
+		"title": "Geräterahmen",
+		"none": {
+			"name": "Keiner",
+			"label": "Kein Geräterahmen"
+		},
+		"iphone-black": {
+			"name": "Schwarz",
+			"label": "Schwarzer iPhone-Rahmen"
+		},
+		"iphone-silver": {
+			"name": "Weiß",
+			"label": "Weißer iPhone-Rahmen"
+		}
 	}
 }

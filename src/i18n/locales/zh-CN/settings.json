@@ -150,6 +150,10 @@
 			"echo": {
 				"label": "回声",
 				"description": "两个柔和的圆环向外扩散，呈现更清晰的脉冲效果。"
+			},
+			"ink": {
+				"label": "墨水",
+				"description": "一抹墨水飞溅成细小的墨滴。"
 			}
 		},
 		"cursorMotionBlur": "光标运动模糊",
@@ -240,7 +244,9 @@
 		"webcamPreviewFrame": "边框",
 		"webcamFrameStandard": "标准",
 		"webcamFrameSoftBlur": "柔和模糊",
-		"webcamFrameHide": "隐藏"
+		"webcamFrameHide": "隐藏",
+		"webcamEndHere": "在播放头处结束摄像头画面",
+		"webcamRestore": "重置摄像头结束时间"
 	},
 	"sections": {
 		"scene": "场景",
@@ -297,7 +303,9 @@
 			"end": "结束",
 			"split": "拆分",
 			"merge": "合并",
-			"delete": "删除"
+			"delete": "删除",
+			"splitNeedsWords": "每种语言的字幕都至少要有两个词才能拆分。",
+			"mergeNeedsTracks": "两条字幕的语言轨道和当前选用的语言必须一致才能合并。"
 		},
 		"generation": "生成",
 		"useCustomModel": "使用自定义模型",
@@ -346,6 +354,8 @@
 		"video": "视频",
 		"web": "网络",
 		"savedWallpapers": "已收藏",
+		"showMore": "显示更多背景",
+		"showFewer": "显示更少背景",
 		"favoriteWallpaper": "收藏{{name}}",
 		"savedWallpapersEmpty": "收藏的壁纸会显示在这里。",
 		"wallpaperSignIn": "登录以搜索背景",
@@ -439,7 +449,8 @@
 			"current": "{{ratio}}（当前）",
 			"auto": "自动",
 			"hint": "每个额外的宽高比都会另存为单独的文件，放在第一个文件旁边，文件名包含该比例。"
-		}
+		},
+		"nativeMetal": "使用原生 Metal 导出（测试版）"
 	},
 	"audio": {
 		"title": "音频",
@@ -559,6 +570,8 @@
 		"marketingConsent": "通过电子邮件向我发送 Recordly 的最新动态、促销和优惠。"
 	},
 	"application": {
+		"captureCommands": "录制快捷键和导航键",
+		"commandsHint": "录制期间保存各个应用中使用的快捷键以及 Esc、Enter、Tab 和方向键等按键。需要事先授予访问权限。不会保存输入的文本。",
 		"restart": "请重启 Recordly 以加载应用程序偏好设置。",
 		"updateFailed": "无法更新应用程序偏好设置。请重试。",
 		"loading": "正在加载应用程序偏好设置…",
@@ -567,6 +580,7 @@
 		"launchDescription": "登录计算机时自动打开 Recordly。",
 		"showDock": "在程序坞中显示 Recordly",
 		"showTaskbar": "在任务栏中显示 Recordly",
+		"dimOutsideRecording": "调暗录制区域外的屏幕",
 		"hideDock": "录制时从程序坞中隐藏",
 		"hideTaskbar": "录制时从任务栏中隐藏",
 		"dockDescription": "应用打开期间，始终可从程序坞访问 Recordly。",
@@ -578,6 +592,8 @@
 		"behavior": "应用行为"
 	},
 	"appPreferences": {
+		"dimOtherDisplays": "调暗其他显示器",
+		"dimmingIntensity": "调暗强度",
 		"folderUnavailable": "无法获取文件夹位置。",
 		"openFolderFailed": "无法打开此文件夹。",
 		"appearance": "外观",
@@ -673,5 +689,21 @@
 	},
 	"annotation": {
 		"delete": "删除注释"
+	},
+	"deviceFrame": {
+		"loadError": "无法加载 iPhone 边框。请选择“无”或重试。",
+		"title": "设备边框",
+		"none": {
+			"name": "无",
+			"label": "无设备边框"
+		},
+		"iphone-black": {
+			"name": "黑色",
+			"label": "黑色 iPhone 边框"
+		},
+		"iphone-silver": {
+			"name": "白色",
+			"label": "白色 iPhone 边框"
+		}
 	}
 }

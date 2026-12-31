@@ -3,6 +3,7 @@ import { desktopQuote } from "../../../src/components/billing/pricingOffer";
 import {
 	type CloudBillingResult,
 	desktopPrices,
+	isDesktopExperiment,
 	isDesktopVariant,
 	parseCloudBillingCatalog,
 	parseCloudBillingStatus,
@@ -16,6 +17,7 @@ import {
 } from "../../../src/types/desktopDevices";
 import { productionDesktopOrigin } from "../../desktopLicenseEnvironment";
 import { isTrustedRenderer } from "../../trustedRenderer";
+import { cloudInstallationHeaders } from "../cloudInstallation";
 import { normalizeCloudEndpoint } from "../cloudShareContract";
 
 const MAX_RESPONSE_BYTES = 32 * 1024;
@@ -199,16 +201,22 @@ export function registerCloudBillingHandlers(
 					!Number.isInteger(request.devices) ||
 					request.devices < 1 ||
 					request.devices > 10 ||
-					!Object.values(desktopPrices).some(
-						(cents) =>
-							desktopQuote(cents, request.devices as number).totalCents ===
-							request.total,
-					))
+					(request.experiment !== undefined
+						? !isDesktopExperiment(request.experiment) ||
+							!Number.isSafeInteger(request.total) ||
+							(request.total as number) <= 0
+						: !Object.values(desktopPrices).some(
+								(cents) =>
+									desktopQuote(cents, request.devices as number).totalCents ===
+									request.total,
+							)))
 			)
 				return { success: false, error: "Invalid desktop offer." };
 			if (
 				action === "pricing-view" &&
 				(!isDesktopVariant(request.variant) ||
+					(request.experiment !== undefined &&
+						!isDesktopExperiment(request.experiment)) ||
 					(request.surface !== "preview" && request.surface !== "checkout"))
 			)
 				return { success: false, error: "Invalid pricing view." };
@@ -239,7 +247,10 @@ export function registerCloudBillingHandlers(
 					!signal.aborted && !owner.isDestroyed() && latestTokens.get(owner) === token;
 				const status = await fetchBilling(new URL("/api/billing", endpoint), {
 					method: "GET",
-					headers: { authorization: "Bearer " + token },
+					headers: {
+						authorization: "Bearer " + token,
+						...cloudInstallationHeaders(endpoint),
+					},
 					redirect: "error",
 					signal,
 					cache: "no-store",
@@ -255,6 +266,8 @@ export function registerCloudBillingHandlers(
 					parseCloudBillingStatus({ ...(data as object), success: true }),
 				).billing;
 				const cents = verifiedDesktopPrice(billing);
+				if (billing.desktopExperiment !== request.experiment)
+					return { success: false, httpStatus: 409, error: billingError(409) };
 				if (
 					!cents ||
 					desktopQuote(cents, request.devices as number).totalCents !== request.total ||
@@ -283,7 +296,10 @@ export function registerCloudBillingHandlers(
 					headers: {
 						...(action === "catalog"
 							? {}
-							: { authorization: `Bearer ${request.token}` }),
+							: {
+									authorization: `Bearer ${request.token}`,
+									...cloudInstallationHeaders(endpoint),
+								}),
 						"content-type": "application/json",
 					},
 					...(action === "status" || action === "catalog"
@@ -299,10 +315,15 @@ export function registerCloudBillingHandlers(
 												remaining: request.remaining,
 											}
 										: action === "desktop"
-											? { devices: request.devices, total: request.total }
+											? {
+													devices: request.devices,
+													total: request.total,
+													experiment: request.experiment,
+												}
 											: action === "pricing-view"
 												? {
 														variant: request.variant,
+														experiment: request.experiment,
 														surface: request.surface,
 													}
 												: action === "checkout"

@@ -3,7 +3,7 @@ import {
 	getWebcamMediaTargetTimeSeconds,
 	getWebcamPreviewTargetTimeSeconds,
 	isWebcamMediaSynchronized,
-	isWebcamVisibleAtSourceTime,
+	isWebcamVisibleAtTime,
 	shouldLoopWebcamSource,
 	shouldSeekWebcamMedia,
 	webcamReferenceSeconds,
@@ -181,6 +181,9 @@ describe("isWebcamMediaSynchronized", () => {
 });
 
 describe("imported webcam visibility", () => {
+	it("ends on the selected frame when the playhead rounds up to the next millisecond", () => {
+		expect(isWebcamVisibleAtTime({ hideAfterMs: 67 }, 0, 2000 / 30)).toBe(false);
+	});
 	it("hides screen-only spans and uses source-time boundaries", () => {
 		const webcam = {
 			visibleRanges: [
@@ -188,11 +191,28 @@ describe("imported webcam visibility", () => {
 				{ startMs: 4000, endMs: 5000 },
 			],
 		};
-		expect(isWebcamVisibleAtSourceTime(webcam, 1)).toBe(false);
-		expect(isWebcamVisibleAtSourceTime(webcam, 1.2)).toBe(true);
-		expect(isWebcamVisibleAtSourceTime(webcam, 2)).toBe(false);
-		expect(isWebcamVisibleAtSourceTime(webcam, 4.5)).toBe(true);
-		expect(isWebcamVisibleAtSourceTime({ visibleRanges: [] }, 0)).toBe(false);
-		expect(isWebcamVisibleAtSourceTime({}, 0)).toBe(true);
+		expect(isWebcamVisibleAtTime({ ...webcam, hideAfterMs: 1500 }, 4500, 1499)).toBe(true);
+		expect(isWebcamVisibleAtTime({ ...webcam, hideAfterMs: 1500 }, 1200, 1500)).toBe(false);
+		expect(isWebcamVisibleAtTime(webcam, 1000, 0)).toBe(false);
+		expect(isWebcamVisibleAtTime(webcam, 1200, 0)).toBe(true);
+		expect(isWebcamVisibleAtTime(webcam, 2000, 0)).toBe(false);
+		expect(isWebcamVisibleAtTime(webcam, 4500, 0)).toBe(true);
+		expect(isWebcamVisibleAtTime({ visibleRanges: [] }, 0, 0)).toBe(false);
+		expect(isWebcamVisibleAtTime({}, 0, 0)).toBe(true);
 	});
+});
+
+it("keeps zero-offset iOS companions on the recording clock and still loops uploads", () => {
+	const id = "ios-693cf380-a1a2-4958-9dda-7521452f755c";
+	for (const file of ["source-video.mov", "recording.mov"]) {
+		const take = `/clips/${id}/${file}`;
+		for (const ext of ["webm", "mp4"]) {
+			expect(shouldLoopWebcamSource(take, `/clips/${id}/${id}-recovered-webcam.${ext}`)).toBe(
+				false,
+			);
+			expect(shouldLoopWebcamSource(take, `/clips/${id}/${id}-webcam.${ext}`)).toBe(false);
+		}
+		expect(shouldLoopWebcamSource(take, "/uploads/camera.webm")).toBe(true);
+		expect(shouldLoopWebcamSource(take, `/uploads/${id}-webcam.webm`)).toBe(true);
+	}
 });

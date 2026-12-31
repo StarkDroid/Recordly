@@ -17,7 +17,11 @@
 		"addedSuggestions": "{{count}} interaktionsbasierte Zoomvorschläge hinzugefügt",
 		"label": "Zoom {{index}}",
 		"addZoom": "Zoom hinzufügen (Z)",
-		"suggestZooms": "Zooms vom Cursor vorschlagen"
+		"suggestZooms": "Zooms vom Cursor vorschlagen",
+		"automaticOne": "1 Zoomvorschlag auf Basis deiner Interaktionen hinzugefügt",
+		"automaticMany": "{{count}} Zoomvorschläge auf Basis deiner Interaktionen hinzugefügt",
+		"stopAutomatic": "Ausschalten",
+		"fit": "Gesamte Zeitleiste anzeigen"
 	},
 	"trim": {
 		"cannotPlace": "Trim kann hier nicht platziert werden",
@@ -54,5 +58,9 @@
 		"noneFound": "Keine Leerlauf-Abschnitte länger als {{seconds}} s gefunden",
 		"spedUpCount": "Leerlauf-Abschnitte auf {{speed}}× beschleunigt: {{count}}",
 		"cutCount": "Leerlauf-Abschnitte geschnitten: {{count}}"
-	}
+	},
+	"addShortcut": "Tastenkürzel hinzufügen",
+	"importShortcuts": "Aufgezeichnete Tastenkürzel hinzufügen",
+	"shortcuts": "Tastenkürzel",
+	"actions": "Aktionen für die Zeitleiste"
 }

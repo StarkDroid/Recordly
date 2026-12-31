@@ -253,9 +253,10 @@ interface Window {
 		writeClipboardText: (text: string) => Promise<{ success: boolean }>;
 		authStorageAvailable: () => Promise<boolean>;
 		authStorageMigrate: (items: Record<string, string>) => Promise<void>;
-		authStorageGetItem: (key: string) => Promise<string | null>;
+		authStorageGetItem: (key: string, forSignIn?: boolean) => Promise<string | null>;
 		authStorageSetItem: (key: string, value: string) => Promise<void | false>;
 		authStorageRemoveItem: (key: string) => Promise<void>;
+		iosCapture: import("../src/shared/iosCaptureAPI").IOSCaptureAPI;
 		hudOverlaySetIgnoreMouse: (ignore: boolean) => void;
 		hudOverlaySetPopoverOpen: (open: boolean) => void;
 		hudOverlaySetSourceSelectionActive: (active: boolean) => void;
@@ -264,6 +265,11 @@ interface Window {
 		hudOverlayClose: () => void;
 		getEditorMode: () => Promise<boolean>;
 		onEditorModeChanged: (callback: (inEditor: boolean) => void) => () => void;
+		onHudOverlayShown?: (
+			callback: (
+				dockIcon: import("../src/components/launch/skydive/flight").Rect | null,
+			) => void,
+		) => () => void;
 		hudOverlayRendererReady: () => void;
 		hudOverlaySetWebcamPreviewVisible: (visible: boolean) => void;
 		hudOverlaySetInteractiveBounds: (
@@ -407,6 +413,7 @@ interface Window {
 		openRecordingFileStream: (
 			fileName: string,
 			mimeType: string,
+			timeOffsetMs?: number,
 		) => Promise<{
 			success: boolean;
 			streamId?: string;
@@ -551,6 +558,8 @@ interface Window {
 			metalFrames?: Float32Array;
 			metalClicks?: string;
 			metalWallpaper?: string;
+			backgroundVideoPath?: string | null;
+			metalLayers?: import("../src/shared/metalFrame").MetalLayers;
 			metalShadow?: string;
 			metalShadowPadding?: number;
 			zoomTelemetry?: Array<{ timeMs: number; scale: number; x: number; y: number }>;
@@ -728,15 +737,21 @@ interface Window {
 			startDelayMsByPath?: Record<string, number>;
 			error?: string;
 		}>;
+		canTrackPortalFrame: (frame: { width: number; height: number }) => Promise<boolean>;
 		setRecordingState: (
 			recording: boolean,
 			startedAtMs?: number,
-			portalMonitor?: boolean,
+			portalFrame?: { width: number; height: number },
 			screenStreamId?: string,
 		) => Promise<void>;
+		scanMaskRegions: (
+			request: import("./ipc/register/visionMasks").ScanRequest,
+		) => Promise<import("./ipc/register/visionMasks").ScanFrame[]>;
+		cancelMaskTracking: () => Promise<void>;
 		getCursorTelemetry: (videoPath?: string) => Promise<{
 			success: boolean;
 			samples: CursorTelemetryPoint[];
+			shortcutMarkers?: import("../src/shared/recordingShortcuts").ShortcutMarker[];
 			recordingZoomMarkers?: Pick<CursorTelemetryPoint, "timeMs" | "cx" | "cy">[];
 			recordingDrawings?: import("../src/shared/drawingStrokes").DrawingStroke[];
 			message?: string;
@@ -964,24 +979,34 @@ interface Window {
 			error?: string;
 		}>;
 		prepareCheckpointMedia: (media: {
+			captureMetadata?: import("../src/shared/iosCapture").CaptureMetadata;
 			videoPath: string;
 			webcamPath?: string | null;
 			timeOffsetMs?: number;
 		}) => Promise<
 			| { success: false }
-			| { success: true; token: string; session: { hideOverlayCursorByDefault?: boolean } }
+			| {
+					success: true;
+					token: string;
+					session: {
+						captureMetadata?: import("../src/shared/iosCapture").CaptureMetadata;
+						hideOverlayCursorByDefault?: boolean;
+					};
+			  }
 		>;
 		commitCheckpointMedia: (token: string) => boolean;
 		setCurrentVideoPath: (
 			path: string,
 			options?: {
 				preserveProjectPath?: boolean;
+				captureMetadata?: import("../src/shared/iosCapture").CaptureMetadata;
 				hideOverlayCursorByDefault?: boolean;
 				captureSourceKind?: "screen" | "window";
 			},
 		) => Promise<{ success: boolean; webcamPath: string | null }>;
 		setCurrentRecordingSession: (
 			session: {
+				captureMetadata?: import("../src/shared/iosCapture").CaptureMetadata;
 				videoPath: string;
 				webcamPath?: string | null;
 				timeOffsetMs?: number;
@@ -990,9 +1015,14 @@ interface Window {
 			},
 			options?: { preserveProjectPath?: boolean; supplemental?: boolean },
 		) => Promise<{ success: boolean }>;
+		getRecordingCaptureMetadata: (filePath: string) => Promise<{
+			success: boolean;
+			captureMetadata?: import("../src/shared/iosCapture").CaptureMetadata;
+		}>;
 		getCurrentRecordingSession: () => Promise<{
 			success: boolean;
 			session?: {
+				captureMetadata?: import("../src/shared/iosCapture").CaptureMetadata;
 				videoPath: string;
 				webcamPath?: string | null;
 				timeOffsetMs?: number;
@@ -1134,7 +1164,7 @@ interface Window {
 			error?: string;
 		}>;
 		showRecordingPermissions: () => Promise<void>;
-		showRecordingHud: () => Promise<void>;
+		showRecordingHud: (options?: { hideEditor?: boolean }) => Promise<void>;
 		showOnboardingWindow: (options?: { preview?: boolean }) => Promise<boolean>;
 		replayOnboardingIntro?: () => Promise<boolean>;
 		closeOnboardingWindow: () => Promise<boolean>;
@@ -1143,6 +1173,7 @@ interface Window {
 		onOnboardingIntroShown: (callback: () => void) => () => void;
 		waitForOnboardingBanner: () => Promise<void>;
 		onOnboardingSoundtrackStart: (callback: () => void) => () => void;
+		onOnboardingSoundtrackStop: (callback: () => Promise<void>) => () => void;
 		createProjectFile: (
 			data: unknown,
 			thumbnail?: string | null,
@@ -1154,6 +1185,9 @@ interface Window {
 			message?: string;
 			canceled?: boolean;
 		}>;
+		duplicateLibraryProject: (
+			path: string,
+		) => Promise<{ success: boolean; path?: string; error?: string; warning?: string }>;
 		renameLibraryProject: (
 			path: string,
 			name: string,
@@ -1253,6 +1287,7 @@ interface Window {
 			success: boolean;
 			showInDock: boolean;
 			hideWhileRecording: boolean;
+			dimOutsideRecording: boolean;
 			launchAtLogin: boolean;
 			launchAtLoginSupported: boolean;
 			platform: string;
@@ -1261,6 +1296,7 @@ interface Window {
 		setApplicationPreferences: (patch: {
 			showInDock?: boolean;
 			hideWhileRecording?: boolean;
+			dimOutsideRecording?: boolean;
 			launchAtLogin?: boolean;
 		}) => ReturnType<Window["electronAPI"]["getApplicationPreferences"]>;
 		setExperimentalUpdatesEnabled: (enabled: boolean) => Promise<{
@@ -1406,6 +1442,7 @@ interface Window {
 			expected?: { found: boolean; value: unknown },
 		) => boolean;
 		setHasUnsavedChanges: (hasChanges: boolean) => void;
+		notifyCliRenderProgress: () => void;
 		setExportInProgress: (active: boolean) => void;
 		onRequestSaveBeforeClose: (callback: () => Promise<boolean>) => () => void;
 		isNativeWindowsCaptureAvailable: () => Promise<{ available: boolean }>;

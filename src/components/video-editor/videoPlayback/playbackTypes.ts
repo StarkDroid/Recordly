@@ -84,6 +84,7 @@ export interface VideoPlaybackProps {
 	zoomInEasing?: ZoomTransitionEasing;
 	zoomOutEasing?: ZoomTransitionEasing;
 	connectedZoomEasing?: ZoomTransitionEasing;
+	deviceFrame?: import("../deviceFrame").DeviceFrame;
 	borderRadius?: number;
 	padding?: Padding | number;
 	/** Content position nudge in percent of the frame (-50..50). */
@@ -101,6 +102,11 @@ export interface VideoPlaybackProps {
 	selectedAnnotationId?: string | null;
 	onSelectAnnotation?: (id: string | null) => void;
 	onAnnotationPositionChange?: (id: string, position: { x: number; y: number }) => void;
+	onAnnotationBoundsChange?: (
+		id: string,
+		bounds: Pick<AnnotationRegion, "position" | "size">,
+		areaIndex?: number,
+	) => void;
 	onAnnotationSizeChange?: (id: string, size: { width: number; height: number }) => void;
 	onAnnotationContentChange?: (id: string, content: string) => void;
 	onAnnotationDelete?: (id: string) => void;

@@ -15,6 +15,7 @@ type Handlers = Pick<
 	| "onEditAutoCaption"
 	| "onSelectAnnotation"
 	| "onAnnotationPositionChange"
+	| "onAnnotationBoundsChange"
 	| "onAnnotationSizeChange"
 	| "onAnnotationContentChange"
 	| "onAnnotationDelete"
@@ -107,6 +108,7 @@ export function EditorVideoPreview({
 			zoomInEasing={appearance.zoomInEasing}
 			zoomOutEasing={appearance.zoomOutEasing}
 			connectedZoomEasing={appearance.connectedZoomEasing}
+			deviceFrame={appearance.deviceFrame}
 			borderRadius={appearance.borderRadius}
 			padding={appearance.padding}
 			contentOffsetX={appearance.contentOffsetX}

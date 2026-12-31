@@ -17,7 +17,11 @@
 		"addedSuggestions": "{{count}} interactiegebaseerde zoomsuggestie(s) toegevoegd",
 		"label": "Zoom {{index}}",
 		"addZoom": "Zoom toevoegen (Z)",
-		"suggestZooms": "Zooms voorstellen op basis van cursor"
+		"suggestZooms": "Zooms voorstellen op basis van cursor",
+		"automaticOne": "1 zoomsuggestie op basis van je interacties toegevoegd",
+		"automaticMany": "{{count}} zoomsuggesties op basis van je interacties toegevoegd",
+		"stopAutomatic": "Uitschakelen",
+		"fit": "Hele tijdlijn tonen"
 	},
 	"trim": {
 		"cannotPlace": "Kan trim hier niet plaatsen",
@@ -54,5 +58,9 @@
 		"noneFound": "Geen inactieve delen langer dan {{seconds}} s gevonden",
 		"spedUpCount": "Inactieve delen versneld naar {{speed}}×: {{count}}",
 		"cutCount": "Inactieve delen geknipt: {{count}}"
-	}
+	},
+	"addShortcut": "Sneltoets toevoegen",
+	"importShortcuts": "Opgenomen sneltoetsen toevoegen",
+	"shortcuts": "Sneltoetsen",
+	"actions": "Tijdlijnacties"
 }

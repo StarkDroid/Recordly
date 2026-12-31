@@ -17,7 +17,11 @@
 		"selectedOne": "1 zoom selected",
 		"selectedCount": "{{count}} zooms selected",
 		"addZoom": "Add Zoom (Z)",
-		"suggestZooms": "Suggest Zooms from Cursor"
+		"suggestZooms": "Suggest Zooms from Cursor",
+		"automaticOne": "Added 1 interaction-based zoom suggestion",
+		"automaticMany": "Added {{count}} interaction-based zoom suggestions",
+		"stopAutomatic": "Turn off",
+		"fit": "Fit Timeline"
 	},
 	"trim": {
 		"cannotPlace": "Cannot place trim here",
@@ -54,5 +58,9 @@
 		"noneFound": "No idle parts longer than {{seconds}} s found",
 		"spedUpCount": "Sped up {{count}} idle part(s) to {{speed}}×",
 		"cutCount": "Cut {{count}} idle part(s)"
-	}
+	},
+	"addShortcut": "Add shortcut",
+	"importShortcuts": "Add recorded shortcuts",
+	"shortcuts": "Shortcuts",
+	"actions": "Timeline actions"
 }

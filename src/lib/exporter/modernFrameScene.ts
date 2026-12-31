@@ -1,4 +1,12 @@
-import { Application, Container, Graphics, isWebGLSupported, RendererType, Sprite } from "pixi.js";
+import { DeviceFrameOverlay } from "@/components/video-editor/deviceFrameOverlay";
+import {
+	Application,
+	Container,
+	Graphics,
+	isWebGLSupported,
+	RendererType,
+	Sprite,
+} from "pixi.js";
 import { ensureCaptionFontLoaded } from "@/components/video-editor/captionFonts";
 import {
 	DEFAULT_CURSOR_CONFIG,
@@ -62,6 +70,7 @@ export class FrameScene {
 
 	videoTextureSource: MutableVideoTextureSource | null = null;
 
+	deviceFrameOverlay: DeviceFrameOverlay | null = null;
 	videoMaskGraphics: Graphics | null = null;
 
 	webcamMaskGraphics: Graphics | null = null;
@@ -135,6 +144,11 @@ export class FrameScene {
 		);
 
 		this.cameraContainer.addChild(this.videoEffectsContainer);
+		if (this.context.config.deviceFrame && this.context.config.deviceFrame !== "none") {
+			this.deviceFrameOverlay = new DeviceFrameOverlay();
+			this.cameraContainer.addChild(this.deviceFrameOverlay);
+			await this.deviceFrameOverlay.load(this.context.config.deviceFrame);
+		}
 		this.cameraContainer.addChild(this.cursorContainer);
 		this.videoEffectsContainer.addChild(this.videoContainer);
 

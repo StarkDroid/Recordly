@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, ipcMain, type WebContents } from "electron";
+import { app, BrowserWindow, type IpcMainEvent, ipcMain, type WebContents } from "electron";
 import {
 	getHudCaptureExcludedProcessIds,
 	shouldProtectHudCapture,
@@ -10,6 +10,7 @@ import {
 } from "../src/lib/hudCaptureProtection";
 import { USER_DATA_PATH } from "./appPaths";
 import { registerDesktopPresenceWindow } from "./desktopPresence";
+import { getDockIconInWindow } from "./dockIcon";
 import { resolveEditorStartupView } from "./editorStartupView";
 import { isHudInEditorMode } from "./hudEditorMode";
 import {
@@ -20,6 +21,7 @@ import {
 	isHudPositionOnDisplays,
 	resizeHudOverlayFallbackBounds,
 	shouldExpandHudOverlayFallback,
+	X11_HUD_FULL_SHAPE,
 } from "./hudOverlayBounds";
 import {
 	getHudOverlayTaskbarOptions,
@@ -44,7 +46,8 @@ import { nativeT } from "./nativeI18n";
 import { startOnboardingIntro } from "./onboardingIntro";
 import { permissionAccessoryWindowOwners } from "./permissionAccessoryWindowOwner";
 import { recordingEditorLoading } from "./recordingEditorLoading";
-import { outsideRecordingRects } from "./recordingFocus";
+import { createRecordingHudHandoff } from "./recordingEditorNavigation";
+import { outsideRecordingRects, recordingDisplayDimmerIntensity } from "./recordingFocus";
 import { getPackagedRendererBaseUrl } from "./rendererServer";
 
 const electronWindowsDir = path.dirname(fileURLToPath(import.meta.url));
@@ -91,9 +94,12 @@ let recordingFocusWindows: {
 	window: BrowserWindow;
 	bounds: CaptureArea;
 	shapeKey: string | undefined;
+	intensity: number;
 }[] = [];
 let updateToastWindow: BrowserWindow | null = null;
 let onboardingWindow: BrowserWindow | null = null;
+const fadingOnboardingWindows = new Set<BrowserWindow>();
+let releaseOnboardingExclusivity: (() => void) | undefined;
 let startupOnboarding: { window: BrowserWindow; waiting: boolean } | undefined;
 let onboardingIntroWindow: BrowserWindow | null = null;
 let onboardingIntroReplayWindow: BrowserWindow | null = null;
@@ -238,6 +244,11 @@ function applyHudOverlayCaptureProtectionToWindow(hud: BrowserWindow, enabled: b
 }
 
 export function beginHudCaptureProtection(): void {
+	// Native and browser capture can both start before recording-state-changed.
+	// These dismissed windows only exist to finish fading out their soundtrack.
+	for (const win of fadingOnboardingWindows) {
+		if (!win.isDestroyed()) win.destroy();
+	}
 	hudCaptureStarting = true;
 	reassertHudOverlayCaptureProtection();
 }
@@ -457,7 +468,8 @@ function applyX11HudRecordingShape(win: BrowserWindow, regions?: HudOverlayRegio
 			: [];
 	const key = shape.length ? JSON.stringify(shape) : "";
 	if (key === x11HudRecordingShapeKey) return;
-	win.setShape(shape);
+	// X11 keeps an empty shape, which leaves a frozen HUD that ignores clicks.
+	win.setShape(shape.length ? shape : [X11_HUD_FULL_SHAPE]);
 	x11HudRecordingShapeKey = key;
 }
 
@@ -662,6 +674,12 @@ async function setHudCaptureProtection(enabled: boolean) {
 
 const editorWindows = new Set<BrowserWindow>();
 let recordingPreparationActive = false;
+let readyRecordingHud: BrowserWindow | null = null;
+const recordingHudHandoff = createRecordingHudHandoff();
+// Project work supersedes a pending hide, not the recording or webcam preview.
+export function cancelPendingEditorHide(sender: Electron.WebContents) {
+	recordingHudHandoff.cancelFor(BrowserWindow.fromWebContents(sender));
+}
 function getHudEditorMode() {
 	return isHudInEditorMode(
 		editorWindows.size,
@@ -669,9 +687,11 @@ function getHudEditorMode() {
 		hudOverlayRecordingActive,
 	);
 }
-export function setHudRecordingPreparationActive(active: boolean) {
+export function setHudRecordingPreparationActive(active: boolean, editorToHide?: BrowserWindow) {
 	recordingPreparationActive = active;
+	recordingHudHandoff.waitForHud(active ? (editorToHide ?? null) : null);
 	notifyEditorMode();
+	recordingHudHandoff.complete(readyRecordingHud);
 }
 function notifyEditorMode() {
 	if (hudOverlayWindow && !hudOverlayWindow.webContents.isDestroyed()) {
@@ -730,6 +750,12 @@ export function createHudOverlayWindow(): BrowserWindow {
 		});
 	}
 
+	/** The page stays blank until this arrives, then animates in from the Dock icon. */
+	const announceShown = async () => {
+		const dockIcon = await getDockIconInWindow(win);
+		if (!win.isDestroyed()) win.webContents.send("hud-overlay-shown", dockIcon);
+	};
+
 	const showHudWindow = () => {
 		if (hasShownHudWindow || win.isDestroyed() || hiddenHud?.window === win) {
 			return;
@@ -770,6 +796,8 @@ export function createHudOverlayWindow(): BrowserWindow {
 		if (!win.isDestroyed()) {
 			applyHudOverlayCaptureProtectionToWindow(win, hudOverlayHiddenFromCapture);
 			if (hiddenHud?.window === win) hiddenHud = null;
+			if (readyRecordingHud === win) recordingHudHandoff.complete(win);
+			void announceShown();
 			if (process.platform === "win32" && recordingFocusWindows.length > 0)
 				raiseHudAboveRecordingFocus();
 		}
@@ -829,11 +857,26 @@ export function createHudOverlayWindow(): BrowserWindow {
 		}, 500);
 	});
 
-	const handleHudRendererReady = () => {
-		if (!win.isDestroyed()) {
-			console.log(`[PERF:MAIN] HUD Window: renderer-ready in ${Date.now() - perfStart}ms`);
-			showHudWindow();
-		}
+	win.webContents.on("did-start-loading", () => {
+		if (readyRecordingHud === win) readyRecordingHud = null;
+	});
+	win.webContents.on("render-process-gone", () => {
+		if (readyRecordingHud === win) readyRecordingHud = null;
+		if (hudOverlayWindow === win) recordingHudHandoff.waitForHud(null);
+	});
+	const handleHudRendererReady = (event: IpcMainEvent) => {
+		if (
+			win.isDestroyed() ||
+			hudOverlayWindow !== win ||
+			event.sender !== win.webContents ||
+			event.senderFrame !== win.webContents.mainFrame
+		)
+			return;
+		readyRecordingHud = win;
+		console.log(`[PERF:MAIN] HUD Window: renderer-ready in ${Date.now() - perfStart}ms`);
+		if (win.isVisible()) void announceShown();
+		showHudWindow();
+		recordingHudHandoff.complete(win);
 	};
 	ipcMain.on("hud-overlay-renderer-ready", handleHudRendererReady);
 
@@ -893,11 +936,13 @@ export function createHudOverlayWindow(): BrowserWindow {
 		stopPointerRecovery();
 		closeSourceSelectorWindow();
 		ipcMain.removeListener("hud-overlay-renderer-ready", handleHudRendererReady);
+		if (readyRecordingHud === win) readyRecordingHud = null;
 		screen.removeListener("display-added", handleDisplayMetricsChanged);
 		screen.removeListener("display-removed", handleDisplayRemoved);
 		screen.removeListener("display-metrics-changed", handleDisplayMetricsChanged);
 		if (hudOverlayWindow === win) {
 			hudOverlayWindow = null;
+			recordingHudHandoff.waitForHud(null);
 			x11HudRecordingShapeKey = "";
 			hiddenHud = null;
 			hudOverlayInteractiveBounds = null;
@@ -1430,7 +1475,7 @@ function hideOtherOnboardingWindows(win: BrowserWindow) {
 }
 
 /** Keep existing windows, delayed loads and tray restores behind onboarding. */
-function enforceOnboardingWindowExclusivity(win: BrowserWindow): void {
+function enforceOnboardingWindowExclusivity(win: BrowserWindow): () => void {
 	const listeners = new Map<BrowserWindow, () => void>();
 	const deferredWindows = new Set<BrowserWindow>();
 	const watch = (other: BrowserWindow) => {
@@ -1449,18 +1494,21 @@ function enforceOnboardingWindowExclusivity(win: BrowserWindow): void {
 	const onCreated = (_event: Electron.Event, other: BrowserWindow) => watch(other);
 	app.on("browser-window-created", onCreated);
 	for (const other of BrowserWindow.getAllWindows()) watch(other);
-	win.once("closed", () => {
+	const release = () => {
+		win.removeListener("closed", release);
 		app.removeListener("browser-window-created", onCreated);
 		for (const [other, hide] of listeners) {
 			other.removeListener("show", hide);
 			other.removeListener("restore", hide);
 		}
-		// Permissions completion prepares the HUD before closing onboarding. Show
-		// that destination only after onboarding is gone, preserving existing work.
+		// Permissions completion prepares the HUD before dismissing onboarding.
+		// Restore it along with any existing windows once onboarding is hidden.
 		for (const other of deferredWindows) {
 			if (!other.isDestroyed()) other.show();
 		}
-	});
+	};
+	win.once("closed", release);
+	return release;
 }
 
 export function replayOnboardingIntro(owner: BrowserWindow): boolean {
@@ -1599,9 +1647,12 @@ export function showOnboardingWindow(options?: {
 	if (process.platform !== "darwin") win.setMenu(null);
 	onboardingWindow = win;
 	if (options?.startup) startupOnboarding = { window: win, waiting: true };
-	enforceOnboardingWindowExclusivity(win);
+	releaseOnboardingExclusivity = enforceOnboardingWindowExclusivity(win);
 	win.once("closed", () => {
-		if (onboardingWindow === win) onboardingWindow = null;
+		if (onboardingWindow === win) {
+			onboardingWindow = null;
+			releaseOnboardingExclusivity = undefined;
+		}
 		if (startupOnboarding?.window === win) startupOnboarding = undefined;
 	});
 	hideOtherOnboardingWindows(win);
@@ -1642,7 +1693,38 @@ export function showOnboardingWindow(options?: {
 }
 
 export function closeOnboardingWindow(): void {
-	if (onboardingWindow && !onboardingWindow.isDestroyed()) onboardingWindow.close();
+	const win = getOnboardingWindow();
+	if (!win) return;
+	const contents = win.webContents;
+	if (!contents.isCurrentlyAudible()) {
+		win.close();
+		return;
+	}
+
+	// Keep the hidden renderer alive until the soundtrack reaches silence.
+	// Release the HUD immediately and bound the wait if the renderer fails to reply.
+	const close = () => {
+		if (!win.isDestroyed()) win.close();
+	};
+	const onStopped = (event: Electron.IpcMainEvent) => {
+		if (event.senderFrame === contents.mainFrame) close();
+	};
+	const timeout = setTimeout(close, 3000);
+	const ipc = contents.ipc;
+	ipc.on("onboarding-soundtrack-stopped", onStopped);
+	fadingOnboardingWindows.add(win);
+	win.once("closed", () => {
+		fadingOnboardingWindows.delete(win);
+		clearTimeout(timeout);
+		ipc.removeListener("onboarding-soundtrack-stopped", onStopped);
+	});
+	onboardingWindow = null;
+	if (startupOnboarding?.window === win) startupOnboarding = undefined;
+	const release = releaseOnboardingExclusivity;
+	releaseOnboardingExclusivity = undefined;
+	win.hide();
+	release?.();
+	if (!contents.isDestroyed()) contents.send("onboarding-soundtrack-stop");
 }
 
 /** Dismisses the source picker if it is open (e.g. the HUD was hidden or closed). */
@@ -1941,7 +2023,7 @@ export function hideAreaRecordingBorder(): void {
 }
 
 /** Click-through overlays dim the desktop outside the recording. */
-export function showRecordingFocus(target: CaptureArea): void {
+export function showRecordingFocus(target: CaptureArea, otherDisplayIntensity: number): void {
 	const hud = getHudOverlayWindow();
 	// Windows and X11 stack the transparent HUD over the dimmer. Keep tint
 	// beneath its transparent corners and shadow instead of cutting out boxes.
@@ -1957,26 +2039,32 @@ export function showRecordingFocus(target: CaptureArea): void {
 	const displays = getScreen()
 		.getAllDisplays()
 		.map((display) => display.bounds);
-	const overlays: { bounds: CaptureArea; shape?: CaptureArea[] }[] =
-		process.platform === "win32"
-			? displays.flatMap((bounds) => {
-					// Independent HWNDs round at fractional display scaling and overlap.
-					// Clip one dimmer to the union of the exterior regions on this display.
-					const shape = outsideRecordingRects([bounds], target).map((rect) => ({
-						...rect,
-						x: rect.x - bounds.x,
-						y: rect.y - bounds.y,
-					}));
-					return shape.length ? [{ bounds, shape }] : [];
-				})
-			: outsideRecordingRects(displays, target, protectedAreas).map((bounds) => ({ bounds }));
+	const overlays = displays.flatMap<{
+		bounds: CaptureArea;
+		shape?: CaptureArea[];
+		intensity: number;
+	}>((bounds) => {
+		const intensity = recordingDisplayDimmerIntensity(bounds, target, otherDisplayIntensity);
+		if (intensity === 0) return [];
+		const rects = outsideRecordingRects([bounds], target, protectedAreas);
+		if (process.platform !== "win32") return rects.map((rect) => ({ bounds: rect, intensity }));
+		// Independent HWNDs round at fractional display scaling and overlap.
+		// Clip one dimmer to the union of the exterior regions on this display.
+		const shape = rects.map((rect) => ({
+			...rect,
+			x: rect.x - bounds.x,
+			y: rect.y - bounds.y,
+		}));
+		return shape.length ? [{ bounds, shape, intensity }] : [];
+	});
 	let restackHud = process.platform !== "win32";
 	for (let i = 0; i < overlays.length; i++) {
-		const { bounds, shape } = overlays[i];
+		const { bounds, shape, intensity } = overlays[i];
 		const shapeKey = shape && JSON.stringify(shape);
 		const previous = recordingFocusWindows[i];
 		let win = previous?.window;
-		if (!win || win.isDestroyed()) {
+		if (!win || win.isDestroyed() || previous.intensity !== intensity) {
+			if (win && !win.isDestroyed()) win.close();
 			win = new BrowserWindow({
 				...bounds,
 				frame: false,
@@ -2009,11 +2097,11 @@ export function showRecordingFocus(target: CaptureArea): void {
 				visibleOnFullScreen: true,
 				skipTransformProcessType: true,
 			});
-			recordingFocusWindows[i] = { window: win, bounds, shapeKey };
+			recordingFocusWindows[i] = { window: win, bounds, shapeKey, intensity };
 			const created = win;
 			void win
 				.loadURL(
-					`data:text/html;charset=utf-8,${encodeURIComponent('<!DOCTYPE html><html style="margin:0;height:100%;background:rgba(0,0,0,.38)"><body style="margin:0"></body></html>')}`,
+					`data:text/html;charset=utf-8,${encodeURIComponent(`<!DOCTYPE html><html style="margin:0;height:100%;background:rgba(0,0,0,${intensity / 100})"><body style="margin:0"></body></html>`)}`,
 				)
 				.then(() => {
 					if (!created.isDestroyed() && recordingFocusWindows[i]?.window === created) {

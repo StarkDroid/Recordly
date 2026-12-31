@@ -30,6 +30,13 @@
 
 /* Bundle body and display faces for offline desktop use. */
 @font-face {
+	font-family: "Webadderall Sans";
+	src: url("./assets/fonts/webadderall-sans/WebadderallSans.woff2") format("woff2");
+	font-weight: 100 900;
+	font-display: swap;
+}
+
+@font-face {
 	font-family: "DM Sans";
 	src: url("./assets/fonts/dm-sans/DMSans-Variable.ttf") format("truetype");
 	font-style: normal;
@@ -143,10 +150,12 @@
 	}
 
 	:root {
-		--app-font-sans: "Open Runde", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+		--app-font-sans:
+			"Webadderall Sans", "Open Runde", Inter, ui-sans-serif, system-ui, -apple-system,
+			BlinkMacSystemFont, "Segoe UI", sans-serif;
 		--app-font-display:
-			"DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-			sans-serif;
+			"Webadderall Sans", "DM Sans", ui-sans-serif, system-ui, -apple-system,
+			BlinkMacSystemFont, "Segoe UI", sans-serif;
 		--brand-accent: var(--accent);
 		--brand-accent-rgb: 0, 111, 238;
 		--primary: var(--accent);
@@ -170,7 +179,13 @@
 		background: var(--background);
 		color: var(--foreground);
 		font-family: var(--app-font-sans);
+		font-weight: 454;
+		font-variation-settings: "ROND" 100;
+		font-feature-settings: "ss09", "cv01";
 		user-select: none;
+	}
+	:is(h1, h2, h3, h4, h5, h6, [role="heading"], .heading-display) {
+		font-variation-settings: "ROND" 0;
 	}
 	html[data-window-type="onboarding-intro"],
 	html[data-window-type="onboarding-intro"] body {
@@ -282,12 +297,21 @@
 		height: 1.0625rem;
 		border-radius: 999px;
 		background: white;
-		box-shadow: 0 1px 4px rgb(0 0 0 / 20%), inset 0 0 0 1px rgb(0 0 0 / 8%);
+		box-shadow:
+			0 1px 4px rgb(0 0 0 / 20%),
+			inset 0 0 0 1px rgb(0 0 0 / 8%);
 	}
 
 	.slider__thumb[data-dragging="true"]::after {
 		scale: 1.25;
 	}
+}
+
+/* Keyboard focus can land on the scroll area, a marker, or the playhead. */
+.timeline-scroll:is(:focus-visible, :has(:focus-visible)) .timeline-ruler {
+	opacity: 1;
+	translate: none;
+	transition: none;
 }
 
 .editor-workspace {
@@ -351,6 +375,10 @@
 		width: 28px;
 		min-width: 28px;
 		height: 28px;
+	}
+	.editor-playback .editor-playback-redact {
+		width: auto;
+		padding-inline: 8px;
 	}
 	.editor-playback-tools {
 		gap: 2px;
@@ -423,6 +451,31 @@
 	text-overflow: ellipsis;
 }
 
+/* Let long filenames and URLs wrap within the space left by the icon and actions. */
+.toast__content {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.toast__title,
+.toast__description {
+	max-width: 100%;
+}
+
+/* Inline actions share a row with the icon. Stacked actions keep HeroUI's layout. */
+.toast:has(> .toast__action) {
+	align-items: center;
+	padding-block: 10px;
+}
+
+.toast > .toast__action {
+	flex-shrink: 0;
+	height: 28px;
+	margin-block-start: 0;
+	padding-inline: 12px;
+	font-size: 0.8125rem;
+}
+
 /* Keep dismissal visible on actionable error toasts, including when the pointer is elsewhere. */
 .toast--danger:is([data-frontmost="true"], [data-expanded="true"]):not([data-exiting="true"])
 .toast__close-button {
@@ -430,18 +483,101 @@
 	opacity: 1;
 }
 
-/* Report sits on the same row as a compact button, so it shares that row's height. */
-[data-error-actions] > [data-error-report] {
-	display: flex;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--muted);
+.toast--danger {
+	padding: 16px 20px;
 }
-[data-error-actions] > [data-error-report] > button {
-	display: inline-flex;
-	align-items: center;
-	height: 28px;
-	text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+.toast--danger .toast__content,
+.toast--danger .toast__description,
+.toast--danger .toast__title {
+	width: 100%;
+}
+[data-error-diagnostics][data-log] {
+	max-height: min(108px, 30vh);
+	padding: 8px 10px;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--foreground) 4%, transparent);
+	color: color-mix(in srgb, var(--foreground) 80%, var(--muted));
+	font:
+		12px / 18px ui-monospace,
+		monospace;
+	overscroll-behavior: contain;
+	user-select: text;
+}
+[data-error-diagnostics]:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+.toast-path[data-url] {
+	gap: 0;
+	font-size: 13px;
+}
+.toast-path[data-url] > :first-child {
+	max-width: 65%;
+	color: var(--foreground);
+}
+.toast-path {
+	display: flex;
+	align-items: baseline;
+	gap: 0.25em;
+	white-space: normal;
+}
+.toast-path-window {
+	flex: 1;
+	min-width: 0;
+	position: relative;
+	overflow: clip;
+	white-space: nowrap;
+	container-type: inline-size;
+}
+.toast-path-preview {
+	display: flex;
+}
+.toast-path-name {
+	position: absolute;
+	inset: 0 auto auto 0;
+	width: max-content;
+	opacity: 0;
+}
+.toast-path:hover .toast-path-preview,
+:focus > .toast-path .toast-path-preview {
+	visibility: hidden;
+}
+.toast-path:hover .toast-path-name,
+:focus > .toast-path .toast-path-name {
+	opacity: 1;
+	@media (prefers-reduced-motion: no-preference) {
+		animation: toast-path-scroll 0s linear 350ms forwards;
+	}
+}
+@keyframes toast-path-scroll {
+	to {
+		transform: translateX(min(0px, 100cqw - 100%));
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.toast-path-preview {
+		display: none;
+	}
+	.toast-path .toast-path-name {
+		position: static;
+		display: block;
+		width: auto;
+		white-space: normal;
+		opacity: 1;
+	}
+}
+
+/* Reserve the top corner without narrowing the diagnostics or actions. */
+.toast--danger .toast__title {
+	padding-inline-end: 24px;
+}
+.toast--danger .toast__close-button {
+	inset-block-start: 16px;
+	inset-inline-end: 16px;
+}
+.toast--danger .toast__indicator {
+	padding-block-start: 2px;
 }
 
 @media (forced-colors: active) {
@@ -466,6 +602,10 @@
 .zoom-icon {
 	inline-size: clamp(0px, calc(100cqi - 12px), 14px);
 	block-size: auto;
+	scale: 1;
+}
+[data-timeline-row-expanded="false"] .zoom-icon {
+	scale: calc(11 / 14);
 }
 
 /* Reveal more metadata as space opens up, with an inline layout for short rows. */
@@ -489,9 +629,25 @@
 		display: inline-flex;
 	}
 }
-@container timeline-zoom (width <= 110px) or (height <= 39px) {
+@container timeline-zoom (width <= 110px) {
 	.zoom-details {
 		font-size: 11px;
+	}
+}
+@container timeline-zoom (width > 110px) {
+	.zoom-value,
+	.zoom-mode > :is(svg, span) {
+		scale: 1;
+	}
+	[data-timeline-row-expanded="false"] :is(.zoom-value, .zoom-mode > :is(svg, span)) {
+		scale: calc(11 / 14);
+	}
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+	.zoom-icon,
+	.zoom-value,
+	.zoom-mode > :is(svg, span) {
+		transition: scale var(--ui-spring);
 	}
 }
 

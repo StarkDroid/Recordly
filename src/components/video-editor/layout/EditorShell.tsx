@@ -1,3 +1,4 @@
+import { IOSRecordingNotice } from "./IOSRecordingNotice";
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditorAnnouncementBanner } from "@/components/announcements/EditorAnnouncementBanner";
 import { OnboardingController } from "@/components/auth/OnboardingController";
@@ -17,6 +18,7 @@ import { getProjectShareRevision } from "../cloud/projectShareLinks";
 import { DashboardSettingsContext } from "../dashboard/DashboardSettings";
 import { HomeLoadingSkeleton } from "../dashboard/HomeLoadingSkeleton";
 import { collectLibrarySourceProtection } from "../dashboard/librarySourceProtection";
+import type { ProjectOpenPresentation } from "../dashboard/types";
 import type { useEditorExportController } from "../export/useEditorExportController";
 import type { useExportDimensions } from "../export/useExportDimensions";
 import type { useExportSession } from "../export/useExportSession";
@@ -36,6 +38,7 @@ import type { useEditorUiState } from "../state/useEditorUiState";
 import type { useProjectState } from "../state/useProjectState";
 import type { useTimelineState } from "../state/useTimelineState";
 import { AutoZoomNudgeContext, useAutoZoomNudge } from "../timeline/useAutoZoomNudge";
+import type { EditorEffectSection } from "../types";
 import { AppSettingsDialog } from "./AppSettingsDialog";
 import { EditorDialogs } from "./EditorDialogs";
 import { EditorHeader } from "./EditorHeader";
@@ -44,8 +47,11 @@ import { EditorPreviewPanel } from "./EditorPreviewPanel";
 import { EditorSidebar } from "./EditorSidebar";
 import { EditorTimelinePanel } from "./EditorTimelinePanel";
 import { ProjectLoadError } from "./ProjectLoadError";
+import { ProjectLoadingStatus } from "./ProjectLoadingStatus";
 
 type Props = {
+	launchingSavedProject: boolean;
+	onProjectReady?: (error: string | null) => void;
 	shareAfterOpen?: string;
 	library: ReturnType<typeof useRecordingLibrary>;
 	t: ReturnType<typeof useI18n>["t"];
@@ -144,6 +150,64 @@ export function EditorShell(props: Props) {
 		effectiveShowCursor,
 		previewAspectRatioValue,
 	} = props;
+	const [completeProjectOpen, setCompleteProjectOpen] = useState<
+		((error: string | null) => void) | null
+	>(null);
+	const reportedLaunch = useRef(false);
+	const { onProjectReady } = props;
+	const { loading, error, setError, videoPath } = project;
+	const waitingForProject = Boolean(
+		(onProjectReady && !reportedLaunch.current) || completeProjectOpen,
+	);
+	const awaitingEditorFrame = Boolean(waitingForProject && videoPath && !error);
+	const editorLoading = (loading && !error) || awaitingEditorFrame;
+	const timelineInitialized = ui.clipInitializedRef.current;
+	useEffect(() => {
+		if (!awaitingEditorFrame || loading) return;
+		// Decoders can stall without raising a media error.
+		const timeout = window.setTimeout(
+			() => setError("Failed to load video: the preview did not become ready in time."),
+			15_000,
+		);
+		return () => window.clearTimeout(timeout);
+	}, [awaitingEditorFrame, loading, setError]);
+	useEffect(() => {
+		if (!waitingForProject || (loading && !error)) return;
+		const finish = (openError: string | null) => {
+			if (onProjectReady && !reportedLaunch.current) {
+				reportedLaunch.current = true;
+				onProjectReady(openError);
+			}
+			if (completeProjectOpen) {
+				setCompleteProjectOpen(null);
+				completeProjectOpen(openError);
+			}
+		};
+		if (error || !videoPath) {
+			finish(error || "Failed to load video: the project has no preview source.");
+			return;
+		}
+		if (
+			!ui.isPreviewReady ||
+			!Number.isFinite(ui.duration) ||
+			ui.duration <= 0 ||
+			!timelineInitialized
+		)
+			return;
+		// Let the metadata-driven preview dimensions commit before revealing the editor.
+		const frame = requestAnimationFrame(() => finish(null));
+		return () => cancelAnimationFrame(frame);
+	}, [
+		completeProjectOpen,
+		error,
+		loading,
+		onProjectReady,
+		timelineInitialized,
+		ui.duration,
+		ui.isPreviewReady,
+		videoPath,
+		waitingForProject,
+	]);
 	const initialShareHandled = useRef(false);
 	useEffect(() => {
 		if (initialShareHandled.current || !props.shareAfterOpen || project.loading) return;
@@ -200,6 +264,15 @@ export function EditorShell(props: Props) {
 		library.setOpen(false);
 	}, [ui.activeEffectSection, library.setOpen]);
 	const timelinePanelRef = useRef<HTMLDivElement>(null);
+	const selectInspectorSection = (section: EditorEffectSection) => {
+		library.setOpen(false);
+		timeline.setSelectedAnnotationId(null);
+		timeline.setSelectedZoomId(null);
+		timeline.setSelectedClipId(null);
+		timeline.setSelectedAudioId(null);
+		timeline.setSelectedCaptionId(null);
+		ui.setActiveEffectSection(section);
+	};
 	const wasImporting = useRef(false);
 	useEffect(() => {
 		if (wasImporting.current && !library.importing) timelinePanelRef.current?.focus();
@@ -390,7 +463,21 @@ export function EditorShell(props: Props) {
 					accountId={auth.user?.id}
 					authToken={auth.accessToken}
 					handleImportMediaOrProject={openActions.handleImportMediaOrProject}
-					handleOpenProjectFromLibrary={openActions.handleOpenProjectFromLibrary}
+					handleOpenProjectFromLibrary={(
+						path: string,
+						presentation: ProjectOpenPresentation,
+					) =>
+						openActions.handleOpenProjectFromLibrary(path, undefined, {
+							showLoading: presentation.showLoading,
+							waitForPreview: () =>
+								new Promise<string | null>((resolve) => {
+									setCompleteProjectOpen(() => (error: string | null) => {
+										if (!error) presentation.animate();
+										resolve(error);
+									});
+								}),
+						})
+					}
 					nativeCaptureUnavailableModalOpen={ui.nativeCaptureUnavailableModalOpen}
 					setNativeCaptureUnavailableModalOpen={ui.setNativeCaptureUnavailableModalOpen}
 				/>
@@ -400,12 +487,17 @@ export function EditorShell(props: Props) {
 	return (
 		<>
 			<LoadingTransition
-				loading={project.loading && !project.error}
+				loading={editorLoading}
+				prepareContent={awaitingEditorFrame && !project.loading}
+				instant={Boolean(videoPath)}
 				// A fresh Home has no editor to resume. Keep the hidden sidebar and
 				// timeline from mounting cursor, wallpaper and preview work.
 				deferContent={project.projectBrowserOpen && !project.videoPath}
 				fallback={
-					getStartupView() === "home" ? (
+					(project.loading && props.launchingSavedProject) ||
+					(awaitingEditorFrame && project.currentProjectPath) ? (
+						<ProjectLoadingStatus />
+					) : !awaitingEditorFrame && getStartupView() === "home" ? (
 						<HomeLoadingSkeleton />
 					) : (
 						<EditorLoadingSkeleton />
@@ -461,6 +553,7 @@ export function EditorShell(props: Props) {
 						revealExportedFile={dialogActions.revealExportedFile}
 					/>
 					<EditorAnnouncementBanner />
+					<IOSRecordingNotice metadata={project.captureMetadata} />
 					<div
 						className="relative flex min-h-0 flex-1 flex-col"
 						onPointerDownCapture={(event) => {
@@ -527,15 +620,7 @@ export function EditorShell(props: Props) {
 								}
 								t={t}
 								activeSection={ui.activeEffectSection}
-								setActiveSection={(section) => {
-									library.setOpen(false);
-									timeline.setSelectedAnnotationId(null);
-									timeline.setSelectedZoomId(null);
-									timeline.setSelectedClipId(null);
-									timeline.setSelectedAudioId(null);
-									timeline.setSelectedCaptionId(null);
-									ui.setActiveEffectSection(section);
-								}}
+								setActiveSection={selectInspectorSection}
 								onOpenSettings={() => setAppSettingsOpen(true)}
 								settingsPanelProps={{
 									...settingsPanelProps,
@@ -550,6 +635,7 @@ export function EditorShell(props: Props) {
 								}}
 							/>
 							<EditorPreviewPanel
+								shortcutMarkers={editing.cursor.shortcutMarkers}
 								t={t}
 								addMenuTriggerRef={addMenuTriggerRef}
 								onOpenClips={() => library.setOpen(true)}
@@ -598,6 +684,7 @@ export function EditorShell(props: Props) {
 						</div>
 						<AutoZoomNudgeContext.Provider value={shouldNudgeAutoZooms}>
 							<EditorTimelinePanel
+								history={history}
 								getAnnotationPlacement={() =>
 									ui.videoPlaybackRef.current?.getAnnotationPlacement?.() ?? null
 								}

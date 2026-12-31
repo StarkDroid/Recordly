@@ -7,7 +7,15 @@ import type { ProjectLibraryEntry } from "../ProjectBrowserDialog";
 import { DurationBadge } from "./DurationBadge";
 
 const isAudio = (name: string) => /\.(wav|m4a|mp3|ogg|flac)$/i.test(name);
-export function RawThumbnail({ entry, active }: { entry: RecordingLibraryEntry; active: boolean }) {
+export function RawThumbnail({
+	entry,
+	active,
+	durationTarget,
+}: {
+	entry: RecordingLibraryEntry;
+	active: boolean;
+	durationTarget?: HTMLElement | null;
+}) {
 	const video = useRef<HTMLVideoElement>(null);
 	const [poster, setPoster] = useState<string>();
 	const [duration, setDuration] = useState<number>();
@@ -60,13 +68,13 @@ export function RawThumbnail({ entry, active }: { entry: RecordingLibraryEntry; 
 					preload="metadata"
 					onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
 					onDurationChange={(event) => setDuration(event.currentTarget.duration)}
-					className="h-full w-full object-cover"
+					className="h-full w-full bg-[#e9edf5] object-contain"
 					onTimeUpdate={(event) => {
 						if (event.currentTarget.currentTime >= 5) event.currentTarget.pause();
 					}}
 				/>
 			)}
-			<DurationBadge seconds={duration} />
+			<DurationBadge seconds={duration} target={durationTarget} />
 		</div>
 	);
 }

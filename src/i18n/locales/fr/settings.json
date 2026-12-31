@@ -150,6 +150,10 @@
 			"echo": {
 				"label": "Écho",
 				"description": "Deux anneaux doux se propagent vers l’extérieur avec une pulsation plus nette."
+			},
+			"ink": {
+				"label": "Encre",
+				"description": "Une éclaboussure d’encre se disperse en gouttelettes."
 			}
 		},
 		"cursorMotionBlur": "Flou de mouvement du curseur",
@@ -240,7 +244,9 @@
 		"webcamPreviewFrame": "Cadre",
 		"webcamFrameStandard": "Standard",
 		"webcamFrameSoftBlur": "Flou doux",
-		"webcamFrameHide": "Masquer"
+		"webcamFrameHide": "Masquer",
+		"webcamEndHere": "Arrêter la webcam ici",
+		"webcamRestore": "Réinitialiser la fin"
 	},
 	"sections": {
 		"scene": "Scène",
@@ -297,7 +303,9 @@
 			"end": "Fin",
 			"split": "Scinder",
 			"merge": "Fusionner",
-			"delete": "Supprimer"
+			"delete": "Supprimer",
+			"splitNeedsWords": "Pour scinder le sous-titre, il faut au moins deux mots dans chaque langue.",
+			"mergeNeedsTracks": "Pour fusionner les deux sous-titres, ils doivent avoir les mêmes pistes linguistiques et la même langue active."
 		},
 		"generation": "Génération",
 		"useCustomModel": "Utiliser un modèle personnalisé",
@@ -346,6 +354,8 @@
 		"video": "Vidéo",
 		"web": "Web",
 		"savedWallpapers": "Favoris",
+		"showMore": "Afficher plus d’arrière-plans",
+		"showFewer": "Afficher moins d’arrière-plans",
 		"favoriteWallpaper": "Ajouter {{name}} aux favoris",
 		"savedWallpapersEmpty": "Ajoutez un fond d’écran aux favoris pour le retrouver ici.",
 		"wallpaperSignIn": "Connectez-vous pour rechercher des arrière-plans",
@@ -439,7 +449,8 @@
 			"current": "{{ratio}} (actuel)",
 			"auto": "Auto",
 			"hint": "Chaque format supplémentaire est enregistré dans son propre fichier à côté du premier, nommé d’après le format."
-		}
+		},
+		"nativeMetal": "Utiliser l’exportation native Metal (bêta)"
 	},
 	"audio": {
 		"title": "Audio",
@@ -559,6 +570,8 @@
 		"marketingConsent": "Envoyez-moi les dernières actualités, promotions et offres de Recordly par e-mail."
 	},
 	"application": {
+		"captureCommands": "Enregistrer les raccourcis et les touches de navigation",
+		"commandsHint": "Enregistre les raccourcis et les touches comme Échap, Entrée, Tab et les flèches dans toutes les applications pendant la capture. Les autorisations doivent déjà être accordées. Le texte saisi est exclu.",
 		"restart": "Redémarrez Recordly pour charger les préférences de l’application.",
 		"updateFailed": "Impossible de modifier les préférences de l’application. Réessayez.",
 		"loading": "Chargement des préférences de l’application…",
@@ -567,6 +580,7 @@
 		"launchDescription": "Ouvrir Recordly automatiquement lorsque vous vous connectez à votre ordinateur.",
 		"showDock": "Afficher Recordly dans le Dock",
 		"showTaskbar": "Afficher Recordly dans la barre des tâches",
+		"dimOutsideRecording": "Assombrir l’écran en dehors de la zone enregistrée",
 		"hideDock": "Masquer du Dock pendant l’enregistrement",
 		"hideTaskbar": "Masquer de la barre des tâches pendant l’enregistrement",
 		"dockDescription": "Garder Recordly accessible dans le Dock lorsque l’application est ouverte.",
@@ -578,6 +592,8 @@
 		"behavior": "Comportement de l’application"
 	},
 	"appPreferences": {
+		"dimOtherDisplays": "Assombrir les autres écrans",
+		"dimmingIntensity": "Intensité de l’assombrissement",
 		"folderUnavailable": "L’emplacement du dossier est indisponible.",
 		"openFolderFailed": "Impossible d’ouvrir ce dossier.",
 		"appearance": "Apparence",
@@ -673,5 +689,21 @@
 	},
 	"annotation": {
 		"delete": "Supprimer l’annotation"
+	},
+	"deviceFrame": {
+		"loadError": "Impossible de charger le cadre de l’iPhone. Sélectionnez « Aucun » ou réessayez.",
+		"title": "Cadre de l’appareil",
+		"none": {
+			"name": "Aucun",
+			"label": "Aucun cadre d’appareil"
+		},
+		"iphone-black": {
+			"name": "Noir",
+			"label": "Cadre d’iPhone noir"
+		},
+		"iphone-silver": {
+			"name": "Blanc",
+			"label": "Cadre d’iPhone blanc"
+		}
 	}
 }

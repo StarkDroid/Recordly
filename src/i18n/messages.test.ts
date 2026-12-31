@@ -33,6 +33,26 @@ describe("translation lookup", () => {
 			}),
 		).toContain("demo.mov");
 	});
+	it.each(SUPPORTED_LOCALES)("formats iOS capture details in %s", (locale) => {
+		expect(
+			translateForLocale(locale, "launch.ios.observedRate", undefined, { rate: "29.9" }),
+		).toContain("29.9");
+		expect(
+			translateForLocale(locale, "launch.ios.recovery.take", undefined, { number: 42 }),
+		).toContain("42");
+	});
+	it.each([
+		[1, "1 проект"],
+		[2, "2 проекта"],
+		[5, "5 проектов"],
+		[11, "11 проектов"],
+		[21, "21 проект"],
+		[22, "22 проекта"],
+	])("uses Russian project plurals for %i", (count, label) => {
+		expect(
+			translateForLocale("ru", "ui.projectCount", undefined, { count, number: count }),
+		).toBe(label);
+	});
 	it("uses explicit fallbacks and safely ignores inherited object properties", () => {
 		expect(
 			translateForLocale("ko", "common.unknown", "Fallback {{name}}", { name: "value" }),

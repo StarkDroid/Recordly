@@ -168,6 +168,10 @@
 			"echo": {
 				"label": "Yankı",
 				"description": "Daha temiz bir darbeyle dışa doğru yayılan yumuşak halka çifti."
+			},
+			"ink": {
+				"label": "Mürekkep",
+				"description": "Mürekkep sıçrayıp damlacıklara ayrılır."
 			}
 		},
 		"cursorMotionBlur": "İmleç Hareket Bulanıklığı",
@@ -258,7 +262,9 @@
 		"webcamLayoutOverlay": "Overlay",
 		"webcamLayoutSplit": "Split",
 		"webcamSplitHeight": "Split height",
-		"webcamMargin": "Kenar Payı"
+		"webcamMargin": "Kenar Payı",
+		"webcamEndHere": "Web kamerasını burada bitir",
+		"webcamRestore": "Bitiş noktasını sıfırla"
 	},
 	"sections": {
 		"scene": "Sahne",
@@ -325,7 +331,9 @@
 			"end": "Bitiş",
 			"split": "Böl",
 			"merge": "Birleştir",
-			"delete": "Sil"
+			"delete": "Sil",
+			"splitNeedsWords": "Bölmek için her dilde en az iki kelime olmalı.",
+			"mergeNeedsTracks": "Birleştirmek için iki altyazının dil kanalları ve etkin dili aynı olmalı."
 		},
 		"generation": "Oluşturma",
 		"useCustomModel": "Özel kullan",
@@ -364,6 +372,8 @@
 		"video": "Video",
 		"web": "Web",
 		"savedWallpapers": "Kaydedilenler",
+		"showMore": "Daha fazla arka plan göster",
+		"showFewer": "Daha az arka plan göster",
 		"favoriteWallpaper": "{{name}} duvar kâğıdını favorilere ekle",
 		"savedWallpapersEmpty": "Burada bulmak için bir duvar kâğıdını favorilerinize ekleyin.",
 		"wallpaperSignIn": "Arka plan aramak için oturum açın",
@@ -457,7 +467,8 @@
 			"current": "{{ratio}} (geçerli)",
 			"auto": "Otomatik",
 			"hint": "Her ek oran, ilk dosyanın yanına adında oran bulunan ayrı bir dosya olarak kaydedilir."
-		}
+		},
+		"nativeMetal": "Yerel Metal dışa aktarımını kullan (beta)"
 	},
 	"audio": {
 		"title": "Ses",
@@ -559,6 +570,8 @@
 		"marketingConsent": "Recordly'den en son güncellemeleri, fırsatları ve teklifleri bana e-posta ile gönder."
 	},
 	"application": {
+		"captureCommands": "Kısayolları ve gezinme tuşlarını kaydet",
+		"commandsHint": "Kayıt sırasında tüm uygulamalarda kullanılan kısayolları ve Esc, Enter, Tab ve ok tuşları gibi tuşları kaydeder. Erişim izni önceden verilmiş olmalıdır. Yazılan metin kaydedilmez.",
 		"restart": "Uygulama tercihlerini yüklemek için Recordly'yi yeniden başlatın.",
 		"updateFailed": "Uygulama tercihleri güncellenemedi. Tekrar deneyin.",
 		"loading": "Uygulama tercihleri yükleniyor…",
@@ -567,6 +580,7 @@
 		"launchDescription": "Bilgisayarınızda oturum açtığınızda Recordly'yi otomatik olarak açın.",
 		"showDock": "Recordly'yi Dock'ta göster",
 		"showTaskbar": "Recordly'yi görev çubuğunda göster",
+		"dimOutsideRecording": "Kayıt alanı dışındaki ekranı karart",
 		"hideDock": "Kayıt sırasında Dock'tan gizle",
 		"hideTaskbar": "Kayıt sırasında görev çubuğundan gizle",
 		"dockDescription": "Uygulama açıkken Recordly'yi Dock'ta tutun.",
@@ -578,6 +592,8 @@
 		"behavior": "Uygulama davranışı"
 	},
 	"appPreferences": {
+		"dimOtherDisplays": "Diğer ekranları karart",
+		"dimmingIntensity": "Karartma düzeyi",
 		"folderUnavailable": "Klasör konumu kullanılamıyor.",
 		"openFolderFailed": "Bu klasör açılamadı.",
 		"appearance": "Görünüm",
@@ -673,5 +689,21 @@
 	},
 	"annotation": {
 		"delete": "Açıklamayı Sil"
+	},
+	"deviceFrame": {
+		"loadError": "iPhone çerçevesi yüklenemedi. Yok seçeneğini belirleyin veya tekrar deneyin.",
+		"title": "Cihaz çerçevesi",
+		"none": {
+			"name": "Yok",
+			"label": "Cihaz çerçevesi yok"
+		},
+		"iphone-black": {
+			"name": "Siyah",
+			"label": "Siyah iPhone çerçevesi"
+		},
+		"iphone-silver": {
+			"name": "Beyaz",
+			"label": "Beyaz iPhone çerçevesi"
+		}
 	}
 }

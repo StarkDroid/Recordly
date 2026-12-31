@@ -37,16 +37,25 @@ import { recordingFocus } from "../recording/focus";
 import { getSourceArea } from "../sourceArea";
 import {
 	currentProjectPath,
+	currentRecordingSession,
+	currentVideoPath,
 	isCursorCaptureActive,
 	retainEditorSavePath,
 	selectedSource,
 	setCurrentProjectPath,
+	setCurrentRecordingSession,
+	setCurrentVideoPath,
 	setSelectedSource,
 } from "../state";
-import type { SelectedSource, WindowBounds } from "../types";
+import type { RecordingSessionData, SelectedSource, WindowBounds } from "../types";
 import { getScreen, parseWindowId } from "../utils";
 import { isWaylandScreenCastMissing } from "../waylandScreenCast";
 import { bringWindowsWindowForward, resolveWindowsWindowBounds } from "../windowsWindowControl";
+import {
+	assertIOSCaptureClient,
+	getIOSCaptureController,
+	validateIOSSourceSelection,
+} from "./iosCapture";
 import {
 	getScreenSourceIdForDisplay,
 	isLikelyLinuxWaylandSession,
@@ -555,9 +564,33 @@ export function registerSourceHandlers({
 		createEditorWindow,
 		recordingEditor,
 	);
-	function openRecordingEditor(reload = true) {
+	function openRecordingEditor(reload = true, beforeOpen?: () => void) {
 		cancelHiddenHudRestoreOnActivation();
-		return recordingNavigation.open(reload);
+		return recordingNavigation.open(reload, beforeOpen);
+	}
+	function openSavedRecording(recording: RecordingSessionData): "opened" | "blocked" {
+		if (recordingEditorLoading.active) return "blocked";
+		recordingEditorLoading.clearError();
+		setHudRecordingPreparationActive(false);
+		getHudOverlayWindow()?.hide();
+		const previousProject = currentProjectPath;
+		const previousVideo = currentVideoPath;
+		const previousSession = currentRecordingSession;
+		try {
+			return openRecordingEditor(true, () => {
+				setCurrentProjectPath(null);
+				setCurrentVideoPath(recording.videoPath);
+				setCurrentRecordingSession(recording);
+			});
+		} catch (error) {
+			// A failed reload may leave the original project visible during Retry.
+			if (currentRecordingSession === recording) {
+				setCurrentProjectPath(previousProject);
+				setCurrentVideoPath(previousVideo);
+				setCurrentRecordingSession(previousSession);
+			}
+			throw error;
+		}
 	}
 	const sourceListPicker = createSourceListPicker(
 		() => getSourceSelectorWindow() ?? createSourceSelectorWindow(),
@@ -573,6 +606,17 @@ export function registerSourceHandlers({
 
 	ipcMain.handle("select-source", async (event, source: SelectedSource) => {
 		if (isCursorCaptureActive) return selectedSource;
+		const controller = getIOSCaptureController();
+		const state = controller?.getSnapshot();
+		if (state && ["starting", "recording", "stopping", "finalising"].includes(state.phase))
+			throw new Error("RECORDING_BUSY");
+		// The iOS controller owns device selection. Keep the desktop picker open until preparation completes.
+		if ((source as { sourceType?: string }).sourceType === "ios-device")
+			return validateIOSSourceSelection(event, source);
+		if (state?.sessionId) {
+			assertIOSCaptureClient(event);
+			await controller?.release(state.sessionId);
+		}
 		const fromSelector = getSourceSelectorWindow()?.webContents === event.sender;
 		if (process.platform === "linux") {
 			const validated = await validateCaptureSource(source);
@@ -601,6 +645,8 @@ export function registerSourceHandlers({
 	});
 
 	ipcMain.handle("show-source-highlight", async (_, source: SelectedSource) => {
+		if ((source as { sourceType?: string }).sourceType === "ios-device")
+			return { success: false };
 		try {
 			const isWindow = source.id?.startsWith("window:");
 
@@ -850,10 +896,17 @@ body{background:transparent;overflow:hidden;width:100vw;height:100vh}
 		prewarmSourceList();
 		createSourceSelectorWindow();
 	});
-	ipcMain.handle("show-recording-hud", (event) => {
+	ipcMain.handle("show-recording-hud", (event, options?: { hideEditor?: boolean }) => {
 		recordingEditorLoading.clearError();
-		setHudRecordingPreparationActive(true);
-		recordingNavigation.setReturnWindow(BrowserWindow.fromWebContents(event.sender));
+		const origin = BrowserWindow.fromWebContents(event.sender);
+		recordingNavigation.setReturnWindow(origin);
+		// Keep the originating editor visible until the HUD has usable controls.
+		setHudRecordingPreparationActive(
+			true,
+			options?.hideEditor === true && origin && origin === recordingEditor.findEditor()
+				? origin
+				: undefined,
+		);
 		const hud = getHudOverlayWindow();
 		if (hud && !hud.isDestroyed()) {
 			hud.show();
@@ -927,5 +980,6 @@ body{background:transparent;overflow:hidden;width:100vw;height:100vh}
 			prewarmSourceList();
 			return sourceListPicker.open();
 		},
+		openSavedRecording,
 	};
 }

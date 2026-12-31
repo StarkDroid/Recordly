@@ -56,6 +56,7 @@ import {
 import { getScreen } from "../utils";
 import {
 	captureRecordingZoomMarker,
+	captureShortcut,
 	clearActiveCursorTelemetry,
 	getCursorCaptureElapsedMs,
 	getNormalizedCursorPoint,
@@ -163,7 +164,7 @@ it("normalizes a Linux screen cursor in the selected display's DIP coordinates",
 function setPortalDisplayId(id: string | null) {
 	reservePortalPicker(1);
 	beginPortalPicker(1)?.(id);
-	consumePortalPicker(1, true);
+	consumePortalPicker(1, id);
 }
 it("binds the monitor only to the latest picker for the reserved HUD", () => {
 	try {
@@ -172,14 +173,20 @@ it("binds the monitor only to the latest picker for the reserved HUD", () => {
 		const late = beginPortalPicker(1);
 		beginPortalPicker(1)?.("2");
 		late?.("1");
-		consumePortalPicker(1, true);
+		consumePortalPicker(1, "2");
 		expect(portalMonitorActive).toBe(true);
 		expect(portalDisplayId).toBe("2");
 		late?.("1");
 		expect(portalDisplayId).toBe("2");
 		reservePortalPicker(1);
 		beginPortalPicker(1)?.("3");
-		consumePortalPicker(1, false);
+		consumePortalPicker(1, null);
+		expect(portalMonitorActive).toBe(false);
+		expect(portalDisplayId).toBeNull();
+		// The frame must agree with a display the picker names.
+		reservePortalPicker(1);
+		beginPortalPicker(1)?.("3");
+		consumePortalPicker(1, "2");
 		expect(portalMonitorActive).toBe(false);
 		expect(portalDisplayId).toBeNull();
 	} finally {
@@ -191,11 +198,11 @@ it("disables tracking on a second successful picker request or an unknown displa
 		reservePortalPicker(7);
 		beginPortalPicker(7)?.("1");
 		beginPortalPicker(7)?.("2");
-		consumePortalPicker(7, true);
+		consumePortalPicker(7, "2");
 		expect(portalMonitorActive).toBe(false);
 		reservePortalPicker(7);
 		beginPortalPicker(7)?.(null);
-		consumePortalPicker(7, true);
+		consumePortalPicker(7, "1");
 		expect(portalMonitorActive).toBe(false);
 	} finally {
 		clearPortalPicker();
@@ -360,6 +367,28 @@ describe("cursor telemetry pause clock", () => {
 		} finally {
 			setIsCursorCaptureActive(false);
 		}
+	});
+
+	it("keeps a newer recording's snapshot when an older sidecar write finishes", async () => {
+		let finishWrite!: () => void;
+		writeFile.mockReturnValueOnce(
+			new Promise<void>((resolve) => {
+				finishWrite = resolve;
+			}),
+		);
+		pushCursorSample(0.1, 0.1, 10);
+		snapshotCursorTelemetryForPersistence();
+		const older = persistPendingCursorTelemetry("/tmp/older.mp4");
+		clearActiveCursorTelemetry();
+		setPendingCursorSamples([]);
+		pushCursorSample(0.9, 0.9, 20);
+		snapshotCursorTelemetryForPersistence();
+		finishWrite();
+		await older;
+		await persistPendingCursorTelemetry("/tmp/newer.mp4");
+		expect(JSON.parse(writeFile.mock.calls[1][1]).samples).toMatchObject([
+			{ cx: 0.9, cy: 0.9, timeMs: 20 },
+		]);
 	});
 
 	it("ignores duplicate pause or resume transitions", () => {
@@ -528,4 +557,41 @@ it("retains cursor visibility edges beyond the ordinary telemetry limit", () => 
 		marker.timeMs,
 	]);
 	expect(samples.slice(-3)).toMatchObject([hide, show, marker]);
+});
+
+it("retains only recognized commands during active unpaused recording", () => {
+	clearActiveCursorTelemetry();
+	resetCursorCaptureClock();
+	try {
+		setIsCursorCaptureActive(false);
+		captureShortcut("paste", "Cmd");
+		setIsCursorCaptureActive(true);
+		setCursorCaptureStartTimeMs(Date.now() - 1000);
+		captureShortcut("a", "Cmd");
+		captureShortcut("constructor", "Ctrl");
+		captureShortcut("copy", "Cmd");
+		captureShortcut("copy", "Cmd");
+		captureShortcut("Escape", "Cmd");
+		captureShortcut("Enter", "Ctrl");
+		captureShortcut("Space", "Ctrl");
+		captureShortcut("CapsLockOff", "Cmd");
+		captureShortcut("CapsLockOff", "Cmd");
+		captureShortcut("CapsLockOn", "Ctrl");
+		pauseCursorCapture(Date.now());
+		captureShortcut("CapsLockOff", "Cmd");
+		captureShortcut("Tab", "Cmd");
+		captureShortcut("print", "Cmd");
+		const items = normalizeCursorTelemetrySamples(snapshotBrowserCursor());
+		expect(items.map((p) => p.shortcut)).toEqual([
+			{ command: "copy", primary: "Cmd" },
+			{ command: "Escape", primary: "None" },
+			{ command: "Enter", primary: "None" },
+			{ command: "CapsLockOff", primary: "None" },
+			{ command: "CapsLockOn", primary: "None" },
+		]);
+	} finally {
+		setIsCursorCaptureActive(false);
+		clearActiveCursorTelemetry();
+		resetCursorCaptureClock();
+	}
 });

@@ -32,6 +32,7 @@ type Startup = {
 	preparedProject?: PreparedProject;
 	shareAfterOpen?: string;
 	importedMediaPath?: string;
+	onProjectReady?: (error: string | null) => void;
 };
 export default function VideoEditor(startup: Startup) {
 	return (
@@ -41,7 +42,12 @@ export default function VideoEditor(startup: Startup) {
 	);
 }
 
-function VideoEditorContent({ preparedProject, shareAfterOpen, importedMediaPath }: Startup) {
+function VideoEditorContent({
+	preparedProject,
+	shareAfterOpen,
+	importedMediaPath,
+	onProjectReady,
+}: Startup) {
 	const { t } = useI18n();
 	const smokeExportConfig = useMemo(
 		() => getSmokeExportConfig(typeof window === "undefined" ? "" : window.location.search),
@@ -305,6 +311,7 @@ function VideoEditorContent({ preparedProject, shareAfterOpen, importedMediaPath
 	} = projectController;
 
 	const editing = useTimelineEditingController({
+		suppressCursorTelemetry: project.captureMetadata?.sourceKind === "ios-device",
 		t,
 		shortcuts,
 		isMac,
@@ -436,6 +443,8 @@ function VideoEditorContent({ preparedProject, shareAfterOpen, importedMediaPath
 	});
 	return (
 		<EditorShell
+			launchingSavedProject={Boolean(preparedProject)}
+			onProjectReady={onProjectReady}
 			shareAfterOpen={shareAfterOpen}
 			library={library}
 			t={t}
