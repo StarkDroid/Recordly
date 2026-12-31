@@ -1,8 +1,10 @@
 import { type Dispatch, type MutableRefObject, type SetStateAction, useCallback } from "react";
 import { toast } from "@/components/ui/toast";
 import type { SourceAudioTrackSettings } from "../audio/audioTypes";
+import { captionsAfterCuts } from "../captionCuts";
 import { planClipMerge } from "../clipMerge";
 import {
+	audioAfterCut,
 	packClipSequence,
 	reorderClipSequence,
 	rippleRegionAnchors,
@@ -27,6 +29,7 @@ import type { ClipSequenceSpan } from "../timeline/core/timelineTypes";
 import type {
 	AnnotationRegion,
 	AudioRegion,
+	CaptionCue,
 	ClipRegion,
 	CursorTelemetryPoint,
 	EditorEffectSection,
@@ -45,6 +48,8 @@ type Translator = (
 ) => string;
 
 interface UseClipRegionCommandsParams {
+	autoCaptions: CaptionCue[];
+	setAutoCaptions: Dispatch<SetStateAction<CaptionCue[]>>;
 	setAnnotationRegions: Dispatch<SetStateAction<AnnotationRegion[]>>;
 	setAudioRegions: Dispatch<SetStateAction<AudioRegion[]>>;
 	getSourceAudioTrackSettingsForClip: (id: string | null) => SourceAudioTrackSettings;
@@ -73,6 +78,8 @@ interface UseClipRegionCommandsParams {
 }
 
 export function useClipRegionCommands({
+	autoCaptions,
+	setAutoCaptions,
 	setAnnotationRegions,
 	setAudioRegions,
 	getSourceAudioTrackSettingsForClip,
@@ -101,7 +108,19 @@ export function useClipRegionCommands({
 			setClipRegions(next);
 			setZoomRegions((current) => rippleRegions(current, before, next));
 			setAnnotationRegions((current) => rippleRegions(current, before, next));
-			setAudioRegions((current) => rippleRegionAnchors(current, before, next));
+			// A trailing cut shortens the pieces, but only anchors beyond the original
+			// footage should keep their distance from the end.
+			const originalEndMs = Math.max(0, ...clipRegions.map((clip) => clip.endMs));
+			setAudioRegions((current) => {
+				const rippled = rippleRegionAnchors(current, before, next, originalEndMs);
+				if (before === clipRegions) return rippled;
+				return audioAfterCut(
+					current,
+					rippled,
+					originalEndMs,
+					next[next.length - 1]?.endMs ?? 0,
+				);
+			});
 		},
 		[clipRegions, setClipRegions, setZoomRegions, setAnnotationRegions, setAudioRegions],
 	);
@@ -279,6 +298,7 @@ export function useClipRegionCommands({
 			if (!plan) return;
 			// The pieces keep their pre-pack positions so effects ripple from the cut.
 			applySequence(plan.pieces, plan.pieces);
+			setAutoCaptions(captionsAfterCuts(autoCaptions, plan.cuts));
 			const keptIds = new Set(plan.pieces.map((piece) => piece.id));
 			setSourceAudioTrackSettingsByClip((current) => {
 				const next = { ...current };
@@ -310,6 +330,8 @@ export function useClipRegionCommands({
 			);
 		},
 		[
+			autoCaptions,
+			setAutoCaptions,
 			clipRegions,
 			nextClipIdRef,
 			applySequence,

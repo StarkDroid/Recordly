@@ -122,10 +122,7 @@ export function ProjectCard({
 		if (renaming.current) return;
 		renaming.current = true;
 		void run(async () => {
-			if (!name.trim() || name.trim() === entry.name) {
-				setEditing(false);
-				return;
-			}
+			if (!name.trim() || name.trim() === entry.name) return;
 			const target = await onRenameProject(entry.path, name.trim());
 			save((current) =>
 				current.map((folder) => ({
@@ -134,9 +131,11 @@ export function ProjectCard({
 				})),
 			);
 			moveProjectShareLink(entry.path, target);
-			setEditing(false);
 		}).finally(() => {
 			renaming.current = false;
+			// Also close after a failure, or the refused name stays on the card and
+			// choosing Rename again has no closed field to reopen.
+			setEditing(false);
 		});
 	};
 	return (

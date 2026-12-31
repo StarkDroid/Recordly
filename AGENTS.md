@@ -46,9 +46,27 @@ integrating a PR, and deleted afterwards.
   The 2026-12-15 upstream sync also brought #1369 (Windows area capture) and
   #1437 (zoom-independent cursor size) via `main`; #1441 (billing preview) and
   #1438 (MCP draft) were skipped as gated-off surface / draft.
-- Track upstream `main` regularly and merge it into `feat/local-production`.
-  Prefer keeping upstream code and gating our differences behind `LOCAL_MODE`
-  over deleting upstream code.
+  The 2026-12-31 upstream sync brought the annotation scene/model rewrite,
+  shortcut capture annotations, caption masks/redaction, iOS USB capture and
+  phone source menus, Wayland/Linux fixes and native Metal export via
+  upstream `main` (`ba870ff3`). Fork drawing annotations were ported into the
+  new annotation model/scene pipeline, and zoom lanes, split webcam layout,
+  floating HUD webcam preview, local source picker and `LOCAL_MODE` gates were
+  preserved. PR triage on the same day refreshed #1387, #1392 and #1394 to
+  their updated upstream heads and integrated #1505 (restore saved camera/mic
+  after restart), #1507 (reserve undo/redo shortcuts), #1523 (Windows
+  capitalization-only project renames), #1524 (restore project name after a
+  refused rename), #1525 (X11 idle HUD click-through) and #1529 (reuse
+  `Intl.NumberFormat` in timeline blocks). Skipped #1504 (overlaps fork
+  vertical pointer follow), #1510 (audio timing/export overlap), #1512
+  (conflicts with current HUD popover API), #1513/#1514/#1515/#1516/#1517/
+  #1518/#1520 (large upstream integration PRs overlapping fork-customized
+  launch, annotation, timeline, recording and export code), #1530 (stacked on
+  #1515), and the newer commits on already-integrated #1391/#1421/#1422/#1423
+  (conflict-heavy refreshes over fork-customized code; revisit individually).
+- Track upstream `main` regularly and merge it into `main`. Prefer keeping
+  upstream code and gating our differences behind `LOCAL_MODE` over deleting
+  upstream code.
 - Retired the Tauri rewrite (`rewrite/tauri`) in favor of the Electron app.
 - Merged `feat/local-production` into `main`; new work happens on `feat/*`
   branches cut from `main`.
@@ -131,7 +149,25 @@ run `git rm -r --cached electron/native/bin` if a merge reintroduces them.
   static-layout exporter already falls back whenever a webcam is enabled, so
   split exports route through the shared renderer automatically.
 - Merged PRs may receive new commits upstream. Re-fetch `refs/pull/<n>/head` and
-  re-merge instead of assuming the old integration is final.
+  re-merge instead of assuming the old integration is final. Because earlier
+  fork integrations were squashed, refreshing a PR can collide with identical
+  changes already in `main`; resolve imports and missing hunks carefully and
+  check the feature still renders/works in the UI.
+- Recorded drawing annotations live in the upstream annotation scene/model
+  pipeline (`src/components/video-editor/annotations/model.ts`), timeline
+  `AnnotationLabel`, `PlaybackAnnotations` and the exporter annotation
+  renderer. Keep drawing handling with those paths rather than reviving the old
+  annotation normalization code.
+- `Match current frame` and `Discard and record again` were dropped once during
+  an upstream sync conflict resolution; after syncing `EditorShell`/`EditorHeader`,
+  confirm their `FrameSampleContext.Provider` and discard dialog/trigger still
+  exist. `npm run typecheck` will not catch a missing provider.
+- The Windows Vitest baseline has 69 failures in 11 platform-environment suites
+  (`agentTrash`, `dockIcon`, `linuxWaylandPointer`, `nativeTranscode`,
+  `createUntitledProject`, `windowsStopRecovery`, the `ios/*` storage/helper/
+  recovery suites and `iosCapture.integration`): path separator, fsync/EPERM and
+  helper-process expectations that assume macOS/Linux. Treat any other failing
+  suite as a regression.
 - `rewrite/tauri` is gone on purpose; do not resurrect it.
 
 ## Working agreement

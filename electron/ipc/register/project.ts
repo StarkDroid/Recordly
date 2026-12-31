@@ -16,9 +16,15 @@ import { buildMediaUrl, getMediaServerBaseUrl, inspectMediaPreview } from "../..
 import { nativeT } from "../../nativeI18n";
 import { recordingEditorLoading } from "../../recordingEditorLoading";
 import { isTrustedRenderer } from "../../trustedRenderer";
-import { LEGACY_PROJECT_FILE_EXTENSIONS, PROJECT_FILE_EXTENSION } from "../constants";
+import {
+	COMPANION_AUDIO_LAYOUTS,
+	LEGACY_PROJECT_FILE_EXTENSIONS,
+	PROJECT_FILE_EXTENSION,
+} from "../constants";
+import { linkOrCopyExclusive } from "../linkOrCopyExclusive";
 import {
 	createProjectFileExclusively,
+	getLegacyProjectBackupPath,
 	getProjectBackupPaths,
 	writeProjectFileAtomically,
 } from "../project/atomicSave";
@@ -57,14 +63,19 @@ import {
 import { withProjectAccess, withStableProjectNames } from "../project/projectAccess";
 import { persistRecentMetadata } from "../project/recentMetadata";
 import { relinkProjectRecording } from "../project/relinkRecording";
-import { renameLibraryProject } from "../project/renameLibraryProject";
+import { filesOnlyUnder, renameLibraryProject } from "../project/renameLibraryProject";
 import { persistRecordingSessionManifest, resolveRecordingSession } from "../project/session";
 import { removeThumbnail } from "../project/thumbnailOwnership";
 import { trashLibraryProjects } from "../project/trashProjects";
-import { discardRecordingFiles } from "../recording/discardFiles";
+import { discardRecordingFiles, stripFileExtension } from "../recording/discardFiles";
 import { findDuplicateRecordingSources } from "../recording/duplicateSources";
 import { discardRecordingImport, importRecording } from "../recording/importRecording";
-import { listRecordings, setRecordingsRemoved, trashRecordingSources } from "../recording/library";
+import {
+	listRecordings,
+	resolveRecordingTake,
+	setRecordingsRemoved,
+	trashRecordingSources,
+} from "../recording/library";
 import { getRecordingThumbnail } from "../recording/thumbnail";
 import {
 	anotherEditorRetainedProject,
@@ -135,7 +146,23 @@ async function withSourceDeletion<T>(task: () => Promise<T>) {
 	);
 }
 
-function libraryDeletionDependencies(protectedSources: unknown = []) {
+// A project and its backups can reference other library files, including added music.
+// A retake only owns the capture and its generated audio and webcam tracks.
+function takeMediaPaths(take: string) {
+	const base = stripFileExtension(take);
+	return new Set([
+		take,
+		...COMPANION_AUDIO_LAYOUTS.flatMap(({ micSuffix, systemSuffix }) => [
+			base + micSuffix,
+			base + systemSuffix,
+		]),
+		...["-webcam", ".webcam"].flatMap((suffix) =>
+			[".mp4", ".webm", ".mov", ".mkv", ".m4v"].map((ext) => base + suffix + ext),
+		),
+	]);
+}
+
+function libraryDeletionDependencies(protectedSources: unknown = [], discarding = () => false) {
 	if (
 		!Array.isArray(protectedSources) ||
 		protectedSources.length > 10000 ||
@@ -154,9 +181,13 @@ function libraryDeletionDependencies(protectedSources: unknown = []) {
 		recordings: () => listRecordings(true),
 		activeSources: () =>
 			[
-				currentVideoPath,
-				currentRecordingSession?.videoPath,
-				currentRecordingSession?.webcamPath,
+				...(discarding()
+					? []
+					: [
+							currentVideoPath,
+							currentRecordingSession?.videoPath,
+							currentRecordingSession?.webcamPath,
+						]),
 				...additionalSources,
 			]
 				.map((file) => normalizeVideoSourcePath(file))
@@ -507,6 +538,54 @@ export function registerProjectHandlers(onEditorOpen?: (sender: Electron.WebCont
 		} catch (error) {
 			return { success: false, error: String(error) };
 		}
+	});
+	// The HUD opens the editor before webcam, microphone and mux writes finish.
+	// Match the filename here only as a conservative delay across directory aliases.
+	// Full canonical paths still determine ownership for every deletion.
+	// If the HUD dies it can no longer confirm that its background work finished.
+	// Keep only a null marker until restart, never the interrupted WebContents.
+	const pendingTakes = new Map<
+		string,
+		{
+			owner: Electron.WebContents;
+			ready: Promise<boolean>;
+			finish: (completed: boolean) => void;
+		} | null
+	>();
+	ipcMain.on("recording-sidecars-pending", (event, file: string, pending: boolean) => {
+		if (!isTrustedRenderer(event) || typeof file !== "string" || typeof pending !== "boolean")
+			return;
+		const key = path.basename(file);
+		const existing = pendingTakes.get(key);
+		if (existing === null) return;
+		if (existing) {
+			if (!pending && existing.owner === event.sender) existing.finish(true);
+			return;
+		}
+		if (!pending) return;
+		let complete!: (completed: boolean) => void;
+		const ready = new Promise<boolean>((resolve) => {
+			complete = resolve;
+		});
+		const interrupted = () => finish(false);
+		const finish = (completed: boolean) => {
+			event.sender.off("destroyed", interrupted);
+			event.sender.off("render-process-gone", interrupted);
+			event.sender.off("did-navigate", interrupted);
+			if (completed) pendingTakes.delete(key);
+			else pendingTakes.set(key, null);
+			complete(completed);
+		};
+		event.sender.once("destroyed", interrupted);
+		event.sender.once("render-process-gone", interrupted);
+		event.sender.once("did-navigate", interrupted);
+		pendingTakes.set(key, { owner: event.sender, ready, finish });
+	});
+	handle("resolve-recording-take", async (_, file: string) => {
+		if (typeof file !== "string") return null;
+		const pending = pendingTakes.get(path.basename(file));
+		if (pending === null || (pending && !(await pending.ready))) return null;
+		return resolveRecordingTake(file);
 	});
 	handle("list-recordings", async (_, includeSources?: boolean) => {
 		try {
@@ -873,6 +952,11 @@ export function registerProjectHandlers(onEditorOpen?: (sender: Electron.WebCont
 				// Filesystem copies can share a document ID, but own independent checkpoints.
 				const renaming =
 					isSavingToDifferentPath && activeProjectPath && namedSaveMode === "rename";
+				// A new capitalization can keep the same managed recovery files.
+				const sharesFiles =
+					renaming &&
+					(await checkpointScopePath(activeProjectPath)) ===
+						(await checkpointScopePath(targetProjectPath));
 				const contents = JSON.stringify(preparedProject.projectData, null, 2);
 				const publish = async () => {
 					if (renaming) {
@@ -892,11 +976,27 @@ export function registerProjectHandlers(onEditorOpen?: (sender: Electron.WebCont
 						// Only exclusive creation proves there was no live destination.
 						// As in Library Rename, detach an orphan key, never its snapshots.
 						try {
-							await fs.rm(await checkpointScopePath(targetProjectPath), {
-								force: true,
-							});
+							if (!sharesFiles)
+								await fs.rm(await checkpointScopePath(targetProjectPath), {
+									force: true,
+								});
+							// A backup from an older version can be the only one. Keep it under
+							// the new name before the old name's files are removed.
+							else
+								await linkOrCopyExclusive(
+									getLegacyProjectBackupPath(activeProjectPath),
+									getLegacyProjectBackupPath(targetProjectPath),
+								).catch((error: NodeJS.ErrnoException) => {
+									if (error.code !== "ENOENT") throw error;
+								});
 						} catch (error) {
 							await fs.unlink(targetProjectPath);
+							if ((error as NodeJS.ErrnoException).code === "EEXIST")
+								return {
+									success: false,
+									message:
+										"Project recovery files conflict. Save the project before renaming it.",
+								};
 							throw error;
 						}
 					} else {
@@ -929,7 +1029,10 @@ export function registerProjectHandlers(onEditorOpen?: (sender: Electron.WebCont
 					) {
 						forgetPendingProjectCopy(activeProjectPath);
 						// Retire recovery files before a contended preview lock can delay cleanup.
-						const backups = await getProjectBackupPaths(activeProjectPath);
+						const backups = await filesOnlyUnder(
+							await getProjectBackupPaths(activeProjectPath),
+							await getProjectBackupPaths(targetProjectPath),
+						);
 						const vacant = await fs.stat(activeProjectPath).then(
 							() => false,
 							(error: NodeJS.ErrnoException) => error.code === "ENOENT",
@@ -940,14 +1043,17 @@ export function registerProjectHandlers(onEditorOpen?: (sender: Electron.WebCont
 									fs.rm(backupPath, { force: true }).catch(() => undefined),
 								),
 							);
+						const thumbnails = await filesOnlyUnder(
+							await getProjectThumbnailPaths(activeProjectPath),
+							await getProjectThumbnailPaths(targetProjectPath),
+						);
 						await Promise.all(
-							(await getProjectThumbnailPaths(activeProjectPath)).map(
-								(thumbnailPath) =>
-									removeThumbnail(
-										thumbnailPath,
-										(item) => fs.rm(item, { force: true }),
-										activeProjectPath,
-									).catch(() => undefined),
+							thumbnails.map((thumbnailPath) =>
+								removeThumbnail(
+									thumbnailPath,
+									(item) => fs.rm(item, { force: true }),
+									activeProjectPath,
+								).catch(() => undefined),
 							),
 						);
 						warning ??= await persistRecentMetadata(() =>
@@ -1094,7 +1200,11 @@ export function registerProjectHandlers(onEditorOpen?: (sender: Electron.WebCont
 		async (
 			_,
 			paths: unknown,
-			options?: { includeSources?: boolean; protectedSources?: string[] },
+			options?: {
+				includeSources?: boolean;
+				protectedSources?: string[];
+				requiredSource?: string;
+			},
 		) => {
 			try {
 				if (
@@ -1104,10 +1214,53 @@ export function registerProjectHandlers(onEditorOpen?: (sender: Electron.WebCont
 						ffmpegScreenRecordingActive)
 				)
 					throw new Error("Stop recording before deleting source files");
-				const deps = libraryDeletionDependencies(options?.protectedSources);
+				// Exempt only this discard from active-source protection. Keep the session
+				// intact on failure so no manifest reload overwrites live webcam edits.
+				const version = currentProjectContextVersion;
+				const session = currentRecordingSession;
+				const video = currentVideoPath;
+				const take = options?.requiredSource;
+				if (
+					take !== undefined &&
+					(typeof take !== "string" ||
+						!take ||
+						pendingTakes.has(path.basename(take)) ||
+						!currentProjectPath ||
+						!Array.isArray(paths) ||
+						paths.length !== 1 ||
+						paths[0] !== currentProjectPath ||
+						!currentVideoPath ||
+						(await resolveRecordingTake(currentVideoPath)) !== take ||
+						(session &&
+							session.videoPath !== currentVideoPath &&
+							(await resolveRecordingTake(session.videoPath)) !== take))
+				)
+					throw new Error("The active recording changed.");
+				const discarding = () =>
+					take !== undefined &&
+					version === currentProjectContextVersion &&
+					currentVideoPath === video &&
+					!pendingTakes.has(path.basename(take)) &&
+					currentRecordingSession === session;
+				const deps = libraryDeletionDependencies(options?.protectedSources, discarding);
+				if (take) {
+					const media = takeMediaPaths(take);
+					deps.recordings = async () =>
+						(await listRecordings(true)).filter((entry) => media.has(entry.path));
+				}
 				const plan = options?.includeSources
 					? await prepareLibraryDeletion(paths, deps)
 					: null;
+				// Discard must keep the project if the take is shared, external or no longer listed.
+				if (
+					options?.requiredSource !== undefined &&
+					(!discarding() ||
+						!plan ||
+						!Object.keys(plan.sourceOwners).includes(
+							path.resolve(options.requiredSource),
+						))
+				)
+					throw new Error("The recording cannot be moved to Trash.");
 				const result = await trashLibraryProjects(paths, {
 					list: listProjectLibraryEntries,
 					trash: (filePath) => shell.trashItem(filePath),
@@ -1127,10 +1280,33 @@ export function registerProjectHandlers(onEditorOpen?: (sender: Electron.WebCont
 								protectedSources,
 							);
 							sourcesKept.push(...kept);
-							for (let index = 0; index < removable.length; index += 500) {
-								const media = await trashRecordingSources(
-									removable.slice(index, index + 500),
+							// A retained take must keep its webcam and audio. Only proceed
+							// to companions once Trash confirms the primary moved.
+							if (take) {
+								if (!removable.includes(take) || !discarding()) {
+									sourcesKept.push(...removable);
+									return;
+								}
+								const primary = await trashRecordingSources(
+									[take],
+									take,
+									discarding,
 								);
+								sourcesDeleted.push(...primary.deleted);
+								result.errors.push(...primary.errors);
+								if (!primary.deleted.includes(take)) {
+									sourcesKept.push(...removable);
+									return;
+								}
+							}
+							const remaining = take
+								? removable.filter((file) => file !== take)
+								: removable;
+							for (let index = 0; index < remaining.length; index += 500) {
+								const batch = remaining.slice(index, index + 500);
+								const media = take
+									? await trashRecordingSources(batch, take, discarding)
+									: await trashRecordingSources(batch);
 								sourcesDeleted.push(...media.deleted);
 								result.errors.push(...media.errors);
 							}
@@ -1147,6 +1323,17 @@ export function registerProjectHandlers(onEditorOpen?: (sender: Electron.WebCont
 							(file) => !sourcesDeleted.includes(file),
 						),
 					);
+				if (take && sourcesDeleted.includes(take)) {
+					// A supplemental session can replace the object during the OS Trash call.
+					if (currentVideoPath === video || currentVideoPath === take)
+						setCurrentVideoPath(null);
+					if (
+						currentRecordingSession === session ||
+						currentRecordingSession?.videoPath === video ||
+						currentRecordingSession?.videoPath === take
+					)
+						setCurrentRecordingSession(null);
+				}
 				for (const deleted of result.deleted) forgetPendingProjectCopy(deleted);
 				if (currentProjectPath && result.deleted.includes(path.resolve(currentProjectPath)))
 					setCurrentProjectPath(null);

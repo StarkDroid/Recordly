@@ -23,6 +23,8 @@ import type { useEditorExportController } from "../export/useEditorExportControl
 import type { useExportDimensions } from "../export/useExportDimensions";
 import type { useExportSession } from "../export/useExportSession";
 import type { useExportSettings } from "../export/useExportSettings";
+import { sampleVideoFrame } from "../frameGradient";
+import { FrameSampleContext } from "../frameSampleContext";
 import { useAutoApplyZooms } from "../hooks/useAutoApplyZooms";
 import type { useTimelineEditingController } from "../hooks/useTimelineEditingController";
 import { useVideoSourceRecovery } from "../hooks/useVideoSourceRecovery";
@@ -484,8 +486,17 @@ export function EditorShell(props: Props) {
 			</DashboardSettingsContext.Provider>
 		</AccountProfileContext.Provider>
 	);
+	const sampleFrame = useCallback(
+		() =>
+			sampleVideoFrame(
+				ui.videoPlaybackRef.current?.video ?? null,
+				ui.currentTime * 1000,
+				timeline.clipRegions,
+			),
+		[ui.videoPlaybackRef, ui.currentTime, timeline.clipRegions],
+	);
 	return (
-		<>
+		<FrameSampleContext.Provider value={sampleFrame}>
 			<LoadingTransition
 				loading={editorLoading}
 				prepareContent={awaitingEditorFrame && !project.loading}
@@ -521,6 +532,9 @@ export function EditorShell(props: Props) {
 						handleOpenProjectBrowser={() => openDashboard()}
 						handleOpenRecordingHud={
 							projectController.openActions.handleOpenRecordingHud
+						}
+						handleDiscardAndRecordAgain={
+							projectController.openActions.handleDiscardAndRecordAgain
 						}
 						handleUndo={history.handleUndo}
 						handleRedo={history.handleRedo}
@@ -769,6 +783,6 @@ export function EditorShell(props: Props) {
 			{editorDialogs}
 			{onboarding}
 			<Toaster className="pointer-events-auto" />
-		</>
+		</FrameSampleContext.Provider>
 	);
 }
