@@ -150,6 +150,10 @@
 			"echo": {
 				"label": "Eco",
 				"description": "Due anelli soffusi si espandono verso l’esterno con un impulso più netto."
+			},
+			"ink": {
+				"label": "Inchiostro",
+				"description": "Uno schizzo d’inchiostro si disperde in goccioline."
 			}
 		},
 		"cursorMotionBlur": "Motion blur del cursore",
@@ -240,7 +244,9 @@
 		"webcamPreviewFrame": "Cornice",
 		"webcamFrameStandard": "Standard",
 		"webcamFrameSoftBlur": "Sfocatura morbida",
-		"webcamFrameHide": "Nascondi"
+		"webcamFrameHide": "Nascondi",
+		"webcamEndHere": "Termina webcam qui",
+		"webcamRestore": "Ripristina fine webcam"
 	},
 	"sections": {
 		"scene": "Scena",
@@ -297,7 +303,9 @@
 			"end": "Fine",
 			"split": "Dividi",
 			"merge": "Unisci",
-			"delete": "Elimina"
+			"delete": "Elimina",
+			"splitNeedsWords": "Per dividere il sottotitolo servono almeno due parole in ogni lingua.",
+			"mergeNeedsTracks": "Per unire i due sottotitoli, le tracce linguistiche e la lingua attiva devono coincidere."
 		},
 		"generation": "Generazione",
 		"useCustomModel": "Usa modello personalizzato",
@@ -346,6 +354,8 @@
 		"video": "Video",
 		"web": "Web",
 		"savedWallpapers": "Salvati",
+		"showMore": "Mostra più sfondi",
+		"showFewer": "Mostra meno sfondi",
 		"favoriteWallpaper": "Aggiungi {{name}} ai preferiti",
 		"savedWallpapersEmpty": "Aggiungi uno sfondo ai preferiti per ritrovarlo qui.",
 		"wallpaperSignIn": "Accedi per cercare sfondi",
@@ -439,7 +449,8 @@
 			"current": "{{ratio}} (attuale)",
 			"auto": "Auto",
 			"hint": "Ogni proporzione aggiuntiva viene salvata in un file separato accanto al primo, con la proporzione nel nome."
-		}
+		},
+		"nativeMetal": "Usa l’esportazione nativa Metal (beta)"
 	},
 	"audio": {
 		"title": "Audio",
@@ -559,6 +570,8 @@
 		"marketingConsent": "Inviami via e-mail le ultime novità, promozioni e offerte di Recordly."
 	},
 	"application": {
+		"captureCommands": "Registra scorciatoie e tasti di navigazione",
+		"commandsHint": "Salva le scorciatoie e i tasti come Esc, Invio, Tab e le frecce in tutte le app durante la registrazione. Richiede autorizzazioni già concesse. Il testo digitato non viene salvato.",
 		"restart": "Riavvia Recordly per caricare le preferenze dell’applicazione.",
 		"updateFailed": "Impossibile aggiornare le preferenze dell’applicazione. Riprova.",
 		"loading": "Caricamento delle preferenze dell’applicazione…",
@@ -567,6 +580,7 @@
 		"launchDescription": "Apri Recordly automaticamente quando accedi al computer.",
 		"showDock": "Mostra Recordly nel Dock",
 		"showTaskbar": "Mostra Recordly nella barra delle applicazioni",
+		"dimOutsideRecording": "Oscura lo schermo fuori dall’area di registrazione",
 		"hideDock": "Nascondi dal Dock durante la registrazione",
 		"hideTaskbar": "Nascondi dalla barra delle applicazioni durante la registrazione",
 		"dockDescription": "Mantieni Recordly disponibile nel Dock mentre l’app è aperta.",
@@ -578,6 +592,8 @@
 		"behavior": "Comportamento dell’app"
 	},
 	"appPreferences": {
+		"dimOtherDisplays": "Oscura gli altri schermi",
+		"dimmingIntensity": "Intensità dell’oscuramento",
 		"folderUnavailable": "Il percorso della cartella non è disponibile.",
 		"openFolderFailed": "Impossibile aprire questa cartella.",
 		"appearance": "Aspetto",
@@ -673,5 +689,21 @@
 	},
 	"annotation": {
 		"delete": "Elimina annotazione"
+	},
+	"deviceFrame": {
+		"loadError": "Impossibile caricare la cornice dell’iPhone. Scegli «Nessuna» o riprova.",
+		"title": "Cornice del dispositivo",
+		"none": {
+			"name": "Nessuna",
+			"label": "Nessuna cornice del dispositivo"
+		},
+		"iphone-black": {
+			"name": "Nero",
+			"label": "Cornice dell’iPhone nera"
+		},
+		"iphone-silver": {
+			"name": "Bianco",
+			"label": "Cornice dell’iPhone bianca"
+		}
 	}
 }

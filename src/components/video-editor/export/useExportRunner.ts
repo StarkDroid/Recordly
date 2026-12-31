@@ -140,6 +140,7 @@ export function useExportRunner(input: ExportRunnerInput) {
 				const smokeProgressSampler = createSmokeExportProgressSampler({
 					enabled: smokeExportConfig.enabled,
 					startedAtMs: smokeExportStartedAt,
+					onAdvance: () => window.electronAPI?.notifyCliRenderProgress?.(),
 				});
 				const smokeProgressSamples = smokeProgressSampler.samples;
 				const recordSmokeProgress = smokeProgressSampler.record;

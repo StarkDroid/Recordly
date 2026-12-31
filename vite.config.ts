@@ -2,11 +2,11 @@ import type { ChildProcess } from "node:child_process";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { version } from "./package.json";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import { treeKillSync } from "vite-plugin-electron";
 import electron from "vite-plugin-electron/simple";
+import { version } from "./package.json";
 import "./scripts/generate-wallpaper-thumbnails.mjs";
 import {
 	createElectronDevLifecycle,
@@ -26,7 +26,7 @@ function rendererContentSecurityPolicy(mode: string): Plugin {
 		}
 	});
 	const loopback = "http://127.0.0.1:* http://localhost:*";
-	const cloud = [...new Set(["https://videos.recordly.dev", ...origins])].join(" ");
+	const cloud = Array.from(new Set(["https://videos.recordly.dev", ...origins])).join(" ");
 	return {
 		name: "recordly-renderer-content-security-policy",
 		apply: "build",
@@ -137,6 +137,9 @@ export default defineConfig(({ command, mode }) => {
 		"RECORDLY_WALLPAPER_SEARCH_URL",
 		"RECORDLY_UNSPLASH_ACCESS_KEY",
 	]);
+	const wallpaperService =
+		wallpaperEnv.RECORDLY_WALLPAPER_SEARCH_URL?.trim() ??
+		(command === "serve" ? "https://wallpapers.recordly.dev" : "");
 	return {
 		define: {
 			"import.meta.env.VITE_DESKTOP_PRICE_PREVIEW": JSON.stringify(
@@ -159,7 +162,9 @@ export default defineConfig(({ command, mode }) => {
 				? { host: "127.0.0.1", strictPort: true }
 				: {}),
 			// Agent builds and landing page output must not reload an active editor capture.
-			watch: { ignored: ["**/.codex/**", "**/services/recordly-mcp/**", "**/landing/dist/**"] },
+			watch: {
+				ignored: ["**/.codex/**", "**/services/recordly-mcp/**", "**/landing/dist/**"],
+			},
 			// Keep browser scenarios stable while other workers edit the shared checkout.
 			...(process.env.RECORDLY_UI_TEST_RUN === "1" ? { hmr: false, watch: null } : {}),
 		},
@@ -175,8 +180,11 @@ export default defineConfig(({ command, mode }) => {
 								onstart({ startup }) {
 									void lifecycle
 										.mainBuilt(async () => {
-											prepareElectronDevRuntime(__dirname);
-											await startup(getElectronDevArgs());
+											await startup(
+												getElectronDevArgs(),
+												undefined,
+												prepareElectronDevRuntime(__dirname),
+											);
 										})
 										.catch((error) =>
 											console.error(
@@ -189,14 +197,11 @@ export default defineConfig(({ command, mode }) => {
 								entry: "electron/main.ts",
 								vite: {
 									define: {
-										// The service address is public. The Unsplash key is only bundled into
-										// development builds; release builds search through the service.
-										__RECORDLY_WALLPAPER_SEARCH_URL__: JSON.stringify(
-											wallpaperEnv.RECORDLY_WALLPAPER_SEARCH_URL?.trim() ??
-												"",
-										),
+										// Only explicit direct-mode development needs a bundled key.
+										__RECORDLY_WALLPAPER_SEARCH_URL__:
+											JSON.stringify(wallpaperService),
 										__RECORDLY_UNSPLASH_ACCESS_KEY__: JSON.stringify(
-											command === "serve"
+											command === "serve" && !wallpaperService
 												? (wallpaperEnv.RECORDLY_UNSPLASH_ACCESS_KEY?.trim() ??
 														"")
 												: "",
@@ -234,8 +239,11 @@ export default defineConfig(({ command, mode }) => {
 								onstart({ startup, reload }) {
 									void lifecycle
 										.preloadBuilt(async () => {
-											prepareElectronDevRuntime(__dirname);
-											await startup(getElectronDevArgs());
+											await startup(
+												getElectronDevArgs(),
+												undefined,
+												prepareElectronDevRuntime(__dirname),
+											);
 										})
 										.then(reload)
 										.catch((error) =>

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ErrorReportButton } from "@/components/feedback/ErrorReportButton";
 import { LocalizedError } from "@/components/feedback/LocalizedError";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { errorSourceName, projectLoadError } from "../project/projectLoadError";
 import { useScrollFade } from "../settings/useScrollFade";
 import { DashboardSettings } from "./DashboardSettings";
 import { LibrarySkeleton } from "./LibrarySkeleton";
+import { libraryGridClassName } from "./libraryView";
 import { ProjectCard } from "./ProjectCard";
 import { RawPreview } from "./RawRecordings";
 import { RecentSharedVideos } from "./RecentSharedVideos";
@@ -21,6 +22,9 @@ import type { DashboardProps } from "./types";
 
 import type { DashboardModel } from "./useDashboardModel";
 
+const libraryItemKey = (entry: DashboardModel["visible"][number] | null) =>
+	entry?.path ?? "record-new";
+const estimateCardHeight = (width: number) => width * 0.75 + 62;
 function useProjectShares(enabled: boolean, accountId?: string) {
 	const [snapshot, setSnapshot] = useState<{
 		accountId?: string;
@@ -52,9 +56,6 @@ function useProjectShares(enabled: boolean, accountId?: string) {
 	}, [enabled, accountId]);
 	return enabled && snapshot?.accountId === accountId ? snapshot?.lookup : undefined;
 }
-
-const projectKey = (entry: DashboardModel["visible"][number]) => entry.path;
-const estimateCardHeight = (width: number) => width * 0.75 + 62;
 
 export function DashboardGrid({
 	open,
@@ -93,6 +94,7 @@ export function DashboardGrid({
 	assignFolder,
 	selected,
 	openEntry,
+	openingProject,
 	hasActiveFilters,
 	hasContentFilters,
 	activeFolder,
@@ -137,6 +139,7 @@ export function DashboardGrid({
 	| "assignFolder"
 	| "selected"
 	| "openEntry"
+	| "openingProject"
 	| "hasActiveFilters"
 	| "hasContentFilters"
 	| "activeFolder"
@@ -147,7 +150,20 @@ export function DashboardGrid({
 	const { t: uiText } = useUiLocale();
 	const scrollRef = useRef<HTMLElement>(null);
 	const scrollFade = useScrollFade(scrollRef, section);
+	// Keep the bottom fade while letting previews stay clear up to the library toolbar.
+	const startFadeOverride = section === "shared" ? "" : "[--scroll-shadow-start-fade:0px]!";
 	const showLibrarySkeleton = isRaw ? rawLoading && !visible.length : initialLibraryLoading;
+	const showRecordTile = section === "projects" && !hasContentFilters && !selecting;
+	const libraryItems = useMemo(
+		() => (showRecordTile ? [null, ...visible] : visible),
+		[showRecordTile, visible],
+	);
+	const showEmptyState =
+		section !== "settings" &&
+		section !== "shared" &&
+		!showLibrarySkeleton &&
+		!visible.length &&
+		!(isRaw ? rawError : error || libraryError);
 	const getShare = useProjectShares(
 		open &&
 			!isRaw &&
@@ -161,11 +177,12 @@ export function DashboardGrid({
 		<>
 			<main
 				ref={scrollRef}
+				data-library-grid={section !== "settings" && section !== "shared" ? "" : undefined}
 				data-scroll-shadow-mode={section === "settings" ? undefined : scrollFade}
 				className={
 					section === "settings"
 						? "dashboard-settings-page flex min-h-0 flex-1 flex-col overflow-hidden px-7 lg:px-10"
-						: "custom-scrollbar scroll-shadow scroll-shadow--vertical scroll-shadow--fade [--scroll-shadow-size:24px] min-h-0 flex-1 overflow-y-auto px-7 pb-10 lg:px-10"
+						: `custom-scrollbar scroll-shadow scroll-shadow--vertical scroll-shadow--fade [--scroll-shadow-size:24px] min-h-0 flex-1 overflow-y-auto px-7 pb-10 lg:px-10 ${startFadeOverride}`
 				}
 			>
 				{error && (
@@ -240,19 +257,7 @@ export function DashboardGrid({
 						)}
 					</div>
 				)}
-				{!LOCAL_MODE &&
-					section === "projects" &&
-					!hasActiveFilters &&
-					authToken &&
-					CLOUD_SHARE_ENDPOINT && (
-						<RecentSharedVideos
-							key={authToken}
-							token={authToken}
-							endpoint={CLOUD_SHARE_ENDPOINT}
-							accountId={accountId}
-							onViewAll={() => setSection("shared")}
-						/>
-					)}
+
 				{section === "settings" ? (
 					<DashboardSettings
 						key={settingsRequest}
@@ -286,40 +291,55 @@ export function DashboardGrid({
 						</div>
 					)
 				) : showLibrarySkeleton ? (
-					<LibrarySkeleton />
-				) : visible.length ? (
+					<LibrarySkeleton home />
+				) : libraryItems.length ? (
 					<VirtualGrid
-						items={visible}
-						getKey={projectKey}
+						items={libraryItems}
+						getKey={libraryItemKey}
 						estimateItemHeight={estimateCardHeight}
 						scrollRef={scrollRef}
 						label={isRaw ? uiText("ui.rawFiles") : uiText("ui.yourProjects")}
-						gridClassName="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] min-[1440px]:grid-cols-4 gap-x-7 gap-y-10 lg:gap-x-9"
-						renderItem={(entry, itemProps) => (
-							<ProjectCard
-								key={entry.path}
-								itemProps={itemProps}
-								share={getShare ? getShare(entry.path) : null}
-								onDelete={() => void deleteEntries([entry.path])}
-								{...{
-									accountLabel,
-									entry,
-									busy,
-									selecting,
-									selected,
-									toggleSelected,
-									openEntry,
-									run,
-									onShareProject,
-									onRenameProject,
-									folders,
-									save,
-									assignFolder,
-								}}
-							/>
-						)}
+						gridClassName={libraryGridClassName}
+						renderItem={(entry, itemProps) =>
+							entry ? (
+								<ProjectCard
+									key={entry.path}
+									itemProps={itemProps}
+									opening={openingProject === entry.path}
+									quietDetails
+									share={getShare ? getShare(entry.path) : null}
+									onDelete={() => void deleteEntries([entry.path])}
+									refreshProjects={onRetryLibraryLoad}
+									{...{
+										accountLabel,
+										entry,
+										busy,
+										selecting,
+										selected,
+										toggleSelected,
+										openEntry,
+										run,
+										onShareProject,
+										onRenameProject,
+										folders,
+										save,
+										assignFolder,
+									}}
+								/>
+							) : (
+								<li
+									key={libraryItemKey(null)}
+									{...itemProps}
+									data-record-new-tile
+									className="min-w-0 pb-[30px]"
+								>
+									<RecordNewButton tile busy={busy} run={run} />
+								</li>
+							)
+						}
 					/>
-				) : (isRaw ? rawError : error || libraryError) ? null : (
+				) : null}
+				{showEmptyState && (
 					<div className="flex min-h-64 flex-col items-center justify-center gap-3 py-8 text-center text-sm text-muted-foreground">
 						<ImageSquare
 							aria-hidden="true"
@@ -360,8 +380,9 @@ export function DashboardGrid({
 							</Button>
 						) : (
 							<div className="mt-2 flex flex-wrap justify-center gap-2">
-								<RecordNewButton busy={busy} run={run} first={!isRaw} />
-								{!isRaw && (
+								{isRaw ? (
+									<RecordNewButton busy={busy} run={run} />
+								) : (
 									<Button
 										variant="secondary"
 										disabled={busy}
@@ -374,6 +395,20 @@ export function DashboardGrid({
 						)}
 					</div>
 				)}
+				{/* Cloud results can arrive after local projects are already interactive. */}
+				{!LOCAL_MODE &&
+					section === "projects" &&
+					!hasActiveFilters &&
+					authToken &&
+					CLOUD_SHARE_ENDPOINT && (
+						<RecentSharedVideos
+							key={authToken}
+							token={authToken}
+							endpoint={CLOUD_SHARE_ENDPOINT}
+							accountId={accountId}
+							onViewAll={() => setSection("shared")}
+						/>
+					)}
 				<RawPreview entry={rawPreview} onClose={() => setRawPreview(null)} />
 			</main>
 		</>

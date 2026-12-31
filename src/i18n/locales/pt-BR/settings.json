@@ -150,6 +150,10 @@
 			"echo": {
 				"label": "Eco",
 				"description": "Dois anéis suaves se expandem para fora com um pulso mais definido."
+			},
+			"ink": {
+				"label": "Tinta",
+				"description": "Um respingo de tinta se espalha em gotas."
 			}
 		},
 		"cursorMotionBlur": "Desfoque de movimento do cursor",
@@ -240,7 +244,9 @@
 		"webcamPreviewFrame": "Moldura",
 		"webcamFrameStandard": "Padrão",
 		"webcamFrameSoftBlur": "Desfoque suave",
-		"webcamFrameHide": "Ocultar"
+		"webcamFrameHide": "Ocultar",
+		"webcamEndHere": "Encerrar webcam aqui",
+		"webcamRestore": "Redefinir fim da webcam"
 	},
 	"sections": {
 		"scene": "Cena",
@@ -297,7 +303,9 @@
 			"end": "Fim",
 			"split": "Dividir",
 			"merge": "Mesclar",
-			"delete": "Excluir"
+			"delete": "Excluir",
+			"splitNeedsWords": "Para dividir a legenda, cada idioma precisa ter pelo menos duas palavras.",
+			"mergeNeedsTracks": "Para mesclar as legendas, ambas precisam ter as mesmas faixas de idioma e o mesmo idioma ativo."
 		},
 		"generation": "Geração",
 		"useCustomModel": "Usar modelo personalizado",
@@ -346,6 +354,8 @@
 		"video": "Vídeo",
 		"web": "Web",
 		"savedWallpapers": "Salvos",
+		"showMore": "Mostrar mais fundos",
+		"showFewer": "Mostrar menos fundos",
 		"favoriteWallpaper": "Favoritar {{name}}",
 		"savedWallpapersEmpty": "Favorite um plano de fundo para encontrá-lo aqui.",
 		"wallpaperSignIn": "Entre para pesquisar fundos",
@@ -439,7 +449,8 @@
 			"current": "{{ratio}} (atual)",
 			"auto": "Auto",
 			"hint": "Cada proporção extra é salva como um arquivo separado ao lado do primeiro, com a proporção no nome."
-		}
+		},
+		"nativeMetal": "Usar exportação nativa com Metal (beta)"
 	},
 	"audio": {
 		"title": "Áudio",
@@ -559,6 +570,8 @@
 		"marketingConsent": "Quero receber por e-mail as últimas novidades, promoções e ofertas do Recordly."
 	},
 	"application": {
+		"captureCommands": "Gravar atalhos e teclas de navegação",
+		"commandsHint": "Salva os atalhos e as teclas como Esc, Enter, Tab e as setas em todos os apps durante a gravação. Requer permissão prévia. O texto digitado não é salvo.",
 		"restart": "Reinicie o Recordly para carregar as preferências do aplicativo.",
 		"updateFailed": "Não foi possível atualizar as preferências do aplicativo. Tente novamente.",
 		"loading": "Carregando preferências do aplicativo…",
@@ -567,6 +580,7 @@
 		"launchDescription": "Abra o Recordly automaticamente ao entrar no computador.",
 		"showDock": "Mostrar Recordly no Dock",
 		"showTaskbar": "Mostrar Recordly na barra de tarefas",
+		"dimOutsideRecording": "Escurecer a tela fora da área de gravação",
 		"hideDock": "Ocultar do Dock durante a gravação",
 		"hideTaskbar": "Ocultar da barra de tarefas durante a gravação",
 		"dockDescription": "Mantenha o Recordly acessível no Dock enquanto o aplicativo estiver aberto.",
@@ -578,6 +592,8 @@
 		"behavior": "Comportamento do app"
 	},
 	"appPreferences": {
+		"dimOtherDisplays": "Escurecer outras telas",
+		"dimmingIntensity": "Intensidade do escurecimento",
 		"folderUnavailable": "O local da pasta não está disponível.",
 		"openFolderFailed": "Não foi possível abrir esta pasta.",
 		"appearance": "Aparência",
@@ -673,5 +689,21 @@
 	},
 	"annotation": {
 		"delete": "Excluir anotação"
+	},
+	"deviceFrame": {
+		"loadError": "Não foi possível carregar a moldura do iPhone. Escolha “Nenhuma” ou tente novamente.",
+		"title": "Moldura do dispositivo",
+		"none": {
+			"name": "Nenhuma",
+			"label": "Sem moldura de dispositivo"
+		},
+		"iphone-black": {
+			"name": "Preta",
+			"label": "Moldura preta de iPhone"
+		},
+		"iphone-silver": {
+			"name": "Branca",
+			"label": "Moldura branca de iPhone"
+		}
 	}
 }

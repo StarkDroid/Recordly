@@ -1,8 +1,15 @@
 import { Application, Graphics, Rectangle, Sprite } from "pixi.js";
-import { drawSquircleOnGraphics, getClampedCornerRadius } from "@/lib/geometry/squircle";
+import { getClampedCornerRadius } from "@/lib/geometry/squircle";
+import { PADDING_SCALE_FACTOR } from "@/lib/paddingScale";
+import {
+	type DeviceFrame,
+	type DeviceFrameOrientation,
+	drawVideoScreenMask,
+	getDeviceFrameInsets,
+} from "../deviceFrame";
 import { ADVANCED_VERTICAL_PADDING_MAX, type CropRegion, type Padding } from "../types";
 
-export const PADDING_SCALE_FACTOR = 0.2;
+export { PADDING_SCALE_FACTOR } from "@/lib/paddingScale";
 export const BASE_PREVIEW_WIDTH = 1920;
 export const BASE_PREVIEW_HEIGHT = 1080;
 
@@ -85,6 +92,7 @@ export function computePaddedLayout(params: {
 	height: number;
 	padding: Padding | number;
 	frameInsets?: { top: number; right: number; bottom: number; left: number } | null;
+	deviceFrame?: DeviceFrame;
 	cropRegion: CropRegion;
 	videoWidth: number;
 	videoHeight: number;
@@ -148,7 +156,14 @@ export function computePaddedLayout(params: {
 	const croppedVideoWidth = videoWidth * crop.width;
 	const croppedVideoHeight = videoHeight * crop.height;
 
-	const insets = frameInsets;
+	const insets =
+		frameInsets ??
+		getDeviceFrameInsets(
+			params.deviceFrame,
+			croppedVideoWidth,
+			croppedVideoHeight,
+			videoWidth <= videoHeight ? "portrait" : "landscape",
+		);
 	const screenFracW = insets ? 1 - insets.left - insets.right : 1;
 	const screenFracH = insets ? 1 - insets.top - insets.bottom : 1;
 
@@ -247,6 +262,7 @@ interface LayoutParams {
 	contentOffsetY?: number;
 	/** Container whose filter area should track the drawn content mask. */
 	filterAreaTarget?: { filterArea?: Rectangle } | null;
+	deviceFrame?: DeviceFrame;
 }
 
 interface LayoutResult {
@@ -283,6 +299,8 @@ export function applyVideoContentLayout({
 	filterAreaTarget,
 	borderRadius = 0,
 	stageSize,
+	deviceFrame,
+	orientation,
 }: {
 	layout: PaddedLayoutResult;
 	videoSprite: VideoContentTarget;
@@ -290,6 +308,8 @@ export function applyVideoContentLayout({
 	filterAreaTarget?: { filterArea?: Rectangle } | null;
 	borderRadius?: number;
 	stageSize: { width: number; height: number };
+	deviceFrame?: DeviceFrame;
+	orientation?: DeviceFrameOrientation;
 }): number {
 	videoSprite.scale.set(layout.scale);
 	videoSprite.position.set(layout.spriteX, layout.spriteY);
@@ -301,30 +321,29 @@ export function applyVideoContentLayout({
 		stageSize,
 	);
 
-	maskGraphics.clear();
-	drawSquircleOnGraphics(maskGraphics, {
+	const rect = {
 		x: layout.centerOffsetX,
 		y: layout.centerOffsetY,
 		width: layout.croppedDisplayWidth,
 		height: layout.croppedDisplayHeight,
-		radius: scaledBorderRadius,
-	});
-	maskGraphics.fill({ color: 0xffffff });
+	};
+	const maskRadius = drawVideoScreenMask(
+		maskGraphics,
+		deviceFrame,
+		rect,
+		scaledBorderRadius,
+		orientation,
+	);
 
 	// The filter area is transformed by the camera container, so it must be the
 	// content rect (the mask), not the stage rect: a stage-sized area drifts off
 	// the video as soon as the camera pans or zooms and the filter pass then
 	// clips the video to a sliver.
 	if (filterAreaTarget) {
-		filterAreaTarget.filterArea = new Rectangle(
-			layout.centerOffsetX,
-			layout.centerOffsetY,
-			layout.croppedDisplayWidth,
-			layout.croppedDisplayHeight,
-		);
+		filterAreaTarget.filterArea = new Rectangle(rect.x, rect.y, rect.width, rect.height);
 	}
 
-	return scaledBorderRadius;
+	return maskRadius;
 }
 
 export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
@@ -345,6 +364,7 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		contentOffsetX,
 		contentOffsetY,
 		filterAreaTarget,
+		deviceFrame,
 	} = params;
 
 	const videoWidth = lockedVideoDimensions?.width || videoElement.videoWidth;
@@ -371,6 +391,7 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		height,
 		padding,
 		frameInsets,
+		deviceFrame,
 		cropRegion: crop,
 		videoWidth,
 		videoHeight,
@@ -387,6 +408,8 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		filterAreaTarget,
 		borderRadius,
 		stageSize: { width, height },
+		deviceFrame,
+		orientation: videoWidth <= videoHeight ? "portrait" : "landscape",
 	});
 
 	return {

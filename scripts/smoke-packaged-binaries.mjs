@@ -4,6 +4,7 @@ import path from "node:path";
 import { verifyFfmpegGifOptimization } from "./smoke-ffmpeg-gif.mjs";
 import { verifyFfmpegPreviewProxy } from "./smoke-ffmpeg-preview-proxy.mjs";
 import { verifyPackagedDistributionNotices } from "./verify-distribution-notices.mjs";
+import { inspectIOSHelper } from "./ios-helper-policy.mjs";
 
 const projectRoot = process.cwd();
 const releaseRoot = path.resolve(projectRoot, process.env.RECORDLY_RELEASE_DIR || "release");
@@ -189,12 +190,23 @@ function getExpectedNativeHelperFiles(archTag) {
 				label: "Permission drag helper",
 				executable: true,
 			},
+			...(packageJson.recordlyNativeIOSHelper
+				? [
+						{
+							name: "recordly-ios-device-helper",
+							label: "iOS device helper",
+							executable: true,
+						},
+					]
+				: []),
 			{
 				name: "recordly-screencapturekit-helper",
 				label: "ScreenCaptureKit helper",
 				executable: true,
 			},
 			{ name: "recordly-window-list", label: "Window list helper", executable: true },
+			{ name: "recordly-dock-icon", label: "Dock icon helper", executable: true },
+			{ name: "recordly-vision-masks", label: "Vision mask helper", executable: true },
 			{ name: "recordly-system-cursors", label: "System cursor helper", executable: true },
 			{
 				name: "recordly-native-cursor-monitor",
@@ -299,7 +311,6 @@ function verifyNativeHelpers(unpackedRoot) {
 				},
 			);
 		}
-
 		if (archTag === "win32-x64") {
 			const nvidiaHelper = path.join(archDir, "recordly-nvidia-cuda-compositor.exe");
 			const requireNvidia =
@@ -314,6 +325,11 @@ function verifyNativeHelpers(unpackedRoot) {
 					`[packaged-smoke] NVIDIA CUDA compositor helper is not bundled (${archTag}); continuing without the optional CUDA export path. Set RECORDLY_REQUIRE_NVIDIA_HELPER=1 to require it.`,
 				);
 			}
+		}
+		if (archTag.startsWith("darwin-") && packageJson.recordlyNativeIOSHelper) {
+			inspectIOSHelper(path.join(archDir, "recordly-ios-device-helper"), {
+				architecture: archTag === "darwin-arm64" ? "arm64" : "x86_64",
+			});
 		}
 	}
 }

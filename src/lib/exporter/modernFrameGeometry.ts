@@ -1,3 +1,4 @@
+import { getDeviceFrameGeometry } from "@/components/video-editor/deviceFrame";
 import {
 	applyVideoContentLayout,
 	computePaddedLayout,
@@ -37,6 +38,7 @@ export class FrameGeometry {
 			height,
 			padding,
 			frameInsets: null,
+			deviceFrame: this.context.config.deviceFrame,
 			cropRegion,
 			videoWidth,
 			videoHeight,
@@ -46,21 +48,35 @@ export class FrameGeometry {
 			contentOffsetY: this.context.config.contentOffsetY,
 		});
 
-		const scaledBorderRadius = applyVideoContentLayout({
+		const rect = {
+			x: layout.centerOffsetX,
+			y: layout.centerOffsetY,
+			width: layout.croppedDisplayWidth,
+			height: layout.croppedDisplayHeight,
+		};
+		const orientation = videoWidth <= videoHeight ? "portrait" : "landscape";
+		const deviceFrame = this.context.config.deviceFrame;
+		const maskRadius = applyVideoContentLayout({
 			layout,
 			videoSprite: this.context.scene.videoSprite,
 			maskGraphics: this.context.scene.videoMaskGraphics,
 			filterAreaTarget: this.context.scene.videoEffectsContainer,
 			borderRadius,
 			stageSize: { width, height },
+			deviceFrame,
+			orientation,
 		});
+		if (deviceFrame && deviceFrame !== "none")
+			this.context.scene.deviceFrameOverlay?.layout(deviceFrame, rect, orientation);
 
+		const frame = getDeviceFrameGeometry(deviceFrame, rect, orientation);
+		const shadow = frame?.body ?? rect;
 		this.context.shadows.updateVideoShadowLayout({
-			maskX: layout.centerOffsetX,
-			maskY: layout.centerOffsetY,
-			maskWidth: layout.croppedDisplayWidth,
-			maskHeight: layout.croppedDisplayHeight,
-			maskRadius: scaledBorderRadius,
+			maskX: shadow.x,
+			maskY: shadow.y,
+			maskWidth: shadow.width,
+			maskHeight: shadow.height,
+			maskRadius: frame?.radius ?? maskRadius,
 		});
 
 		this.layoutCache = {

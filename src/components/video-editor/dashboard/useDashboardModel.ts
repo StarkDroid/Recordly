@@ -4,6 +4,7 @@ import { useI18n as useUiLocale } from "@/contexts/I18nContext";
 import { removeProjectShareLinks } from "../cloud/projectShareLinks";
 import type { ProjectLibraryEntry } from "../ProjectBrowserDialog";
 import type { SettingsSection } from "../SettingsSections";
+import { animateProjectOpen } from "./animateProjectOpen";
 import { deleteLibraryProjectsWithMedia } from "./deleteLibraryProjects";
 import {
 	compareLibraryEntries,
@@ -88,7 +89,7 @@ export function useDashboardModel({
 	};
 	const [settingsRequest, setSettingsRequest] = useState(0);
 	const [settingsCategory, setSettingsCategory] = useState<SettingsSection>("general");
-	const [section, changeSection] = useState("projects");
+	const [section, changeSection] = useState<string>(initialSection);
 	const [library, setLibrary] = useState("projects");
 	useEffect(() => {
 		if (!open) return;
@@ -127,6 +128,7 @@ export function useDashboardModel({
 		if (activeFolder) setSection(library);
 	};
 	const [busy, setBusy] = useState(false);
+	const [openingProject, setOpeningProject] = useState<string | null>(null);
 	const visible = useMemo(
 		() =>
 			libraryEntries
@@ -288,19 +290,30 @@ export function useDashboardModel({
 			}
 		});
 
-	const openEntry = (entry: ProjectLibraryEntry) =>
+	const openEntry = (entry: ProjectLibraryEntry, thumbnailButton?: Element) =>
 		entry.rawSource
 			? setRawPreview(entry)
 			: entry.isCurrent
 				? onOpenChange(false)
 				: void run(async () => {
-						await onOpenProject(entry.path);
+						try {
+							await onOpenProject(entry.path, {
+								showLoading: () => setOpeningProject(entry.path),
+								animate: () => {
+									if (thumbnailButton?.isConnected)
+										animateProjectOpen(thumbnailButton);
+								},
+							});
+						} finally {
+							setOpeningProject(null);
+						}
 					});
 	const navClass = (active: boolean) =>
 		`h-10 w-full justify-start gap-3 px-3 text-[13px] ${active ? "bg-default/50 font-medium" : "text-muted-foreground"}`;
 
 	return {
 		initialLibraryLoading: loading && !libraryResolved && !entries.length,
+		openingProject,
 		cleanupOpen,
 		setCleanupOpen,
 		pendingDelete,

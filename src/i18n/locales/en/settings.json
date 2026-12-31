@@ -146,7 +146,7 @@
 			"opacity": "Effect Opacity",
 			"duration": "Effect Duration",
 			"none": {
-				"label": "Off",
+				"label": "None",
 				"description": "No click graphic. Only the cursor motion changes when you click."
 			},
 			"ripple": {
@@ -262,7 +262,9 @@
 		"webcamLayoutOverlay": "Overlay",
 		"webcamLayoutSplit": "Split",
 		"webcamSplitHeight": "Split height",
-		"webcamMargin": "Margin"
+		"webcamMargin": "Margin",
+		"webcamEndHere": "End webcam at playhead",
+		"webcamRestore": "Reset webcam end"
 	},
 	"sections": {
 		"scene": "Scene",
@@ -329,7 +331,9 @@
 			"end": "End",
 			"split": "Split",
 			"merge": "Merge",
-			"delete": "Delete"
+			"delete": "Delete",
+			"splitNeedsWords": "To split, every language needs at least two words.",
+			"mergeNeedsTracks": "To merge, both captions need the same language tracks and active language."
 		},
 		"generation": "Generation",
 		"useCustomModel": "Use custom",
@@ -368,6 +372,8 @@
 		"video": "Video",
 		"web": "Web",
 		"savedWallpapers": "Saved",
+		"showMore": "Show more backgrounds",
+		"showFewer": "Show fewer backgrounds",
 		"favoriteWallpaper": "Favorite {{name}}",
 		"savedWallpapersEmpty": "Favorite a wallpaper to find it here.",
 		"wallpaperSignIn": "Sign in to search for backgrounds",
@@ -461,7 +467,8 @@
 			"current": "{{ratio}} (current)",
 			"auto": "Auto",
 			"hint": "Each extra ratio is saved as its own file next to the first one, named with the ratio."
-		}
+		},
+		"nativeMetal": "Use Native Metal export (beta)"
 	},
 	"audio": {
 		"title": "Audio",
@@ -563,6 +570,8 @@
 		"marketingConsent": "Email me the latest updates, deals and offers from Recordly."
 	},
 	"application": {
+		"captureCommands": "Record shortcuts and navigation keys",
+		"commandsHint": "Save shortcuts and keys like Esc, Enter, Tab and arrows across apps during recordings. Requires existing access. Typed text is excluded.",
 		"restart": "Restart Recordly to load application preferences.",
 		"updateFailed": "Could not update application preferences. Try again.",
 		"loading": "Loading application preferences…",
@@ -571,6 +580,7 @@
 		"launchDescription": "Open Recordly automatically when you sign in to your computer.",
 		"showDock": "Show Recordly in the Dock",
 		"showTaskbar": "Show Recordly in the taskbar",
+		"dimOutsideRecording": "Dim the screen outside the recording area",
 		"hideDock": "Hide from Dock while recording",
 		"hideTaskbar": "Hide from taskbar while recording",
 		"dockDescription": "Keep Recordly available in the Dock while the app is open.",
@@ -582,6 +592,8 @@
 		"behavior": "App behavior"
 	},
 	"appPreferences": {
+		"dimOtherDisplays": "Dim other displays",
+		"dimmingIntensity": "Dimming intensity",
 		"folderUnavailable": "Folder location is unavailable.",
 		"openFolderFailed": "Could not open this folder.",
 		"appearance": "Appearance",
@@ -677,5 +689,21 @@
 	},
 	"annotation": {
 		"delete": "Delete Annotation"
+	},
+	"deviceFrame": {
+		"loadError": "The iPhone frame couldn't be loaded. Choose None or try again.",
+		"title": "Device frame",
+		"none": {
+			"name": "None",
+			"label": "No device frame"
+		},
+		"iphone-black": {
+			"name": "Black",
+			"label": "Black iPhone frame"
+		},
+		"iphone-silver": {
+			"name": "White",
+			"label": "White iPhone frame"
+		}
 	}
 }

@@ -44,6 +44,10 @@ export function normalizeProjectWebcam(editor: Partial<ProjectEditorState>): Web
 		splitHeight: isFiniteNumber(webcam.splitHeight)
 			? clamp(webcam.splitHeight, 10, 60)
 			: undefined,
+		hideAfterMs:
+			isFiniteNumber(webcam.hideAfterMs) && webcam.hideAfterMs > 0
+				? webcam.hideAfterMs
+				: undefined,
 		visibleRanges: Array.isArray(webcam.visibleRanges)
 			? webcam.visibleRanges
 					.filter(

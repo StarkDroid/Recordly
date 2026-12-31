@@ -1,4 +1,7 @@
+import { useRef } from "react";
+import { isIOSDeviceSource } from "@/shared/iosCapture";
 import { useAgentCapture } from "./agentCapture";
+import type { IOSWebcam } from "./iosWebcam";
 import { useRecorderCaptureSetup } from "./useRecorderCaptureSetup";
 import { useRecorderClock } from "./useRecorderClock";
 import { useRecorderControls } from "./useRecorderControls";
@@ -28,6 +31,7 @@ export {
 } from "./recordingNativeCleanup";
 
 type UseScreenRecorderReturn = {
+	iosWebcam: IOSWebcam;
 	recording: boolean;
 	paused: boolean;
 	finalizing: boolean;
@@ -64,6 +68,13 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		...preferences,
 		...clock,
 		recordingSessionTimestamp: state.recordingSessionTimestamp,
+	});
+	// Desktop teardown and tray subscriptions must not stop a live device companion.
+	const iosClock = useRecorderClock();
+	const iosCamera = useRecorderWebcam({
+		...preferences,
+		...iosClock,
+		recordingSessionTimestamp: useRef<number | null>(null),
 	});
 	const core = { ...preferences, ...clock, ...state, ...webcam };
 	const media = useRecorderMediaCleanup(core);
@@ -125,6 +136,11 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		systemAudioEnabled,
 		setSystemAudioEnabled: persistSystemAudioEnabled,
 		webcamEnabled,
+		iosWebcam: {
+			...iosCamera,
+			enabled: webcamEnabled,
+			resetRecordingClock: iosClock.resetRecordingClock,
+		},
 		webcamRecordingError,
 		setWebcamEnabled: persistWebcamEnabled,
 		webcamDeviceId,
@@ -132,4 +148,22 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		countdownDelay,
 		setCountdownDelay,
 	};
+}
+
+export async function routeRecorderStart(
+	source: unknown,
+	ios: () => Promise<void>,
+	desktop: () => Promise<void>,
+) {
+	if (
+		isIOSDeviceSource(source) ||
+		(source &&
+			typeof source === "object" &&
+			"sourceType" in source &&
+			source.sourceType === "ios-device")
+	) {
+		await ios();
+		return;
+	}
+	await desktop();
 }

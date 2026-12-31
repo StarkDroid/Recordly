@@ -85,6 +85,29 @@ function stubElectronSettings(initialValues: Record<string, unknown> = {}) {
 }
 
 describe("editorPreferences", () => {
+	it("retains device frame choices in preferences and presets", () => {
+		vi.stubGlobal("localStorage", createStorageMock());
+		stubElectronSettings();
+		const preferences = normalizeEditorPreferences({ deviceFrame: "iphone-silver" });
+		saveEditorPreferences(preferences);
+		expect(loadEditorPreferences().deviceFrame).toBe("iphone-silver");
+		saveEditorPresets([
+			{
+				id: "phone",
+				name: "Phone",
+				createdAt: "2026-09-08T00:00:00.000Z",
+				updatedAt: "2026-09-08T00:00:00.000Z",
+				snapshot: {
+					...preferences,
+					cropRegion: DEFAULT_CROP_REGION,
+					autoCaptionSettings: DEFAULT_AUTO_CAPTION_SETTINGS,
+				},
+			},
+		]);
+		expect(loadEditorPresets()[0]?.snapshot.deviceFrame).toBe("iphone-silver");
+		expect(normalizeEditorPreferences({ deviceFrame: "invalid" }).deviceFrame).toBe("none");
+	});
+
 	afterEach(() => {
 		vi.unstubAllGlobals();
 		Reflect.deleteProperty(globalThis, "electronAPI");
@@ -282,14 +305,14 @@ describe("editorPreferences", () => {
 		expect(DEFAULT_EDITOR_PREFERENCES.cursorSway).toBe(0.4);
 	});
 
-	it("defaults the cursor to a constant size through zooms and keeps a saved zoom scaling", () => {
-		expect(DEFAULT_EDITOR_PREFERENCES.cursorZoomScaling).toBe(0);
-		expect(normalizeEditorPreferences({}).cursorZoomScaling).toBe(0);
+	it("defaults the cursor to grow with zoom and keeps saved zoom scaling", () => {
+		expect(normalizeEditorPreferences({}).cursorZoomScaling).toBe(1);
+		expect(normalizeEditorPreferences({ cursorZoomScaling: 0 }).cursorZoomScaling).toBe(0);
 		expect(normalizeEditorPreferences({ cursorZoomScaling: 0.35 }).cursorZoomScaling).toBe(
 			0.35,
 		);
 		expect(normalizeEditorPreferences({ cursorZoomScaling: 4 }).cursorZoomScaling).toBe(1);
-		expect(normalizeEditorPreferences({ cursorZoomScaling: "big" }).cursorZoomScaling).toBe(0);
+		expect(normalizeEditorPreferences({ cursorZoomScaling: "big" }).cursorZoomScaling).toBe(1);
 
 		vi.stubGlobal("localStorage", createStorageMock());
 		stubElectronSettings();
@@ -300,7 +323,7 @@ describe("editorPreferences", () => {
 
 	it("carries the cursor zoom scaling through editor presets", () => {
 		vi.stubGlobal("localStorage", createStorageMock());
-		expect(getDefaultEditorPresetSnapshot("screen", "fixture").cursorZoomScaling).toBe(0);
+		expect(getDefaultEditorPresetSnapshot("screen", "fixture").cursorZoomScaling).toBe(1);
 
 		saveEditorPresets([
 			{
@@ -830,11 +853,13 @@ describe("source-specific webcam metadata", () => {
 					webcam: {
 						...DEFAULT_EDITOR_PREFERENCES.webcam,
 						sourcePath: "/imported-webcam.mp4",
+						hideAfterMs: 1250,
 						visibleRanges: [{ startMs: 1000, endMs: 2000 }],
 					},
 				} as never,
 			},
 		]);
+		expect(loadEditorPresets()[0].snapshot.webcam).not.toHaveProperty("hideAfterMs");
 		expect(loadEditorPresets()[0].snapshot.webcam).not.toHaveProperty("visibleRanges");
 		expect(loadEditorPresets()[0].snapshot.webcam).not.toHaveProperty("sourcePath");
 		expect(loadEditorPresets()[0].snapshot.webcam).toMatchObject({

@@ -5,6 +5,7 @@ import type { CloudBillingInput } from "../src/types/cloudBilling";
 import type { HudOverlayRegion } from "./hudOverlayBounds";
 import type { RecordingSessionData } from "./ipc/types";
 import { invokeWithDiagnostics, sendOperationDiagnostic } from "./preloadDiagnostics";
+import type { IOSCaptureAPI } from "../src/shared/iosCaptureAPI";
 
 type NativeVideoExportWriteResult = { success: boolean; error?: string };
 type NativeVideoAudioMuxMetrics = {
@@ -206,10 +207,65 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	authStorageAvailable: () => ipcRenderer.invoke("auth-storage:available"),
 	authStorageMigrate: (items: Record<string, string>) =>
 		ipcRenderer.invoke("auth-storage:migrate", items),
-	authStorageGetItem: (key: string) => ipcRenderer.invoke("auth-storage:get", key),
+	authStorageGetItem: (key: string, forSignIn?: boolean) =>
+		ipcRenderer.invoke("auth-storage:get", key, forSignIn),
 	authStorageSetItem: (key: string, value: string) =>
 		ipcRenderer.invoke("auth-storage:set", key, value),
 	authStorageRemoveItem: (key: string) => ipcRenderer.invoke("auth-storage:remove", key),
+	iosCapture: {
+		getCapabilities: () => ipcRenderer.invoke("ios-capture:capabilities"),
+		getSnapshot: () => ipcRenderer.invoke("ios-capture:snapshot"),
+		discover: () => ipcRenderer.invoke("ios-capture:discover"),
+		prepare: (input) => ipcRenderer.invoke("ios-capture:prepare", input),
+		start: (sessionId) => ipcRenderer.invoke("ios-capture:start", sessionId),
+		stop: (sessionId) => ipcRenderer.invoke("ios-capture:stop", sessionId),
+		cancel: (sessionId, discardAcceptedMedia) =>
+			ipcRenderer.invoke("ios-capture:cancel", { sessionId, discardAcceptedMedia }),
+		release: (sessionId) => ipcRenderer.invoke("ios-capture:release", sessionId),
+		setPreviewEnabled: (enabled) => ipcRenderer.invoke("ios-capture:preview-enabled", enabled),
+		setDiscoveryActive: (active) => ipcRenderer.invoke("ios-capture:discovery-active", active),
+		onState: (callback) => {
+			const listener = (
+				_event: Electron.IpcRendererEvent,
+				state: Parameters<typeof callback>[0],
+			) => callback(state);
+			ipcRenderer.on("ios-capture:state", listener);
+			void ipcRenderer.invoke("ios-capture:subscribe").catch(() => {
+				/* Failure is retained by the authoritative controller. */
+			});
+			return () => {
+				ipcRenderer.removeListener("ios-capture:state", listener);
+				void ipcRenderer.invoke("ios-capture:unsubscribe").catch(() => {
+					/* Failure is retained by the authoritative controller. */
+				});
+			};
+		},
+		onPreview: (callback) => {
+			const listener = (
+				_event: Electron.IpcRendererEvent,
+				frame: Parameters<typeof callback>[0],
+			) => {
+				try {
+					callback(frame);
+				} finally {
+					ipcRenderer.send("ios-capture:preview-ack", {
+						generation: frame.generation,
+						sequence: frame.sequence,
+					});
+				}
+			};
+			ipcRenderer.on("ios-capture:preview", listener);
+			return () => ipcRenderer.removeListener("ios-capture:preview", listener);
+		},
+		getRecoveryCandidates: () => ipcRenderer.invoke("ios-capture:recovery-list"),
+		recover: (sessionId, mode) =>
+			ipcRenderer.invoke("ios-capture:recover", { sessionId, mode }),
+		openRecoveryFolder: (sessionId) =>
+			ipcRenderer.invoke("ios-capture:recovery-folder", sessionId),
+		discardRecovery: (sessionId) =>
+			ipcRenderer.invoke("ios-capture:recovery-discard", sessionId),
+		exportDiagnostics: (sessionId) => ipcRenderer.invoke("ios-capture:diagnostics", sessionId),
+	} satisfies IOSCaptureAPI,
 	hudOverlaySetIgnoreMouse: (ignore: boolean) => {
 		ipcRenderer.send("hud-overlay-set-ignore-mouse", ignore);
 	},
@@ -234,6 +290,16 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			callback(inEditor);
 		ipcRenderer.on("editor-mode-changed", listener);
 		return () => ipcRenderer.removeListener("editor-mode-changed", listener);
+	},
+	onHudOverlayShown: (
+		callback: (dockIcon: import("../src/components/launch/skydive/flight").Rect | null) => void,
+	) => {
+		const listener = (
+			_event: Electron.IpcRendererEvent,
+			dockIcon: import("../src/components/launch/skydive/flight").Rect | null,
+		) => callback(dockIcon);
+		ipcRenderer.on("hud-overlay-shown", listener);
+		return () => ipcRenderer.removeListener("hud-overlay-shown", listener);
 	},
 	hudOverlayRendererReady: () => {
 		ipcRenderer.send("hud-overlay-renderer-ready");
@@ -355,6 +421,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		metalFrames?: Float32Array;
 		metalClicks?: string;
 		metalWallpaper?: string;
+		backgroundVideoPath?: string | null;
+		metalLayers?: import("../src/shared/metalFrame").MetalLayers;
 		metalShadow?: string;
 		metalShadowPadding?: number;
 		zoomTelemetry?: Array<{ timeMs: number; scale: number; x: number; y: number }>;
@@ -573,7 +641,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		return await ipcRenderer.invoke("get-sources", opts);
 	},
 	showRecordingPermissions: () => invokeWithDiagnostics("show-recording-permissions"),
-	showRecordingHud: () => invokeWithDiagnostics("show-recording-hud"),
+	showRecordingHud: (options?: { hideEditor?: boolean }) =>
+		invokeWithDiagnostics("show-recording-hud", options),
 	showOnboardingWindow: (options?: { preview?: boolean }) =>
 		invokeWithDiagnostics("show-onboarding-window", options),
 	...(process.platform === "darwin" || process.platform === "win32"
@@ -596,8 +665,17 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		ipcRenderer.send("onboarding-soundtrack-ready");
 		return () => ipcRenderer.removeListener("onboarding-soundtrack-start", listener);
 	},
+	onOnboardingSoundtrackStop: (callback: () => Promise<void>) => {
+		const listener = () => {
+			void callback().then(() => ipcRenderer.send("onboarding-soundtrack-stopped"));
+		};
+		ipcRenderer.on("onboarding-soundtrack-stop", listener);
+		return () => ipcRenderer.removeListener("onboarding-soundtrack-stop", listener);
+	},
 	createProjectFile: (data: unknown, thumbnail?: string | null) =>
 		invokeWithDiagnostics("create-project-file", data, thumbnail),
+	duplicateLibraryProject: (path: string) =>
+		invokeWithDiagnostics("duplicate-library-project", path),
 	renameLibraryProject: (path: string, name: string) =>
 		invokeWithDiagnostics("rename-library-project", path, name),
 	reviewProjectDeletion: (paths: string[], protectedSources?: string[]) =>
@@ -701,8 +779,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	stopFfmpegRecording: () => {
 		return invokeWithDiagnostics("stop-ffmpeg-recording");
 	},
-	openRecordingFileStream: (fileName: string, mimeType: string) =>
-		invokeWithDiagnostics("open-recording-file-stream", fileName, mimeType),
+	openRecordingFileStream: (fileName: string, mimeType: string, timeOffsetMs?: number) =>
+		invokeWithDiagnostics("open-recording-file-stream", fileName, mimeType, timeOffsetMs),
 	appendRecordingFileStream: (streamId: string, chunk: ArrayBuffer) =>
 		ipcRenderer.invoke("append-recording-file-stream", streamId, chunk),
 	closeRecordingFileStream: (streamId: string, durationMs?: number) =>
@@ -746,23 +824,28 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	},
 	beginWindowsRecordingCursorCapture: () =>
 		ipcRenderer.invoke("begin-windows-recording-cursor-capture"),
+	canTrackPortalFrame: (frame: { width: number; height: number }) =>
+		ipcRenderer.invoke("can-track-portal-frame", frame),
 	setRecordingState: (
 		recording: boolean,
 		startedAtMs?: number,
-		portalMonitor?: boolean,
+		portalFrame?: { width: number; height: number },
 		screenStreamId?: string,
 	) => {
 		return ipcRenderer.invoke(
 			"set-recording-state",
 			recording,
 			startedAtMs,
-			portalMonitor,
+			portalFrame,
 			screenStreamId,
 		);
 	},
 	setCursorScale: (scale: number) => {
 		return ipcRenderer.invoke("set-cursor-scale", scale);
 	},
+	scanMaskRegions: (request: import("./ipc/register/visionMasks").ScanRequest) =>
+		ipcRenderer.invoke("scan-mask-regions", request),
+	cancelMaskTracking: () => ipcRenderer.invoke("cancel-mask-tracking"),
 	getCursorTelemetry: (videoPath?: string) => {
 		return ipcRenderer.invoke("get-cursor-telemetry", videoPath);
 	},
@@ -992,6 +1075,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		path: string,
 		options?: {
 			preserveProjectPath?: boolean;
+			captureMetadata?: import("../src/shared/iosCapture").CaptureMetadata;
 			hideOverlayCursorByDefault?: boolean;
 			captureSourceKind?: "screen" | "window";
 		},
@@ -1003,6 +1087,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			videoPath: string;
 			webcamPath?: string | null;
 			timeOffsetMs?: number;
+			captureMetadata?: import("../src/shared/iosCapture").CaptureMetadata;
 			hideOverlayCursorByDefault?: boolean;
 			captureSourceKind?: "screen" | "window";
 		},
@@ -1018,6 +1103,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		ipcRenderer.on("recording-session-changed", listener);
 		return () => ipcRenderer.removeListener("recording-session-changed", listener);
 	},
+	getRecordingCaptureMetadata: (filePath: string) =>
+		ipcRenderer.invoke("get-recording-capture-metadata", filePath),
 	getCurrentRecordingSession: () => {
 		return ipcRenderer.invoke("get-current-recording-session");
 	},
@@ -1167,6 +1254,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	setApplicationPreferences: (patch: {
 		showInDock?: boolean;
 		hideWhileRecording?: boolean;
+		dimOutsideRecording?: boolean;
 		launchAtLogin?: boolean;
 	}) => invokeWithDiagnostics("set-application-preferences", patch),
 	setExperimentalUpdatesEnabled: (enabled: boolean) => {
@@ -1409,6 +1497,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	setHasUnsavedChanges: (hasChanges: boolean) => {
 		ipcRenderer.send("set-has-unsaved-changes", hasChanges);
 	},
+	notifyCliRenderProgress: () => ipcRenderer.send("cli-render-progress"),
 	setExportInProgress: (active: boolean) => {
 		ipcRenderer.send("set-export-in-progress", active);
 	},

@@ -6,8 +6,9 @@ import {
 import { getSceneEffectMetrics } from "@/components/video-editor/videoPlayback/sceneEffects";
 import { getWebcamCoverFit } from "@/components/video-editor/webcamOverlay";
 import { redactDiagnostic } from "@/lib/feedback/diagnosticRedaction";
-import { DEFAULT_WALLPAPER_PATH } from "@/lib/wallpapers";
+import { DEFAULT_WALLPAPER_PATH, isVideoWallpaperSource } from "@/lib/wallpapers";
 import { normalizeLightningRuntimePlatform } from "./backendPolicy";
+import { getLocalFilePath } from "./localMediaSource";
 import { buildMetalFrames, metalVideoCoversOutput } from "./metalFrames";
 import {
 	getNowMs,
@@ -19,6 +20,7 @@ import type { ModernExportHooks } from "./modernExportHooks";
 import type { ModernExportSession } from "./modernExportSession";
 import { usesMetalExport } from "./modernNativeStaticEligibility";
 import { type NativeAudioPlan } from "./nativeExportAudioPlan";
+import { metalSourceTimes } from "./nativeExportTimeline";
 import { roundNativeStaticLayoutContentSize } from "./nativeStaticLayoutGeometry";
 import { getNativeStaticLayoutCursorSize } from "./nativeStaticLayoutOverlays";
 import { resolveExportWallpaper } from "./rendererMedia";
@@ -219,7 +221,14 @@ export async function exportNativeStaticLayout(
 	const needsCursor = metal
 		? session.config.showCursor !== false && !!session.config.cursorTelemetry?.length
 		: !!cursorTelemetry?.length;
-	const zoomTelemetry = hooks.getNativeStaticLayoutZoomTelemetry(layout, totalFrames);
+	const sourceTimes = metal
+		? metalSourceTimes(session.config, videoInfo, totalFrames)
+		: undefined;
+	const zoomTelemetry = hooks.getNativeStaticLayoutZoomTelemetry(
+		layout,
+		totalFrames,
+		sourceTimes,
+	);
 	const mask = {
 		x: layout.centerOffsetX,
 		y: layout.centerOffsetY,
@@ -227,15 +236,15 @@ export async function exportNativeStaticLayout(
 		height: layout.croppedDisplayHeight,
 	};
 	const covered =
-		metal && metalVideoCoversOutput(session.config, mask, logicalBorderRadius, zoomTelemetry);
+		metal &&
+		!sourceTimes?.includes(-1) &&
+		metalVideoCoversOutput(session.config, mask, logicalBorderRadius, zoomTelemetry);
 	const shadowIntensity =
 		!covered && session.config.showShadow
 			? Math.min(1, Math.max(0, session.config.shadowIntensity))
 			: 0;
-	const needsTimelineMap = hooks.shouldUseNativeStaticLayoutTimelineMap(
-		videoInfo,
-		effectiveDuration,
-	);
+	const needsTimelineMap =
+		!metal && hooks.shouldUseNativeStaticLayoutTimelineMap(videoInfo, effectiveDuration);
 	const timelineSegments = needsTimelineMap
 		? hooks.buildNativeStaticLayoutVideoTimelineSegments(videoInfo)
 		: undefined;
@@ -392,7 +401,13 @@ export async function exportNativeStaticLayout(
 		session.throwIfCancelled();
 		session.config.onStage?.("run-native-compositor");
 		let metalWallpaper: string | undefined;
-		if (paintWallpaper && !covered) {
+		let backgroundVideoPath: string | undefined;
+		if (paintWallpaper && !covered && isVideoWallpaperSource(wallpaper)) {
+			backgroundVideoPath = wallpaper.startsWith("/wallpapers/")
+				? wallpaper
+				: (getLocalFilePath(wallpaper) ?? undefined);
+			if (!backgroundVideoPath) throw Error("Video wallpaper requires renderer playback");
+		} else if (paintWallpaper && !covered) {
 			const { resolveWallpaperForExport, renderStaticBackground } = await import(
 				"./staticBackgroundCanvas"
 			);
@@ -414,9 +429,28 @@ export async function exportNativeStaticLayout(
 					totalFrames,
 					logicalBorderRadius,
 					shadowIntensity,
+					sourceTimes,
 				)
 			: undefined;
+		let metalLayers;
+		if (
+			metal &&
+			(session.config.annotationRegions?.length || session.config.autoCaptions?.length)
+		) {
+			const { buildMetalLayers } = await import("./metalLayers");
+			metalLayers = await buildMetalLayers(
+				session.config,
+				mask,
+				zoomTelemetry,
+				sourceTimes,
+				totalFrames,
+				() => session.throwIfCancelled(),
+			);
+			session.throwIfCancelled();
+		}
 		const result = await window.electronAPI.nativeStaticLayoutExport({
+			backgroundVideoPath,
+			metalLayers,
 			...frames,
 			metalWallpaper,
 			sessionId,

@@ -10,6 +10,7 @@ export type CaptureArea = {
 	height: number;
 };
 
+import type { CaptureMetadata } from "../../src/shared/iosCapture";
 export type SelectedSource = {
 	id?: string;
 	name: string;
@@ -92,6 +93,8 @@ export type NativeCaptureDiagnostics = {
 };
 
 export type RecordingSessionData = {
+	webcamRemoved?: boolean;
+	captureMetadata?: CaptureMetadata;
 	videoPath: string;
 	webcamPath?: string | null;
 	timeOffsetMs?: number;
@@ -106,7 +109,10 @@ export type PauseSegment = {
 };
 
 export type RecordingSessionManifest = {
-	version: 1 | 2;
+	webcamRemoved?: boolean;
+	version: 1 | 2 | 3;
+	captureMetadata?: CaptureMetadata;
+	hideOverlayCursorByDefault?: boolean;
 	videoFileName: string;
 	webcamFileName?: string | null;
 	timeOffsetMs?: number;
@@ -148,6 +154,10 @@ export interface CursorTelemetryPoint {
 	/** Compositor visibility transition. Missing values retain the current state. */
 	cursorVisible?: boolean;
 	interactionType?: CursorInteractionType;
+	shortcut?: Pick<
+		import("../../src/shared/recordingShortcuts").ShortcutMarker,
+		"command" | "primary"
+	>;
 	/** Button whose down/up transition this sample records. */
 	mouseButton?: 1 | 2 | 3;
 	cursorType?: CursorVisualType;

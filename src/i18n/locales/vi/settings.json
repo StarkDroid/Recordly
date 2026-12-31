@@ -168,6 +168,10 @@
 			"echo": {
 				"label": "Vọng",
 				"description": "Hai vòng tròn dịu lan rộng ra ngoài với nhịp nhấn rõ nét hơn."
+			},
+			"ink": {
+				"label": "Mực",
+				"description": "Vệt mực bắn tung thành những giọt nhỏ."
 			}
 		},
 		"cursorMotionBlur": "Làm mờ chuyển động con trỏ",
@@ -258,7 +262,9 @@
 		"webcamLayoutOverlay": "Overlay",
 		"webcamLayoutSplit": "Split",
 		"webcamSplitHeight": "Split height",
-		"webcamMargin": "Khoảng cách tới mép"
+		"webcamMargin": "Khoảng cách tới mép",
+		"webcamEndHere": "Kết thúc webcam tại đây",
+		"webcamRestore": "Đặt lại điểm kết thúc"
 	},
 	"sections": {
 		"scene": "Cảnh",
@@ -325,7 +331,9 @@
 			"end": "Kết thúc",
 			"split": "Tách",
 			"merge": "Gộp",
-			"delete": "Xóa"
+			"delete": "Xóa",
+			"splitNeedsWords": "Để tách phụ đề, mỗi ngôn ngữ cần có ít nhất hai từ.",
+			"mergeNeedsTracks": "Để hợp nhất, hai phụ đề phải có cùng các bản dịch và cùng ngôn ngữ đang dùng."
 		},
 		"generation": "Tạo phụ đề",
 		"useCustomModel": "Dùng mô hình tùy chỉnh",
@@ -364,6 +372,8 @@
 		"video": "Video",
 		"web": "Web",
 		"savedWallpapers": "Đã lưu",
+		"showMore": "Hiện thêm hình nền",
+		"showFewer": "Hiện ít hình nền hơn",
 		"favoriteWallpaper": "Thêm {{name}} vào mục yêu thích",
 		"savedWallpapersEmpty": "Thêm hình nền vào mục yêu thích để tìm lại ở đây.",
 		"wallpaperSignIn": "Đăng nhập để tìm hình nền",
@@ -457,7 +467,8 @@
 			"current": "{{ratio}} (hiện tại)",
 			"auto": "Tự động",
 			"hint": "Mỗi tỷ lệ bổ sung được lưu thành một tệp riêng cạnh tệp đầu tiên, có tỷ lệ trong tên."
-		}
+		},
+		"nativeMetal": "Xuất trực tiếp bằng Metal (beta)"
 	},
 	"audio": {
 		"title": "Âm thanh",
@@ -559,6 +570,8 @@
 		"marketingConsent": "Gửi email cho tôi về tin mới và các ưu đãi của Recordly."
 	},
 	"application": {
+		"captureCommands": "Ghi phím tắt và phím điều hướng",
+		"commandsHint": "Lưu phím tắt và các phím như Esc, Enter, Tab và phím mũi tên trên các ứng dụng trong khi quay. Cần được cấp quyền truy cập từ trước. Không lưu văn bản đã nhập.",
 		"restart": "Khởi động lại Recordly để tải tùy chọn ứng dụng.",
 		"updateFailed": "Không cập nhật được tùy chọn ứng dụng. Hãy thử lại.",
 		"loading": "Đang tải tùy chọn ứng dụng…",
@@ -567,6 +580,7 @@
 		"launchDescription": "Tự mở Recordly khi bạn đăng nhập vào máy tính.",
 		"showDock": "Hiện Recordly trên Dock",
 		"showTaskbar": "Hiện Recordly trên thanh tác vụ",
+		"dimOutsideRecording": "Làm tối màn hình ngoài vùng ghi",
 		"hideDock": "Ẩn khỏi Dock khi đang ghi",
 		"hideTaskbar": "Ẩn khỏi thanh tác vụ khi đang ghi",
 		"dockDescription": "Giữ biểu tượng Recordly trên Dock khi ứng dụng đang mở.",
@@ -578,6 +592,8 @@
 		"behavior": "Cách ứng dụng hoạt động"
 	},
 	"appPreferences": {
+		"dimOtherDisplays": "Làm tối các màn hình khác",
+		"dimmingIntensity": "Mức độ làm tối",
 		"folderUnavailable": "Không tìm được vị trí thư mục.",
 		"openFolderFailed": "Không mở được thư mục này.",
 		"appearance": "Giao diện",
@@ -673,5 +689,21 @@
 	},
 	"annotation": {
 		"delete": "Xóa chú thích"
+	},
+	"deviceFrame": {
+		"loadError": "Không thể tải khung iPhone. Chọn Không có hoặc thử lại.",
+		"title": "Khung thiết bị",
+		"none": {
+			"name": "Không có",
+			"label": "Không dùng khung thiết bị"
+		},
+		"iphone-black": {
+			"name": "Đen",
+			"label": "Khung iPhone màu đen"
+		},
+		"iphone-silver": {
+			"name": "Trắng",
+			"label": "Khung iPhone màu trắng"
+		}
 	}
 }

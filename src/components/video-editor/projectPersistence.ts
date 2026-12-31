@@ -1,6 +1,12 @@
+import { normalizeCaptureMetadata as normalizeProjectCaptureMetadata } from "@/shared/iosCapture";
+export { normalizeProjectCaptureMetadata };
 import { DEFAULT_WALLPAPER_PATH } from "@/lib/wallpapers";
 import { ASPECT_RATIOS, type AspectRatio, isCustomAspectRatio } from "@/utils/aspectRatioUtils";
-import { EXTENDED_PROJECT_VERSION, isProjectVersion } from "../../shared/projectVersion";
+import {
+	EXTENDED_PROJECT_VERSION,
+	isProjectVersion,
+	TRACKED_MASK_PROJECT_VERSION,
+} from "../../shared/projectVersion";
 import { rippleRegionAnchors, rippleRegions } from "./clipSequence";
 import { normalizeProjectCaptions } from "./projectCaptionsNormalization";
 import { normalizeProjectCrop } from "./projectCropNormalization";
@@ -206,6 +212,10 @@ export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): Pro
 		cursorZoomScaling: isFiniteNumber((editor as Partial<ProjectEditorState>).cursorZoomScaling)
 			? clamp((editor as Partial<ProjectEditorState>).cursorZoomScaling as number, 0, 1)
 			: DEFAULT_CURSOR_ZOOM_SCALING,
+		deviceFrame:
+			editor.deviceFrame === "iphone-black" || editor.deviceFrame === "iphone-silver"
+				? editor.deviceFrame
+				: "none",
 		borderRadius: isFiniteNumber(editor.borderRadius)
 			? clamp(editor.borderRadius, 0, 50)
 			: getDefaultBorderRadiusPercent(),
@@ -275,24 +285,39 @@ function needsExtendedFormat(value: unknown) {
 	);
 }
 
+function hasTrackedMasks(value: unknown) {
+	return (
+		!!value &&
+		typeof value === "object" &&
+		(("maskGroup" in value && value.maskGroup != null) ||
+			("maskTrack" in value && value.maskTrack != null))
+	);
+}
+
 export function createProjectData(
 	videoPath: string,
 	editor: Partial<ProjectEditorState>,
 	projectId?: string | null,
 	history?: EditorProjectData["history"],
+	captureMetadata?: unknown,
 ): EditorProjectData {
 	return {
 		version:
-			editor.clipRegions?.some(needsExtendedFormat) ||
-			editor.autoCaptions?.some(needsExtendedFormat) ||
-			editor.annotationRegions?.some(needsExtendedFormat) ||
-			history?.values.some(needsExtendedFormat)
-				? EXTENDED_PROJECT_VERSION
-				: PROJECT_VERSION,
+			editor.annotationRegions?.some(hasTrackedMasks) || history?.values.some(hasTrackedMasks)
+				? TRACKED_MASK_PROJECT_VERSION
+				: editor.clipRegions?.some(needsExtendedFormat) ||
+						editor.autoCaptions?.some(needsExtendedFormat) ||
+						editor.annotationRegions?.some(needsExtendedFormat) ||
+						history?.values.some(needsExtendedFormat)
+					? EXTENDED_PROJECT_VERSION
+					: PROJECT_VERSION,
 		...(typeof projectId === "string" && projectId.trim().length > 0 ? { projectId } : {}),
 		videoPath,
 		editor: stripProjectUserPreferences(editor),
 		...(history ? { history } : {}),
+		...(normalizeProjectCaptureMetadata(captureMetadata)
+			? { captureMetadata: normalizeProjectCaptureMetadata(captureMetadata) }
+			: {}),
 	};
 }
 

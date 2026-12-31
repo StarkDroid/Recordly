@@ -24,7 +24,9 @@ const mocks = vi.hoisted(() => ({
 		getTitle: () => string;
 		getNativeWindowHandle: () => Buffer;
 	}>,
+	fromWebContents: vi.fn(),
 }));
+vi.mock("./iosCapture", () => ({ getIOSCaptureController: () => undefined }));
 vi.mock("electron", () => ({
 	shell: { showItemInFolder: mocks.reveal },
 	dialog: { showErrorBox: mocks.showError },
@@ -36,7 +38,7 @@ vi.mock("electron", () => ({
 		getName: () => "Recordly",
 		focus: vi.fn(),
 	},
-	BrowserWindow: { getAllWindows: () => mocks.windows },
+	BrowserWindow: { getAllWindows: () => mocks.windows, fromWebContents: mocks.fromWebContents },
 	desktopCapturer: { getSources: mocks.sources },
 }));
 vi.mock("node:child_process", () => ({ execFile: mocks.exec }));
@@ -87,6 +89,7 @@ beforeEach(() => {
 	mocks.handlers.clear();
 	mocks.windows.length = 0;
 	mocks.getHudOverlayWindow.mockReset();
+	mocks.fromWebContents.mockReset();
 	mocks.recording = false;
 	mocks.selected = null;
 	mocks.validate.mockImplementation(async (source) => source);
@@ -128,6 +131,33 @@ function pickerFixture(editor: BrowserWindow | null = null) {
 			mocks.handlers.get("select-source")!({ sender: win.webContents }, source),
 	};
 }
+it("hands Home off to the recording HUD without hiding it from the IPC handler", () => {
+	const editor = {
+		hide: vi.fn(),
+		show: vi.fn(),
+		focus: vi.fn(),
+		isDestroyed: () => false,
+		isMinimized: () => false,
+	};
+	const hud = { show: vi.fn(), focus: vi.fn(), isDestroyed: () => false };
+	pickerFixture(editor as unknown as BrowserWindow);
+	mocks.fromWebContents.mockReturnValue(editor);
+	mocks.getHudOverlayWindow.mockReturnValue(hud);
+
+	const showRecordingHud = mocks.handlers.get("show-recording-hud")!;
+	showRecordingHud({ sender: {} });
+	expect(mocks.setHudRecordingPreparationActive).toHaveBeenLastCalledWith(true, undefined);
+	showRecordingHud({ sender: {} }, { hideEditor: true });
+	expect(hud.show).toHaveBeenCalledTimes(2);
+	expect(hud.focus).toHaveBeenCalledTimes(2);
+	expect(mocks.setHudRecordingPreparationActive).toHaveBeenLastCalledWith(true, editor);
+	expect(editor.hide).not.toHaveBeenCalled();
+
+	mocks.handlers.get("show-project-dashboard")!();
+	expect(editor.show).toHaveBeenCalledOnce();
+	expect(editor.focus).toHaveBeenCalledOnce();
+});
+
 it("opens only Permissions when recording needs macOS permissions", () => {
 	Object.defineProperty(process, "platform", { value: "darwin" });
 	const { createEditor } = pickerFixture();

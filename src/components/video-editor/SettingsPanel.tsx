@@ -1,3 +1,4 @@
+import { DeviceFramePicker } from "./DeviceFramePicker";
 import { Card } from "@heroui/react";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -48,6 +49,7 @@ export function SettingsPanel(input: SettingsPanelProps) {
 		selectedAnnotationId,
 		annotationRegions,
 		onAnnotationContentChange,
+		onShortcutStyleChange,
 		onAnnotationTypeChange,
 		onAnnotationStyleChange,
 		onAnnotationFigureDataChange,
@@ -55,6 +57,7 @@ export function SettingsPanel(input: SettingsPanelProps) {
 		onAnnotationBlurModeChange,
 		onAnnotationBlurColorChange,
 		onAnnotationDelete,
+		onClearMasks,
 		advanced,
 	} = props;
 	const { tSettings } = useSettingsTranslations();
@@ -85,6 +88,7 @@ export function SettingsPanel(input: SettingsPanelProps) {
 		webcam,
 		webcamPreviewSrc,
 		webcamPreviewCurrentTime,
+		webcamPlayheadMs,
 		webcamPreviewPlaying,
 		onWebcamChange,
 		onUploadWebcam,
@@ -134,7 +138,14 @@ export function SettingsPanel(input: SettingsPanelProps) {
 			<AnnotationSettingsPanel
 				annotation={selectedAnnotation}
 				onContentChange={(content) =>
-					onAnnotationContentChange(selectedAnnotation.id, content)
+					onAnnotationContentChange(
+						selectedAnnotation.id,
+						content,
+						selectedAnnotation.type === "image" ? "image" : "text",
+					)
+				}
+				onShortcutStyleChange={(style) =>
+					onShortcutStyleChange?.(selectedAnnotation.id, style)
 				}
 				onTypeChange={(type) => onAnnotationTypeChange(selectedAnnotation.id, type)}
 				onStyleChange={(style) => onAnnotationStyleChange(selectedAnnotation.id, style)}
@@ -161,6 +172,7 @@ export function SettingsPanel(input: SettingsPanelProps) {
 						: undefined
 				}
 				onDelete={() => onAnnotationDelete(selectedAnnotation.id)}
+				onClearMasks={onClearMasks}
 			/>
 		);
 	}
@@ -189,6 +201,10 @@ export function SettingsPanel(input: SettingsPanelProps) {
 	const sceneSectionContent = (
 		<div className="space-y-5">
 			{backgroundSettingsContent}
+			<DeviceFramePicker
+				value={props.deviceFrame ?? "none"}
+				onChange={(value) => props.onDeviceFrameChange?.(value)}
+			/>
 			<FrameSettings {...pickSettingsProps(props, frameSettingsKeysForView)} frame={frame} />
 			{advanced && (
 				<Accordion>
@@ -267,6 +283,7 @@ export function SettingsPanel(input: SettingsPanelProps) {
 						webcam={webcam}
 						webcamPreviewSrc={webcamPreviewSrc}
 						webcamPreviewCurrentTime={webcamPreviewCurrentTime}
+						webcamPlayheadMs={webcamPlayheadMs}
 						webcamPreviewPlaying={webcamPreviewPlaying}
 						onWebcamChange={onWebcamChange}
 						onUploadWebcam={onUploadWebcam}

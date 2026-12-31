@@ -150,6 +150,10 @@
 			"echo": {
 				"label": "Echo",
 				"description": "Twee zachte ringen verspreiden zich naar buiten met een duidelijkere puls."
+			},
+			"ink": {
+				"label": "Inkt",
+				"description": "Een inktvlek spat uiteen in druppeltjes."
 			}
 		},
 		"cursorMotionBlur": "Cursor-bewegingsonscherpte",
@@ -240,7 +244,9 @@
 		"webcamPreviewFrame": "Frame",
 		"webcamFrameStandard": "Standaard",
 		"webcamFrameSoftBlur": "Zachte vervaging",
-		"webcamFrameHide": "Verbergen"
+		"webcamFrameHide": "Verbergen",
+		"webcamEndHere": "Webcam hier beëindigen",
+		"webcamRestore": "Webcameinde herstellen"
 	},
 	"sections": {
 		"scene": "Scène",
@@ -297,7 +303,9 @@
 			"end": "Einde",
 			"split": "Splitsen",
 			"merge": "Samenvoegen",
-			"delete": "Verwijderen"
+			"delete": "Verwijderen",
+			"splitNeedsWords": "Om te splitsen zijn per taal minstens twee woorden nodig.",
+			"mergeNeedsTracks": "Om samen te voegen moeten beide ondertitels dezelfde taalsporen en dezelfde actieve taal hebben."
 		},
 		"generation": "Genereren",
 		"useCustomModel": "Eigen model gebruiken",
@@ -346,6 +354,8 @@
 		"video": "Video",
 		"web": "Web",
 		"savedWallpapers": "Opgeslagen",
+		"showMore": "Meer achtergronden tonen",
+		"showFewer": "Minder achtergronden tonen",
 		"favoriteWallpaper": "Voeg {{name}} toe aan favorieten",
 		"savedWallpapersEmpty": "Voeg een achtergrond toe aan je favorieten om die hier terug te vinden.",
 		"wallpaperSignIn": "Log in om achtergronden te zoeken",
@@ -439,7 +449,8 @@
 			"current": "{{ratio}} (huidig)",
 			"auto": "Auto",
 			"hint": "Elke extra beeldverhouding wordt als apart bestand naast het eerste opgeslagen, met de verhouding in de naam."
-		}
+		},
+		"nativeMetal": "Native Metal-export gebruiken (bèta)"
 	},
 	"audio": {
 		"title": "Audio",
@@ -559,6 +570,8 @@
 		"marketingConsent": "Stuur mij de nieuwste updates, acties en aanbiedingen van Recordly per e-mail."
 	},
 	"application": {
+		"captureCommands": "Sneltoetsen en navigatietoetsen opnemen",
+		"commandsHint": "Slaat tijdens de opname in alle apps sneltoetsen en toetsen zoals Esc, Enter, Tab en de pijltjestoetsen op. Hiervoor moet al toestemming zijn verleend. Getypte tekst wordt niet opgeslagen.",
 		"restart": "Start Recordly opnieuw om de applicatievoorkeuren te laden.",
 		"updateFailed": "Kan de applicatievoorkeuren niet bijwerken. Probeer het opnieuw.",
 		"loading": "Applicatievoorkeuren laden…",
@@ -567,6 +580,7 @@
 		"launchDescription": "Open Recordly automatisch wanneer je je aanmeldt op je computer.",
 		"showDock": "Recordly in het Dock tonen",
 		"showTaskbar": "Recordly in de taakbalk tonen",
+		"dimOutsideRecording": "Scherm buiten het opnamegebied dimmen",
 		"hideDock": "Verbergen uit het Dock tijdens opname",
 		"hideTaskbar": "Verbergen uit de taakbalk tijdens opname",
 		"dockDescription": "Houd Recordly beschikbaar in het Dock zolang de app geopend is.",
@@ -578,6 +592,8 @@
 		"behavior": "Appgedrag"
 	},
 	"appPreferences": {
+		"dimOtherDisplays": "Andere schermen dimmen",
+		"dimmingIntensity": "Dimsterkte",
 		"folderUnavailable": "De maplocatie is niet beschikbaar.",
 		"openFolderFailed": "Deze map kon niet worden geopend.",
 		"appearance": "Weergave",
@@ -673,5 +689,21 @@
 	},
 	"annotation": {
 		"delete": "Annotatie verwijderen"
+	},
+	"deviceFrame": {
+		"loadError": "Het iPhone-kader kon niet worden geladen. Kies ‘Geen’ of probeer het opnieuw.",
+		"title": "Apparaatkader",
+		"none": {
+			"name": "Geen",
+			"label": "Geen apparaatkader"
+		},
+		"iphone-black": {
+			"name": "Zwart",
+			"label": "Zwart iPhone-kader"
+		},
+		"iphone-silver": {
+			"name": "Wit",
+			"label": "Wit iPhone-kader"
+		}
 	}
 }

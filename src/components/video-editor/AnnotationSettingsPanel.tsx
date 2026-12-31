@@ -1,22 +1,18 @@
-import { Card, ToggleButton } from "@heroui/react";
+import { Card, Input, ToggleButton } from "@heroui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ChoiceGroup, ChoiceItem } from "@/components/ui/choice-group";
 import { ColorControl, ColorPalette } from "@/components/ui/color-picker";
-import {
-	ImageSquare as ImageIcon,
-	Info,
-	BoundingBox as SquareDashed,
-	Trash as Trash2,
-	TextT as Type,
-	UploadSimple as Upload,
-} from "@/components/ui/icons";
+import { Info, Trash as Trash2, UploadSimple as Upload } from "@/components/ui/icons";
 import { Slider } from "@/components/ui/slider";
 import { toast } from "@/components/ui/toast";
+import type { ShortcutStyle } from "@/components/video-editor/types";
 import { type CustomFont, getCustomFonts } from "@/lib/customFonts";
-import { cn } from "@/lib/utils";
 import { useScopedT } from "../../contexts/I18nContext";
 import { getArrowComponent } from "./ArrowSvgs";
+import { isOpaqueHexColor } from "./annotations/mask";
+import { ShortcutCaps } from "./annotations/ShortcutCaps";
+import { annotationTools } from "./annotationTools";
 import { AnnotationTextSettings } from "./settings/AnnotationTextSettings";
 import { useScrollFade } from "./settings/useScrollFade";
 import type {
@@ -30,6 +26,7 @@ import type {
 interface AnnotationSettingsPanelProps {
 	annotation: AnnotationRegion;
 	onContentChange: (content: string) => void;
+	onShortcutStyleChange?: (style: ShortcutStyle) => void;
 	onTypeChange: (type: AnnotationType) => void;
 	onStyleChange: (style: Partial<AnnotationRegion["style"]>) => void;
 	onFigureDataChange?: (figureData: FigureData) => void;
@@ -37,6 +34,7 @@ interface AnnotationSettingsPanelProps {
 	onBlurModeChange?: (mode: BlurMode) => void;
 	onBlurColorChange?: (color: string) => void;
 	onDelete: () => void;
+	onClearMasks?: () => void;
 }
 
 export const FONT_FAMILY_VALUES = [
@@ -55,6 +53,7 @@ export { FONT_SIZES } from "./settings/AnnotationTextSettings";
 export function AnnotationSettingsPanel({
 	annotation,
 	onContentChange,
+	onShortcutStyleChange,
 	onTypeChange,
 	onStyleChange,
 	onFigureDataChange,
@@ -62,9 +61,11 @@ export function AnnotationSettingsPanel({
 	onBlurModeChange,
 	onBlurColorChange,
 	onDelete,
+	onClearMasks,
 }: AnnotationSettingsPanelProps) {
 	const te = useScopedT("editing");
 	const t = useScopedT("editor");
+	const solid = isOpaqueHexColor(annotation.blurColor);
 	const strengthLabelKey =
 		annotation.blurMode === "pixelate" ? "annotations.pixelSize" : "annotations.blurStrength";
 	const fileInputRef = useRef<HTMLInputElement>(null);
@@ -154,58 +155,87 @@ export function AnnotationSettingsPanel({
 									"Recorded drawing. Move or trim it on the timeline, or delete it to remove the strokes from the video.",
 								)}
 							</p>
+						) : annotation.type === "shortcut" ? (
+							<>
+								<label className="flex flex-col gap-2 text-sm font-medium">
+									{t("annotations.shortcut", "Shortcut")}
+									<Input
+										value={annotation.content}
+										maxLength={80}
+										placeholder="Ctrl+Shift+P"
+										autoComplete="off"
+										spellCheck={false}
+										onChange={(event) => onContentChange(event.target.value)}
+									/>
+								</label>
+								<ChoiceGroup
+									aria-label={t("annotations.keycapStyle", "Keycap style")}
+									value={annotation.shortcutStyle ?? "keyboard"}
+									onValueChange={(value) =>
+										onShortcutStyleChange?.(
+											value === "raised" || value === "keyboard"
+												? value
+												: "flat",
+										)
+									}
+									className="grid grid-cols-[1.3fr_1fr_1fr] gap-1.5"
+								>
+									{(
+										[
+											["keyboard", t("annotations.keyboard", "Keyboard")],
+											["flat", t("annotations.flat", "Flat")],
+											["raised", t("annotations.raised", "Raised")],
+										] as const
+									).map(([style, label]) => (
+										<ChoiceItem
+											key={style}
+											value={style}
+											textValue={label}
+											className="flex-col gap-1.5 py-2"
+										>
+											<span
+												aria-hidden="true"
+												inert
+												className="pointer-events-none h-8 w-16 max-w-full"
+											>
+												<ShortcutCaps content="Cmd+C" shortcutStyle={style} />
+											</span>
+											{label}
+										</ChoiceItem>
+									))}
+								</ChoiceGroup>
+							</>
 						) : (
-							<ChoiceGroup
-								aria-label={te("annotationType", "Annotation type")}
-								value={annotation.type}
-								onValueChange={(value) => onTypeChange(value as AnnotationType)}
-								className="grid grid-cols-4 gap-2"
-							>
-								<ChoiceItem
-									value="text"
-									aria-label={t("annotations.text")}
-									className="min-w-0 gap-1 px-1 text-xs"
+							!annotation.maskGroup && (
+								<ChoiceGroup
+									aria-label={te("annotationType", "Annotation type")}
+									value={annotation.type}
+									onValueChange={(value) => onTypeChange(value as AnnotationType)}
+									className="grid grid-cols-2 gap-1.5"
 								>
-									<Type className="w-4 h-4" />
-									{t("annotations.text")}
-								</ChoiceItem>
-								<ChoiceItem
-									value="image"
-									aria-label={t("annotations.image")}
-									className="min-w-0 gap-1 px-1 text-xs"
-								>
-									<ImageIcon className="w-4 h-4" />
-									{t("annotations.image")}
-								</ChoiceItem>
-								<ChoiceItem
-									value="figure"
-									aria-label={t("annotations.arrow")}
-									className="min-w-0 gap-1 px-1 text-xs"
-								>
-									<svg
-										className="w-4 h-4"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										strokeWidth="2"
-									>
-										<path
-											d="M4 12h16m0 0l-6-6m6 6l-6 6"
-											strokeLinecap="round"
-											strokeLinejoin="round"
-										/>
-									</svg>
-									{t("annotations.arrow")}
-								</ChoiceItem>
-								<ChoiceItem
-									value="blur"
-									aria-label={t("annotations.blur")}
-									className="min-w-0 gap-1 px-1 text-xs"
-								>
-									<SquareDashed className="w-4 h-4" />
-									{t("annotations.blur")}
-								</ChoiceItem>
-							</ChoiceGroup>
+									{Object.entries(annotationTools).map(
+										([type, { icon: Icon, label }]) => {
+											const toolName =
+												type === "blur" ? te("mask", "Mask") : t(label);
+											return (
+												<ChoiceItem
+													key={type}
+													value={type}
+													aria-label={toolName}
+													title={toolName}
+													className="min-w-0 min-h-10 gap-2 rounded-xl px-2 text-xs font-medium motion-safe:active:scale-[0.97] motion-safe:transition-transform motion-safe:duration-100"
+												>
+													<Icon
+														aria-hidden="true"
+														className="size-4 shrink-0"
+													/>
+													<span className="truncate">{toolName}</span>
+												</ChoiceItem>
+											);
+										},
+									)}
+								</ChoiceGroup>
+							)
 						)}
 
 						{/* Text Content */}
@@ -237,7 +267,7 @@ export function AnnotationSettingsPanel({
 								<Button
 									onClick={() => fileInputRef.current?.click()}
 									variant="outline"
-									className="w-full gap-2 py-8"
+									className="w-full gap-2 min-h-12 rounded-xl border-dashed"
 								>
 									<Upload className="w-5 h-5" />
 									{t("annotations.uploadImage")}
@@ -252,7 +282,7 @@ export function AnnotationSettingsPanel({
 													"uploadedAnnotation",
 													"Uploaded annotation",
 												)}
-												className="w-full h-auto rounded-md"
+												className="w-full max-h-40 object-contain rounded-md"
 											/>
 										</div>
 									)}
@@ -302,9 +332,7 @@ export function AnnotationSettingsPanel({
 														"Arrow direction: {{direction}}",
 														{ direction: te(`direction${direction}`) },
 													)}
-													className={cn(
-														"h-16 flex items-center justify-center p-2",
-													)}
+													className="flex h-11 items-center justify-center rounded-xl p-2 motion-safe:active:scale-95"
 												>
 													<ArrowComponent
 														color={
@@ -371,12 +399,20 @@ export function AnnotationSettingsPanel({
 								<div className="flex flex-col items-center">
 									<ChoiceGroup
 										aria-label={t("annotations.maskStyle")}
-										value={annotation.blurMode ?? "blur"}
-										onValueChange={(value) =>
-											onBlurModeChange?.(value as BlurMode)
-										}
-										className="mb-5 grid w-full grid-cols-2 gap-2"
+										value={solid ? "solid" : (annotation.blurMode ?? "blur")}
+										onValueChange={(value) => {
+											if (value === "solid") {
+												onBlurColorChange?.("#000000");
+												return;
+											}
+											if (solid) onBlurColorChange?.("");
+											onBlurModeChange?.(value as BlurMode);
+										}}
+										className="grid w-full grid-cols-3 gap-1"
 									>
+										<ChoiceItem value="solid" className="min-w-0 px-1 text-xs">
+											{te("solidMask", "Solid")}
+										</ChoiceItem>
 										<ChoiceItem value="blur" className="min-w-0 px-1 text-xs">
 											{t("annotations.maskBlur")}
 										</ChoiceItem>
@@ -387,61 +423,62 @@ export function AnnotationSettingsPanel({
 											{t("annotations.maskPixelate")}
 										</ChoiceItem>
 									</ChoiceGroup>
-									<div className="w-full space-y-5">
-										<div className="flex items-center justify-between">
-											<span className="text-sm font-medium text-foreground">
-												{t(strengthLabelKey, undefined, {
+									{!solid && (
+										<div className="mt-5 w-full space-y-5">
+											<div className="flex items-center justify-between">
+												<span className="text-sm font-medium text-foreground">
+													{t(strengthLabelKey, undefined, {
+														strength: annotation.blurIntensity ?? 20,
+													})}
+												</span>
+											</div>
+											<Slider
+												aria-label={t(strengthLabelKey, undefined, {
 													strength: annotation.blurIntensity ?? 20,
 												})}
-											</span>
-										</div>
-										<Slider
-											aria-label={t(strengthLabelKey, undefined, {
-												strength: annotation.blurIntensity ?? 20,
-											})}
-											value={[annotation.blurIntensity ?? 20]}
-											onValueChange={([value]) =>
-												onBlurIntensityChange?.(value)
-											}
-											min={1}
-											max={100}
-											step={1}
-											className="w-full"
-										/>
-									</div>
-
-									<div className="w-full space-y-5 mt-4">
-										<div className="flex items-center justify-between">
-											<span className="text-sm font-medium text-foreground">
-												{t(
-													"annotations.solidColor",
-													"Solid Color (Censorship)",
-												)}
-											</span>
-										</div>
-										<div className="flex flex-col gap-3">
-											<Button
-												variant="secondary"
-												aria-pressed={
-													!annotation.blurColor ||
-													annotation.blurColor === "transparent"
+												value={[annotation.blurIntensity ?? 20]}
+												onValueChange={([value]) =>
+													onBlurIntensityChange?.(value)
 												}
-												onClick={() => onBlurColorChange?.("")}
-											>
-												{t("annotations.none", "None")}
-											</Button>
-											<ColorPalette
-												color={annotation.blurColor || "transparent"}
-												colors={colorPalette}
-												onChange={({ hex }) => onBlurColorChange?.(hex)}
-											/>
-											<ColorControl
-												label={t("annotations.customColor", "Custom color")}
-												value={annotation.blurColor || "#000000"}
-												onChange={(color) => onBlurColorChange?.(color)}
+												min={1}
+												max={100}
+												step={1}
+												className="w-full"
 											/>
 										</div>
-									</div>
+									)}
+									{(solid ||
+										(annotation.blurColor &&
+											annotation.blurColor !== "transparent")) && (
+										<div className="w-full space-y-3 mt-4">
+											<span className="text-sm font-medium text-foreground">
+												{te("maskColor", "Mask color")}
+											</span>
+											<div className="flex flex-col gap-3">
+												{!solid && (
+													<Button
+														variant="secondary"
+														onClick={() => onBlurColorChange?.("")}
+													>
+														{t("annotations.none", "None")}
+													</Button>
+												)}
+												<ColorPalette
+													color={annotation.blurColor || "transparent"}
+													colors={colorPalette}
+													onChange={({ hex }) => onBlurColorChange?.(hex)}
+												/>
+												<ColorControl
+													label={t(
+														"annotations.customColor",
+														"Custom color",
+													)}
+													value={annotation.blurColor || "#000000"}
+													onChange={(color) => onBlurColorChange?.(color)}
+												/>
+											</div>
+										</div>
+									)}
 								</div>
 							</div>
 						)}
@@ -462,7 +499,7 @@ export function AnnotationSettingsPanel({
 					</details>
 				</div>
 			</div>
-			<div className="shrink-0 px-5 py-4">
+			<div className="flex shrink-0 flex-col gap-2 border-t border-foreground/5 px-5 py-3">
 				<Button
 					onClick={onDelete}
 					variant="destructive-soft"
@@ -470,10 +507,23 @@ export function AnnotationSettingsPanel({
 					className="w-full gap-2"
 				>
 					<Trash2 className="w-4 h-4" />
-					{annotation.type === "blur"
-						? te("deleteMask", "Delete mask")
-						: t("annotations.deleteAnnotation")}
+					{annotation.type === "shortcut"
+						? t("annotations.deleteShortcut", "Delete shortcut")
+						: annotation.type === "blur"
+							? te("deleteMask", "Delete mask")
+							: t("annotations.deleteAnnotation")}
 				</Button>
+				{annotation.type === "blur" && onClearMasks && (
+					<Button
+						onClick={onClearMasks}
+						variant="destructive-soft"
+						size="sm"
+						className="w-full gap-2"
+					>
+						<Trash2 className="w-4 h-4" aria-hidden="true" />
+						{te("clearAllMasks", "Clear all masks")}
+					</Button>
+				)}
 			</div>
 		</Card>
 	);

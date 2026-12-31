@@ -279,3 +279,36 @@ it("trims AAC priming by the start of the track it decodes, not the first audio 
 	expect(samples?.length).toBe(5 * 1024);
 	expect(samples?.[0]).toBe(1024);
 });
+
+it("recovers an approved Windows sidecar when its media URL fails", async () => {
+	class LocalProcessor extends AudioMediaProcessor {
+		read = this.bulkDecodeFromUrl;
+	}
+	const readLocalFile = vi.fn(async () => ({
+		success: true,
+		data: new Uint8Array([9, 1, 2, 8]).subarray(1, 3),
+	}));
+	vi.stubGlobal("window", {
+		electronAPI: {
+			readLocalFile,
+			getLocalMediaUrl: async () => ({ success: true, url: "https://media.invalid/expired" }),
+		},
+	});
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(async () => new Response(null, { status: 404 })),
+	);
+	const decode = vi.fn(async (bytes: ArrayBuffer) => ({ length: bytes.byteLength }));
+	vi.stubGlobal(
+		"OfflineAudioContext",
+		class {
+			decodeAudioData = decode;
+		},
+	);
+	const processor = new LocalProcessor();
+	expect(await processor.read("C:/source.mic.wav", 48000)).toEqual({ length: 2 });
+	expect(readLocalFile).toHaveBeenCalledExactlyOnceWith("C:/source.mic.wav");
+	expect(new Uint8Array(decode.mock.calls[0][0])).toEqual(new Uint8Array([1, 2]));
+	expect(await processor.read("C:/source.mp4", 48000)).toBeNull();
+	expect(readLocalFile).toHaveBeenCalledOnce();
+});

@@ -17,7 +17,11 @@
 		"selectedOne": "Đã chọn 1 vùng thu phóng",
 		"selectedCount": "Đã chọn {{count}} vùng thu phóng",
 		"addZoom": "Thêm thu phóng (Z)",
-		"suggestZooms": "Đề xuất thu phóng từ con trỏ"
+		"suggestZooms": "Đề xuất thu phóng từ con trỏ",
+		"automaticOne": "Đã thêm 1 đề xuất thu phóng dựa trên tương tác",
+		"automaticMany": "Đã thêm {{count}} đề xuất thu phóng dựa trên tương tác",
+		"stopAutomatic": "Tắt",
+		"fit": "Hiển thị toàn bộ dòng thời gian"
 	},
 	"trim": {
 		"cannotPlace": "Không thể đặt đoạn cắt tại đây",
@@ -54,5 +58,9 @@
 		"noneFound": "Không tìm thấy đoạn không hoạt động nào dài hơn {{seconds}} giây",
 		"spedUpCount": "Đã tăng tốc {{count}} đoạn không hoạt động lên {{speed}}×",
 		"cutCount": "Đã cắt {{count}} đoạn không hoạt động"
-	}
+	},
+	"addShortcut": "Thêm phím tắt",
+	"importShortcuts": "Thêm phím tắt đã ghi",
+	"shortcuts": "Phím tắt",
+	"actions": "Thao tác trên dòng thời gian"
 }

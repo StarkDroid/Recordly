@@ -1,4 +1,14 @@
+it("preserves saved iPhone frames and keeps older projects unframed", () => {
+	for (const deviceFrame of ["none", "iphone-black", "iphone-silver"] as const) {
+		const saved = JSON.parse(JSON.stringify(normalizeProjectEditor({ deviceFrame })));
+		expect(normalizeProjectEditor(saved).deviceFrame).toBe(deviceFrame);
+	}
+	expect(normalizeProjectEditor({}).deviceFrame).toBe("none");
+	expect(normalizeProjectEditor({ deviceFrame: "unknown" } as never).deviceFrame).toBe("none");
+});
+
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createAnnotation } from "./annotations/model";
 import { CURSOR_MOTION_PRESETS, getMatchingCursorMotionPresetId } from "./cursorMotionPresets";
 import {
 	createEditorHistoryStack,
@@ -59,6 +69,53 @@ it("protects the exact source endpoint even when only undo history references it
 	);
 });
 
+it.each([
+	"individual",
+	"grouped",
+] as const)("preserves %s tracked masks across saves and protects masks kept only in undo history", (kind) => {
+	const maskTrack = {
+		offsetMs: 0,
+		rate: 1,
+		keys: [{ atMs: 0, dx: 0, dy: 0, width: 1, height: 1 }],
+	};
+	const mask = createAnnotation({
+		id: "mask",
+		type: "blur",
+		...(kind === "individual"
+			? { maskTrack }
+			: {
+					maskGroup: {
+						offsetMs: 0,
+						rate: 1,
+						scanCrop: { x: 0.125, y: 0.25, width: 0.75, height: 0.5 },
+						areas: [
+							{
+								startMs: 0,
+								endMs: 1000,
+								position: { x: 5, y: 10 },
+								size: { width: 20, height: 15 },
+								maskTrack,
+							},
+						],
+					},
+				}),
+	});
+	const editor = { annotationRegions: [mask] };
+	const saved = createProjectData("clip.mp4", editor);
+	expect(saved.version).toBe("4");
+	expect(validateProjectData(saved)).toBe(true);
+	expect(normalizeSavedProjectEditor(saved.editor, saved.version).annotationRegions).toEqual([
+		mask,
+	]);
+
+	const history = createEditorHistoryStack();
+	recordEditorHistorySnapshot(history, createProjectHistorySnapshot(editor));
+	recordEditorHistorySnapshot(history, createProjectHistorySnapshot({}));
+	expect(createProjectData("clip.mp4", {}, null, persistEditorHistory(history)).version).toBe(
+		"4",
+	);
+});
+
 describe("resolveVideoUrl", () => {
 	it("does not send an already renderable URL through the local-path IPC", async () => {
 		const getLocalMediaUrl = vi.fn();
@@ -99,13 +156,13 @@ describe("normalizeProjectEditor", () => {
 		expect(normalizeProjectEditor({ shadowIntensity: 0.8 }).shadowIntensity).toBe(0.8);
 	});
 
-	it("defaults new projects to a constant-size cursor and preserves saved zoom scaling", () => {
-		expect(normalizeProjectEditor({}).cursorZoomScaling).toBe(0);
+	it("defaults new projects to scaling the cursor with zoom and preserves saved zoom scaling", () => {
+		expect(normalizeProjectEditor({}).cursorZoomScaling).toBe(1);
 		expect(normalizeProjectEditor({ cursorZoomScaling: 0.5 }).cursorZoomScaling).toBe(0.5);
 		expect(normalizeProjectEditor({ cursorZoomScaling: 1 }).cursorZoomScaling).toBe(1);
 		expect(normalizeProjectEditor({ cursorZoomScaling: -2 }).cursorZoomScaling).toBe(0);
 		expect(normalizeProjectEditor({ cursorZoomScaling: 9 }).cursorZoomScaling).toBe(1);
-		expect(normalizeProjectEditor({ cursorZoomScaling: Number.NaN }).cursorZoomScaling).toBe(0);
+		expect(normalizeProjectEditor({ cursorZoomScaling: Number.NaN }).cursorZoomScaling).toBe(1);
 		const editor = normalizeProjectEditor({ cursorZoomScaling: 0.25 });
 		expect(normalizeProjectEditor(JSON.parse(JSON.stringify(editor))).cursorZoomScaling).toBe(
 			0.25,
@@ -442,12 +499,14 @@ describe("annotations across the canvas and imported webcam ranges", () => {
 			] as never,
 			webcam: {
 				sourcePath: "/sequence-webcam.mp4",
+				hideAfterMs: 1750,
 				visibleRanges: [{ startMs: 1200, endMs: 2000 }],
 			} as never,
 		});
 		expect(editor.annotationRegions[0].position).toEqual({ x: -12, y: 110 });
 		expect(editor.annotationRegions[0].size.width).toBe(140);
 		expect(normalizeProjectEditor(editor).annotationRegions).toEqual(editor.annotationRegions);
+		expect(normalizeProjectEditor(editor).webcam.hideAfterMs).toBe(1750);
 		expect(normalizeProjectEditor(editor).webcam.visibleRanges).toEqual([
 			{ startMs: 1200, endMs: 2000 },
 		]);
@@ -612,5 +671,58 @@ describe("legacy motion preset compatibility", () => {
 			cursorSpringStiffnessMultiplier: focused.cursorSpringStiffnessMultiplier,
 			cursorSpringDampingMultiplier: focused.cursorSpringDampingMultiplier,
 		});
+	});
+});
+
+describe("mobile project provenance", () => {
+	it("preserves validated metadata through snapshots and Save As without overriding user choices", async () => {
+		const { createProjectData } = await import("./projectPersistence");
+		const metadata = {
+			version: 1,
+			sourceKind: "ios-device",
+			mode: "passthrough",
+			format: {
+				codedWidth: 100,
+				codedHeight: 200,
+				displayWidth: 100,
+				displayHeight: 200,
+				codec: "h264",
+				colorPrimaries: null,
+				transferFunction: null,
+				ycbcrMatrix: null,
+				fullRange: null,
+				transform: [1, 0, 0, 1, 0, 0],
+				observedFrameRate: 30,
+				fingerprint: "f",
+			},
+			deviceAudioRecorded: false,
+			narrationRecorded: false,
+			stopReason: "user-stop",
+			interrupted: false,
+		};
+		const saved = createProjectData(
+			"/source.mov",
+			{ showCursor: true, aspectRatio: "16:9", borderRadius: 12 },
+			"first",
+			undefined,
+			metadata,
+		);
+		const copy = createProjectData(
+			saved.videoPath,
+			saved.editor,
+			"second",
+			undefined,
+			saved.captureMetadata,
+		);
+		expect(copy.version).toBe(2);
+		expect(copy.captureMetadata).toEqual(metadata);
+		expect(copy.editor.showCursor).toBe(true);
+		expect(copy.editor.aspectRatio).toBe("16:9");
+		expect(
+			createProjectData("/source.mov", {}, null, undefined, {
+				...metadata,
+				recoveryPath: "/secret",
+			}).captureMetadata,
+		).toBeUndefined();
 	});
 });

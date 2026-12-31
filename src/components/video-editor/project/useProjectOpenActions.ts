@@ -15,20 +15,21 @@ import {
 	setDiagnosticView,
 } from "@/lib/feedback/diagnostics";
 import { fromFileUrl, resolveVideoUrl } from "../projectPersistence";
-import type { useAppearanceState } from "../state/useAppearanceState";
-import type { useProjectState } from "../state/useProjectState";
-import { DEFAULT_WEBCAM_TIME_OFFSET_MS } from "../types";
 import type { VideoPlaybackRef } from "../VideoPlayback";
 import { discardOutcome, isTakeTrashed } from "./discardableTake";
 import { errorSourceName, isMissingProjectRecording, projectLoadError } from "./projectLoadError";
+import {
+	applyFreshDeviceDefaults,
+	type FreshDeviceState,
+	matchingRecordingSession,
+	restoreRecordingWebcam,
+} from "./recordingCapture";
 import type { ApplyProjectOptions } from "./useProjectLifecycle";
 import type { useProjectSaveActions } from "./useProjectSaveActions";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
 
-type UseProjectOpenActionsInput = {
-	project: ReturnType<typeof useProjectState>;
-	appearance: ReturnType<typeof useAppearanceState>;
+type UseProjectOpenActionsInput = FreshDeviceState & {
 	videoPlaybackRef: RefObject<VideoPlaybackRef | null>;
 	hasUnsavedChanges: boolean;
 	setIsPlaying: Set<boolean>;
@@ -43,7 +44,9 @@ type UseProjectOpenActionsInput = {
 	saveProject: ReturnType<typeof useProjectSaveActions>["saveProject"];
 	refreshProjectLibrary: (parentOperationId?: string) => Promise<void>;
 	resetSourceScopedEditorState: () => void;
-	applySessionPresentation: (session: null) => void;
+	applySessionPresentation: (
+		session: Awaited<ReturnType<typeof matchingRecordingSession>>,
+	) => void;
 	handleSaveProject: () => Promise<unknown>;
 	handleSaveProjectAs: () => Promise<unknown>;
 };
@@ -61,6 +64,8 @@ export function useProjectOpenActions({
 	refreshProjectLibrary,
 	resetSourceScopedEditorState,
 	applySessionPresentation,
+	timeline,
+	restoringPreferencesRef,
 	handleSaveProject,
 	handleSaveProjectAs,
 }: UseProjectOpenActionsInput) {
@@ -195,12 +200,20 @@ export function useProjectOpenActions({
 	}, [handleRelinkProjectRecording]);
 
 	const handleOpenProjectFromLibrary = useCallback(
-		async (projectPath: string, source?: "agent") => {
+		async (
+			projectPath: string,
+			source?: "agent",
+			presentation?: {
+				showLoading: () => void;
+				waitForPreview?: () => Promise<string | null>;
+			},
+		) => {
 			if (opening.current) return;
 			const operation = beginAppOperation("project.open");
 			opening.current = true;
 			try {
 				if (!(await confirmReplaceSourceWithUnsavedChanges("open another project"))) return;
+				presentation?.showLoading();
 				operation.step("read-project");
 				const result = await window.electronAPI.openProjectFileAtPath(projectPath, source);
 				if (result.canceled) return;
@@ -223,6 +236,8 @@ export function useProjectOpenActions({
 					reportOpenError("Invalid project file format", projectPath);
 					return;
 				}
+				const previewError = await presentation?.waitForPreview?.();
+				if (previewError) throw new Error(previewError);
 				project.setProjectBrowserOpen(false);
 				toast.dismiss("project-open-error");
 				if (result.recovered)
@@ -308,6 +323,7 @@ export function useProjectOpenActions({
 			});
 			if (!setPathResult.success) throw new Error("Could not load media");
 			const sourceVideoUrl = await resolveVideoUrl(sourcePath);
+			const session = await matchingRecordingSession(sourcePath);
 			try {
 				videoPlaybackRef.current?.pause();
 			} catch {
@@ -321,15 +337,20 @@ export function useProjectOpenActions({
 			project.setCurrentProjectPath(null);
 			project.setLastSavedSnapshot(null);
 			resetSourceScopedEditorState();
-			appearance.setWebcam((previous) => ({
-				...previous,
-				visibleRanges: undefined,
-				enabled: false,
-				sourcePath: null,
-				loop: false,
-				timeOffsetMs: DEFAULT_WEBCAM_TIME_OFFSET_MS,
-			}));
-			applySessionPresentation(null);
+			applyFreshDeviceDefaults(session?.captureMetadata, {
+				project,
+				appearance,
+				timeline,
+				restoringPreferencesRef,
+			});
+			restoreRecordingWebcam(
+				appearance,
+				sourcePath,
+				session?.captureMetadata?.sourceKind === "ios-device" && session.webcamPath
+					? session
+					: null,
+			);
+			applySessionPresentation(session?.captureMetadata ? session : null);
 			project.setError(null);
 			toast.dismiss("project-open-error");
 			project.setProjectBrowserOpen(false);
@@ -354,6 +375,8 @@ export function useProjectOpenActions({
 		setDuration,
 		resetSourceScopedEditorState,
 		applySessionPresentation,
+		timeline,
+		restoringPreferencesRef,
 		refreshProjectLibrary,
 		reportOpenError,
 	]);

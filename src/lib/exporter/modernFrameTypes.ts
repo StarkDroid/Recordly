@@ -50,6 +50,7 @@ export interface FrameRenderConfig extends Pick<ExportDiagnosticCallbacks, "onDi
 	contentOffsetY?: number;
 	cropRegion: CropRegion;
 	webcam?: WebcamOverlaySettings;
+	deviceFrame?: import("@/components/video-editor/deviceFrame").DeviceFrame;
 	webcamUrl?: string | null;
 	videoWidth: number;
 	videoHeight: number;
@@ -153,6 +154,7 @@ export interface WebcamLayoutCache {
 }
 
 export interface AnnotationSpriteEntry {
+	revealBlur?: import("pixi.js").BlurFilter;
 	annotation: AnnotationRegion;
 	sprite: Sprite;
 	texture: Texture;

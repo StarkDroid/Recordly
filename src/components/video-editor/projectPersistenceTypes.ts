@@ -61,6 +61,7 @@ export interface ProjectEditorState {
 	cursorClickBounceDuration: number;
 	cursorSway: number;
 	cursorZoomScaling: number;
+	deviceFrame: import("./deviceFrame").DeviceFrame;
 	borderRadius: number;
 	padding: Padding;
 	/** Content position nudge in percent of the frame (-50..50). */
@@ -84,7 +85,8 @@ export interface ProjectEditorState {
 }
 
 export interface EditorProjectData {
-	version: number | "3";
+	captureMetadata?: import("@/shared/iosCapture").CaptureMetadata;
+	version: import("../../shared/projectVersion").ProjectVersion;
 	projectId?: string;
 	videoPath: string;
 	editor: Partial<ProjectEditorState>;

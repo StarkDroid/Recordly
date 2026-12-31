@@ -6,7 +6,6 @@ import { SlidingHighlight } from "@/components/ui/sliding-highlight";
 import { useI18n as useUiLocale } from "@/contexts/I18nContext";
 import { LOCAL_MODE } from "@/lib/localMode";
 import { FolderRow } from "./FolderRow";
-import { RecordNewButton } from "./RecordNewButton";
 import { SidebarCards } from "./SidebarCards";
 
 import type { DashboardProps } from "./types";
@@ -15,8 +14,6 @@ import type { DashboardModel } from "./useDashboardModel";
 import { FOLDER_COLORS } from "./useProjectFolders";
 
 export function DashboardSidebar({
-	busy,
-	run,
 	folders,
 	save,
 	addToFolder,
@@ -29,8 +26,6 @@ export function DashboardSidebar({
 	onSignIn,
 }: Pick<
 	DashboardProps & DashboardModel,
-	| "busy"
-	| "run"
 	| "folders"
 	| "save"
 	| "addToFolder"
@@ -45,13 +40,30 @@ export function DashboardSidebar({
 >) {
 	const { t: uiText } = useUiLocale();
 	const [feedbackOpen, setFeedbackOpen] = useState(false);
+	const newFolder = () =>
+		save((current) => {
+			let name = uiText("ui.untitledFolder"),
+				index = 1;
+			while (current.some((folder) => folder.name === name))
+				name = uiText("ui.untitledFolderNumber", undefined, {
+					number: index++,
+				});
+			return [
+				...current,
+				{
+					id: crypto.randomUUID(),
+					name,
+					color: FOLDER_COLORS[0],
+					paths: [],
+				},
+			];
+		});
 	return (
 		<>
 			<aside
 				aria-label={uiText("ui.libraryNavigation")}
 				className="flex min-h-0 w-48 shrink-0 flex-col bg-transparent px-4 pb-5 pt-3 lg:w-56"
 			>
-				<RecordNewButton busy={busy} run={run} className="mb-5 w-full" />
 				<nav className="sliding-highlight-group sliding-highlight-neutral flex flex-col gap-1">
 					<SlidingHighlight selection previewSelection />
 					<Button
@@ -88,25 +100,7 @@ export function DashboardSidebar({
 						size="icon"
 						className="size-7 min-w-7"
 						aria-label={uiText("ui.newFolder")}
-						onClick={() =>
-							save((current) => {
-								let name = uiText("ui.untitledFolder"),
-									index = 1;
-								while (current.some((folder) => folder.name === name))
-									name = uiText("ui.untitledFolderNumber", undefined, {
-										number: index++,
-									});
-								return [
-									...current,
-									{
-										id: crypto.randomUUID(),
-										name,
-										color: FOLDER_COLORS[0],
-										paths: [],
-									},
-								];
-							})
-						}
+						onClick={newFolder}
 					>
 						<Plus className="size-3.5" />
 					</Button>
@@ -152,13 +146,13 @@ export function DashboardSidebar({
 						))}
 					</div>
 				</div>
-				<div className="sliding-highlight-group flex min-h-0 flex-col gap-1 pt-6">
+				{!LOCAL_MODE && (
+					<div className="min-h-0 overflow-y-auto">
+						<SidebarCards onSignIn={onSignIn} />
+					</div>
+				)}
+				<div className="sliding-highlight-group flex shrink-0 flex-col gap-1">
 					<SlidingHighlight />
-					{!LOCAL_MODE && (
-						<div className="min-h-0 overflow-y-auto">
-							<SidebarCards onSignIn={onSignIn} />
-						</div>
-					)}
 					{!LOCAL_MODE && (
 						<Button
 							variant="ghost"

@@ -32,6 +32,25 @@ export function Dashboard(props: DashboardProps) {
 		operation.finish("succeeded");
 	}, [open, section]);
 	const view = { ...props, ...model };
+	const toolbar = model.section !== "settings" && model.section !== "shared" && (
+		<>
+			<DashboardAnnouncements config={props.announcementConfig} />
+			<DashboardToolbar
+				key={model.section}
+				{...view}
+				compact
+				title={model.activeFolder?.name}
+				selecting={model.selecting}
+				optionsActive={
+					model.period !== "all" ||
+					model.sort !== "recent" ||
+					model.sortDirection !== "desc"
+				}
+			>
+				<DashboardFilters {...view} onCleanup={() => model.setCleanupOpen(true)} />
+			</DashboardToolbar>
+		</>
+	);
 	return (
 		<>
 			<Modal isOpen={props.open} onOpenChange={props.onOpenChange}>
@@ -58,19 +77,27 @@ export function Dashboard(props: DashboardProps) {
 												? uiText("ui.settings")
 												: model.section === "shared"
 													? uiText("ui.sharedLinks")
-													: uiText("ui.library"))}
+													: uiText("ui.home"))}
 									</span>
 									<InstallMcp />
 								</div>
 								<div className="sliding-highlight-group flex items-center gap-3">
 									<SlidingHighlight items=".button--ghost" />
 									{!LOCAL_MODE && (
-										<UpgradeButton
-											label={uiText("billing.upgradeButtonLabel", "Upgrade")}
-											variant="secondary"
-											size="sm"
-											className="h-9 gap-1.5"
-										/>
+										<>
+											{/* Keep the account and existing actions anchored when update status arrives. */}
+											<div className="home-header-update-slot">
+												<AppUpdateButton />
+											</div>
+											<UpgradeButton
+												label={uiText(
+													"billing.upgradeButtonLabel",
+													"Upgrade",
+												)}
+												size="sm"
+												className="home-header-upgrade h-9 gap-1.5"
+											/>
+										</>
 									)}
 									{props.editorTitle && (
 										<Button
@@ -101,38 +128,17 @@ export function Dashboard(props: DashboardProps) {
 											onSettings={model.openSettings}
 										/>
 									)}
-									{!LOCAL_MODE && <AppUpdateButton />}
 								</div>
 							</AppFrameHeader>
 							<div className="flex min-h-0 flex-1">
 								<DashboardSidebar {...view} />
 								<Card className="app-frame-surface my-3 mr-3 flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-hidden rounded-3xl bg-surface p-0 shadow-sm">
-									{model.section !== "settings" && model.section !== "shared" && (
-										<>
-											<DashboardAnnouncements
-												config={props.announcementConfig}
-											/>
-											<DashboardToolbar
-												key={model.section}
-												{...view}
-												title={model.activeFolder?.name}
-												count={model.visible.length}
-												selecting={model.selecting}
-												optionsActive={
-													model.period !== "all" ||
-													model.sort !== "recent" ||
-													model.sortDirection !== "desc"
-												}
-											>
-												<DashboardFilters
-													{...view}
-													onCleanup={() => model.setCleanupOpen(true)}
-												/>
-											</DashboardToolbar>
-										</>
-									)}
+									{toolbar}
 									<DashboardGrid {...view} />
 								</Card>
+							</div>
+							<div role="status" className="sr-only">
+								{model.openingProject && uiText("ui.loadingProject")}
 							</div>
 						</Modal.Dialog>
 					</Modal.Container>

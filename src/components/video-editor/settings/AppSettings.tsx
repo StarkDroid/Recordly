@@ -37,6 +37,7 @@ const APP_LANGUAGE_LABELS: Record<AppLocale, string> = {
 	ko: "한국어",
 	ja: "日本語",
 	"pt-BR": "Português (Brasil)",
+	ru: "Русский",
 	vi: "Tiếng Việt",
 	"zh-CN": "简体中文",
 	"zh-TW": "繁體中文",
@@ -195,20 +196,29 @@ export function AppSettings(props: Props) {
 							)}
 						>
 							{updateChannelLoadFailed ? (
-								<Button size="sm" variant="secondary" onPress={() => void loadExperimentalUpdatesPreference()}>
-									{tSettings("updates.loadFailed", "Could not load the update channel. Try again.")}
+								<Button
+									size="sm"
+									variant="secondary"
+									onPress={() => void loadExperimentalUpdatesPreference()}
+								>
+									{tSettings(
+										"updates.loadFailed",
+										"Could not load the update channel. Try again.",
+									)}
 								</Button>
-							) : <Switch
-								checked={experimentalUpdatesEnabled === true}
-								disabled={savingExperimentalUpdates}
-								onCheckedChange={(enabled) =>
-									void updateExperimentalUpdatesPreference(enabled)
-								}
-								aria-label={tSettings(
-									"updates.experimental",
-									"Experimental updates",
-								)}
-							/>}
+							) : (
+								<Switch
+									checked={experimentalUpdatesEnabled === true}
+									disabled={savingExperimentalUpdates}
+									onCheckedChange={(enabled) =>
+										void updateExperimentalUpdatesPreference(enabled)
+									}
+									aria-label={tSettings(
+										"updates.experimental",
+										"Experimental updates",
+									)}
+								/>
+							)}
 						</SettingsRow>
 					</section>
 				)}
