@@ -360,6 +360,52 @@ it("leaves renderer state and active transcription untouched when the native ses
 	expect(beforeRestore).not.toHaveBeenCalled();
 });
 
+it("stops looping a paired recorded webcam saved with the old filename heuristic", async () => {
+	const videoPath = "C:\\Users\\gamer\\AppData\\Roaming\\Recordly\\recordings\\recording-1798816346909.mp4";
+	const webcamPath =
+		"C:\\Users\\gamer\\AppData\\Roaming\\Recordly\\recordings\\recording-1798816346891-webcam.mp4";
+	vi.stubGlobal("window", {
+		electronAPI: {
+			setCurrentRecordingSession: vi.fn().mockResolvedValue({ success: true }),
+			getRecordingCaptureMetadata: vi.fn().mockResolvedValue({ success: true }),
+		},
+	});
+	const project = mockSetters();
+	const appearance = mockSetters();
+	const lifecycle = useProjectLifecycle({
+		project,
+		appearance,
+		timeline: mockSetters(),
+		refs: new Proxy({}, { get: () => ({ current: null }) }),
+		restoringPreferencesRef: { current: false },
+		videoPlaybackRef: { current: null },
+		applySessionPresentation: vi.fn(),
+		setIsPlaying: vi.fn(),
+		setCurrentTime: vi.fn(),
+		setDuration: vi.fn(),
+		setAspectRatio: vi.fn(),
+		restoreHistory: vi.fn(),
+		buildPersistedEditorState: (editor: unknown) => editor,
+	} as unknown as Parameters<typeof useProjectLifecycle>[0]);
+	expect(
+		await lifecycle.applyLoadedProject(
+			{
+				version: 2,
+				videoPath,
+				editor: {
+					clipRegions: [{ id: "clip", startMs: 0, endMs: 1000, speed: 1 }],
+					webcam: { sourcePath: webcamPath, loop: true, timeOffsetMs: 0 },
+				},
+			},
+			path,
+			{ refreshLibrary: false },
+		),
+	).toBe(true);
+	expect(appearance.setWebcam).toHaveBeenCalledWith(
+		expect.objectContaining({ sourcePath: webcamPath, loop: false }),
+	);
+});
+
 function mockSetters() {
 	return new Proxy({} as Record<string, ReturnType<typeof vi.fn>>, {
 		get(target, key: string) {

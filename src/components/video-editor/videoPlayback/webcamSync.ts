@@ -36,6 +36,12 @@ export function getWebcamMediaTargetTimeSeconds({
 
 export const getWebcamPreviewTargetTimeSeconds = getWebcamMediaTargetTimeSeconds;
 
+const RECORDED_VIDEO_STEM = /^recording-(\d+)$/;
+const RECORDED_WEBCAM_STEM = /^recording-(\d+)-webcam$/;
+// Native screen capture and the renderer each stamp their own start time, so
+// paired files normally differ by a few milliseconds (and at most a startup delay).
+const RECORDED_PAIR_MAX_START_SKEW_MS = 60_000;
+
 /** Older projects only identify recorded webcam footage by its paired filename. */
 export function shouldLoopWebcamSource(
 	videoPath: string | null,
@@ -45,16 +51,30 @@ export function shouldLoopWebcamSource(
 	if (!videoPath || !webcamPath || timeOffsetMs !== 0) return false;
 	const stem = (path: string) => path.replace(/\\/g, "/").replace(/\.[^./]+$/, "");
 	const filename = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+	const directory = (path: string) => path.slice(0, path.lastIndexOf("/"));
 	const videoStem = stem(videoPath);
 	const webcamStem = stem(webcamPath);
+	// Newer recordings name the screen and webcam from separate clocks. Both live
+	// in the recordings folder with nearly identical start timestamps.
+	if (directory(videoStem) === directory(webcamStem)) {
+		const videoMatch = RECORDED_VIDEO_STEM.exec(filename(videoStem));
+		const webcamMatch = RECORDED_WEBCAM_STEM.exec(filename(webcamStem));
+		if (
+			videoMatch &&
+			webcamMatch &&
+			Math.abs(Number(videoMatch[1]) - Number(webcamMatch[1])) <=
+				RECORDED_PAIR_MAX_START_SKEW_MS
+		)
+			return false;
+	}
 	// iOS pairs use the session directory name because the movie stem can change after muxing.
-	const directory = videoStem.slice(0, videoStem.lastIndexOf("/"));
-	const sessionName = filename(directory);
+	const videoDirectory = directory(videoStem);
+	const sessionName = filename(videoDirectory);
 	if (
 		sessionName.startsWith("ios-") &&
 		(filename(videoStem) === "source-video" || filename(videoStem) === "recording") &&
-		(webcamStem === `${directory}/${sessionName}-webcam` ||
-			webcamStem === `${directory}/${sessionName}-recovered-webcam`)
+		(webcamStem === `${videoDirectory}/${sessionName}-webcam` ||
+			webcamStem === `${videoDirectory}/${sessionName}-recovered-webcam`)
 	)
 		return false;
 	return webcamStem !== videoStem && filename(webcamStem) !== `${filename(videoStem)}-webcam`;
