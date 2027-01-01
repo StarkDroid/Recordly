@@ -90,6 +90,7 @@
 	"playback": {
 		"resolution": "Oynatma çözünürlüğü",
 		"fullResolution": "Tam",
+		"quality": "Kalite",
 		"play": "Oynat",
 		"pause": "Duraklat",
 		"skipBack": "Geri Atla",

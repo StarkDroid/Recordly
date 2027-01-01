@@ -90,6 +90,7 @@
 	"playback": {
 		"resolution": "Risoluzione di riproduzione",
 		"fullResolution": "Intera",
+		"quality": "Qualità",
 		"play": "Riproduci",
 		"pause": "Pausa",
 		"skipBack": "Indietro",

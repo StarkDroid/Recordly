@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
-import { createResolutionMonitor } from "./usePlaybackResolution";
+import { createResolutionMonitor, resolvePlaybackResolutionScale } from "./usePlaybackResolution";
+
+it("uses manual preview resolution while paused or playing and auto only while playing", () => {
+	expect(resolvePlaybackResolutionScale("auto", 0.5, false)).toBe(1);
+	expect(resolvePlaybackResolutionScale("auto", 0.75, true)).toBe(0.75);
+	expect(resolvePlaybackResolutionScale("1", 0.5, true)).toBe(1);
+	expect(resolvePlaybackResolutionScale("0.5", 0.75, false)).toBe(0.5);
+	expect(resolvePlaybackResolutionScale("0.25", 1, true)).toBe(0.25);
+});
 
 it("preserves a steady 30 Hz preview and adapts when that cadence drops", () => {
 	const sample = createResolutionMonitor();

@@ -95,7 +95,7 @@ export function EditorVideoPreview({
 			zoomRegions={effectiveZoomRegions}
 			selectedZoomId={timeline.selectedZoomId}
 			isPlaying={isPlaying}
-			previewResolutionScale={isPlaying ? previewResolutionScale : 1}
+			previewResolutionScale={previewResolutionScale}
 			showShadow={appearance.shadowIntensity > 0}
 			shadowIntensity={appearance.shadowIntensity}
 			backgroundBlur={appearance.backgroundBlur}

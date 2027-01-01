@@ -90,6 +90,7 @@
 	"playback": {
 		"resolution": "Độ phân giải phát lại",
 		"fullResolution": "Đầy đủ",
+		"quality": "Chất lượng",
 		"play": "Phát",
 		"pause": "Tạm dừng",
 		"skipBack": "Lùi lại",
