@@ -77,6 +77,46 @@ describe("FrameGeometry filter area", () => {
 	});
 });
 
+it("defaults the frame to the chosen output ratio and honors a manual orientation", () => {
+	const capture = (config: Record<string, unknown>) => {
+		const updateVideoShadowLayout = vi.fn();
+		const geometry = new FrameGeometry({
+			config: {
+				width: 1080,
+				height: 1920,
+				videoWidth: 1920,
+				videoHeight: 1080,
+				deviceFrame: "iphone-black",
+				cropRegion: { x: 0, y: 0, width: 1, height: 1 },
+				...config,
+			},
+			scene: {
+				app: {},
+				videoSprite: { scale: { set: vi.fn() }, position: { set: vi.fn() } },
+				videoMaskGraphics: new Graphics(),
+			},
+			shadows: { updateVideoShadowLayout },
+		} as unknown as ConstructorParameters<typeof FrameGeometry>[0]);
+		geometry.updateLayout();
+		return updateVideoShadowLayout.mock.calls[0][0] as {
+			maskWidth: number;
+			maskHeight: number;
+		};
+	};
+	const automatic = capture({});
+	expect(automatic.maskHeight).toBeGreaterThan(automatic.maskWidth);
+	const landscape = capture({ deviceFrameOrientation: "landscape" });
+	expect(landscape.maskWidth).toBeGreaterThan(landscape.maskHeight);
+	const landscapeStagePortraitFrame = capture({
+		width: 1920,
+		height: 1080,
+		deviceFrameOrientation: "portrait",
+	});
+	expect(landscapeStagePortraitFrame.maskHeight).toBeGreaterThan(
+		landscapeStagePortraitFrame.maskWidth,
+	);
+});
+
 it.each([
 	"iphone-black",
 	"none",
@@ -89,6 +129,7 @@ it.each([
 			videoWidth: 1206,
 			videoHeight: 2622,
 			deviceFrame,
+			deviceFrameOrientation: "portrait",
 			cropRegion: { x: 0, y: 0.2, width: 1, height: 0.1 },
 		},
 		scene: {

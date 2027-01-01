@@ -1,4 +1,4 @@
-import { getDeviceFrameGeometry } from "@/components/video-editor/deviceFrame";
+import { getDeviceFrameGeometry, resolveDeviceFrameOrientation } from "@/components/video-editor/deviceFrame";
 import {
 	applyVideoContentLayout,
 	computePaddedLayout,
@@ -33,12 +33,17 @@ export class FrameGeometry {
 			videoHeight,
 		} = this.context.config;
 
+		const orientation = resolveDeviceFrameOrientation(
+			this.context.config.deviceFrameOrientation,
+			width / height,
+		);
 		const layout = computePaddedLayout({
 			width,
 			height,
 			padding,
 			frameInsets: null,
 			deviceFrame: this.context.config.deviceFrame,
+			orientation,
 			cropRegion,
 			videoWidth,
 			videoHeight,
@@ -54,7 +59,6 @@ export class FrameGeometry {
 			width: layout.croppedDisplayWidth,
 			height: layout.croppedDisplayHeight,
 		};
-		const orientation = videoWidth <= videoHeight ? "portrait" : "landscape";
 		const deviceFrame = this.context.config.deviceFrame;
 		const maskRadius = applyVideoContentLayout({
 			layout,

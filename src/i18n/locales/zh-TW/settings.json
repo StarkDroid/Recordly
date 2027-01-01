@@ -698,6 +698,10 @@
 	"deviceFrame": {
 		"loadError": "無法載入 iPhone 外框。請選擇「無」或再試一次。",
 		"title": "裝置外框",
+		"orientation": "方向",
+		"orientationAuto": "自動",
+		"orientationPortrait": "直式",
+		"orientationLandscape": "橫式",
 		"none": {
 			"name": "無",
 			"label": "無裝置外框"

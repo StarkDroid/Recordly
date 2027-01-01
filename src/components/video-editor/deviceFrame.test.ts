@@ -5,8 +5,66 @@ import {
 	drawVideoScreenMask,
 	getDeviceFrameGeometry,
 	getDeviceFrameInsets,
+	normalizeDeviceFrameOrientation,
+	resolveDeviceFrameOrientation,
 } from "./deviceFrame";
 import { computePaddedLayout } from "./videoPlayback/layoutUtils";
+
+describe("device frame orientation", () => {
+	it("defaults to the chosen frame ratio and accepts a manual override", () => {
+		expect(resolveDeviceFrameOrientation("auto", 9 / 16)).toBe("portrait");
+		expect(resolveDeviceFrameOrientation("auto", 1)).toBe("landscape");
+		expect(resolveDeviceFrameOrientation("auto", 16 / 9)).toBe("landscape");
+		expect(resolveDeviceFrameOrientation("landscape", 9 / 16)).toBe("landscape");
+		expect(resolveDeviceFrameOrientation("portrait", 16 / 9)).toBe("portrait");
+		expect(normalizeDeviceFrameOrientation("portrait")).toBe("portrait");
+		expect(normalizeDeviceFrameOrientation("invalid")).toBe("auto");
+	});
+
+	it("uses the resolved orientation for the frame layout and mask", () => {
+		const landscapeVideo = {
+			width: 1080,
+			height: 1920,
+			padding: 0,
+			videoWidth: 1920,
+			videoHeight: 1080,
+			cropRegion: { x: 0, y: 0, width: 1, height: 1 },
+			deviceFrame: "iphone-black" as const,
+		};
+		const portraitLayout = computePaddedLayout({
+			...landscapeVideo,
+			orientation: "portrait",
+		});
+		const landscapeLayout = computePaddedLayout({
+			...landscapeVideo,
+			orientation: "landscape",
+		});
+		const portraitGeometry = getDeviceFrameGeometry(
+			"iphone-black",
+			{
+				x: portraitLayout.centerOffsetX,
+				y: portraitLayout.centerOffsetY,
+				width: portraitLayout.croppedDisplayWidth,
+				height: portraitLayout.croppedDisplayHeight,
+			},
+			"portrait",
+		)!;
+		const landscapeGeometry = getDeviceFrameGeometry(
+			"iphone-black",
+			{
+				x: landscapeLayout.centerOffsetX,
+				y: landscapeLayout.centerOffsetY,
+				width: landscapeLayout.croppedDisplayWidth,
+				height: landscapeLayout.croppedDisplayHeight,
+			},
+			"landscape",
+		)!;
+		expect(portraitGeometry.portrait).toBe(true);
+		expect(portraitGeometry.bounds.height).toBeGreaterThan(portraitGeometry.bounds.width);
+		expect(landscapeGeometry.portrait).toBe(false);
+		expect(landscapeGeometry.bounds.width).toBeGreaterThan(landscapeGeometry.bounds.height);
+	});
+});
 
 describe("photographic device frame composition", () => {
 	it.each([

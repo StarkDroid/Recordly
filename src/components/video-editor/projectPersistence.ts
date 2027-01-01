@@ -1,3 +1,4 @@
+import { normalizeDeviceFrameOrientation } from "./deviceFrame";
 import { normalizeCaptureMetadata as normalizeProjectCaptureMetadata } from "@/shared/iosCapture";
 export { normalizeProjectCaptureMetadata };
 import { DEFAULT_WALLPAPER_PATH } from "@/lib/wallpapers";
@@ -216,6 +217,7 @@ export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): Pro
 			editor.deviceFrame === "iphone-black" || editor.deviceFrame === "iphone-silver"
 				? editor.deviceFrame
 				: "none",
+		deviceFrameOrientation: normalizeDeviceFrameOrientation(editor.deviceFrameOrientation),
 		borderRadius: isFiniteNumber(editor.borderRadius)
 			? clamp(editor.borderRadius, 0, 50)
 			: getDefaultBorderRadiusPercent(),

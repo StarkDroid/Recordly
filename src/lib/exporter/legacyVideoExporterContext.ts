@@ -69,6 +69,7 @@ export interface VideoExporterConfig extends ExportConfig {
 	cropRegion: CropRegion;
 	webcam?: WebcamOverlaySettings;
 	deviceFrame?: import("@/components/video-editor/deviceFrame").DeviceFrame;
+	deviceFrameOrientation?: import("@/components/video-editor/deviceFrame").DeviceFrameOrientationSetting;
 	webcamUrl?: string | null;
 	annotationRegions?: AnnotationRegion[];
 	autoCaptions?: CaptionCue[];

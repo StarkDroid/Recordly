@@ -698,6 +698,10 @@
 	"deviceFrame": {
 		"loadError": "iPhoneのフレームを読み込めませんでした。「なし」を選ぶか、もう一度お試しください。",
 		"title": "デバイスフレーム",
+		"orientation": "向き",
+		"orientationAuto": "自動",
+		"orientationPortrait": "縦向き",
+		"orientationLandscape": "横向き",
 		"none": {
 			"name": "なし",
 			"label": "デバイスフレームなし"

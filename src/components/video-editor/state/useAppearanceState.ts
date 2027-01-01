@@ -1,4 +1,4 @@
-import type { DeviceFrame } from "../deviceFrame";
+import type { DeviceFrame, DeviceFrameOrientationSetting } from "../deviceFrame";
 import {
 	type Dispatch,
 	type SetStateAction,
@@ -184,6 +184,8 @@ export function useAppearanceState(preferences: EditorPreferences) {
 	const [cursorZoomScaling, setCursorZoomScaling] = useState(preferences.cursorZoomScaling);
 	const [cursorIdleHide, setCursorIdleHide] = useState(preferences.cursorIdleHide);
 	const [deviceFrame, setDeviceFrame] = useState<DeviceFrame>(preferences.deviceFrame);
+	const [deviceFrameOrientation, setDeviceFrameOrientation] =
+		useState<DeviceFrameOrientationSetting>(preferences.deviceFrameOrientation);
 	const radius = useDeviceDefault<number>(preferences.borderRadius, 0);
 	const [padding, setPadding] = useState(preferences.screenPadding);
 	const [cropRegion, setCropRegion] = useState<CropRegion>(DEFAULT_CROP_REGION);
@@ -282,6 +284,8 @@ export function useAppearanceState(preferences: EditorPreferences) {
 		setCursorIdleHide,
 		deviceFrame,
 		setDeviceFrame,
+		deviceFrameOrientation,
+		setDeviceFrameOrientation,
 		borderRadius: radius.value,
 		setBorderRadius: radius.setValue,
 		deviceDefaultsActive: cursor.automatic || radius.automatic,

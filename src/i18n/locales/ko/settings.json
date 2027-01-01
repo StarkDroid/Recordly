@@ -698,6 +698,10 @@
 	"deviceFrame": {
 		"loadError": "iPhone 프레임을 불러오지 못했습니다. ‘없음’을 선택하거나 다시 시도하세요.",
 		"title": "기기 프레임",
+		"orientation": "방향",
+		"orientationAuto": "자동",
+		"orientationPortrait": "세로",
+		"orientationLandscape": "가로",
 		"none": {
 			"name": "없음",
 			"label": "기기 프레임 없음"

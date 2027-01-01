@@ -124,6 +124,7 @@ export async function runLegacyVideoExport(
 			cropRegion: context.config.cropRegion,
 			webcam: context.config.webcam,
 			deviceFrame: context.config.deviceFrame,
+			deviceFrameOrientation: context.config.deviceFrameOrientation,
 			webcamUrl: context.config.webcamUrl,
 			videoWidth: videoInfo.width,
 			videoHeight: videoInfo.height,

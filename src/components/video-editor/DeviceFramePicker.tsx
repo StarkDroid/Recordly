@@ -1,18 +1,24 @@
 import blackFrame from "@/assets/device-frames/iphone-16-pro-black-titanium.png";
 import silverFrame from "@/assets/device-frames/iphone-16-pro-white-titanium.png";
 import { Check } from "@phosphor-icons/react";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useScopedT } from "@/contexts/I18nContext";
 import { cn } from "@/lib/utils";
-import type { DeviceFrame } from "./deviceFrame";
+import type { DeviceFrame, DeviceFrameOrientationSetting } from "./deviceFrame";
 
 const OPTIONS = ["none", "iphone-black", "iphone-silver"] as const;
+const ORIENTATION_OPTIONS: DeviceFrameOrientationSetting[] = ["auto", "portrait", "landscape"];
 
 export function DeviceFramePicker({
 	value,
+	orientation = "auto",
 	onChange,
+	onOrientationChange,
 }: {
 	value: DeviceFrame;
+	orientation?: DeviceFrameOrientationSetting;
 	onChange: (value: DeviceFrame) => void;
+	onOrientationChange?: (value: DeviceFrameOrientationSetting) => void;
 }) {
 	const t = useScopedT("settings");
 	return (
@@ -80,6 +86,38 @@ export function DeviceFramePicker({
 					);
 				})}
 			</div>
+			{value !== "none" && onOrientationChange && (
+				<div className="flex flex-col gap-1.5 pt-1">
+					<span className="text-xs text-muted-foreground">
+						{t("deviceFrame.orientation", "Orientation")}
+					</span>
+					<ToggleGroup
+						type="single"
+						size="sm"
+						fullWidth
+						aria-label={t("deviceFrame.orientation", "Orientation")}
+						value={orientation}
+						onValueChange={(next) => {
+							if (
+								next === "auto" ||
+								next === "portrait" ||
+								next === "landscape"
+							)
+								onOrientationChange(next);
+						}}
+					>
+						{ORIENTATION_OPTIONS.map((option) => (
+							<ToggleGroupItem key={option} value={option} className="flex-1 text-xs">
+								{option === "auto"
+									? t("deviceFrame.orientationAuto", "Auto")
+									: option === "portrait"
+										? t("deviceFrame.orientationPortrait", "Portrait")
+										: t("deviceFrame.orientationLandscape", "Landscape")}
+							</ToggleGroupItem>
+						))}
+					</ToggleGroup>
+				</div>
+			)}
 		</div>
 	);
 }

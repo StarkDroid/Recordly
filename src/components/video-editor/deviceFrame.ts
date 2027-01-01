@@ -3,7 +3,25 @@ import { drawSquircleOnGraphics } from "@/lib/geometry/squircle";
 
 export type DeviceFrame = "none" | "iphone-black" | "iphone-silver";
 export type DeviceFrameOrientation = "portrait" | "landscape";
+export type DeviceFrameOrientationSetting = "auto" | DeviceFrameOrientation;
 export type DeviceFrameRect = { x: number; y: number; width: number; height: number };
+
+export const DEFAULT_DEVICE_FRAME_ORIENTATION: DeviceFrameOrientationSetting = "auto";
+
+export function normalizeDeviceFrameOrientation(
+	value: unknown,
+): DeviceFrameOrientationSetting {
+	return value === "portrait" || value === "landscape" ? value : "auto";
+}
+
+/** Auto follows the chosen frame ratio: portrait ratios get portrait hardware. */
+export function resolveDeviceFrameOrientation(
+	setting: DeviceFrameOrientationSetting | undefined,
+	aspectRatio: number,
+): DeviceFrameOrientation {
+	if (setting === "portrait" || setting === "landscape") return setting;
+	return aspectRatio < 1 ? "portrait" : "landscape";
+}
 
 /** The bundled photograph and its one-pixel screen bleed, in source pixels. */
 export const IPHONE_FRAME = {

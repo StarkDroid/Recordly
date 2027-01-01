@@ -50,6 +50,7 @@ export type usePlaybackLayoutInput = Pick<
 	| "motionBlurStateRef"
 	| "cropRegion"
 	| "deviceFrame"
+	| "deviceFrameOrientation"
 	| "borderRadius"
 	| "padding"
 	| "contentOffsetX"
@@ -97,6 +98,7 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 		motionBlurStateRef,
 		cropRegion,
 		deviceFrame,
+		deviceFrameOrientation,
 		borderRadius,
 		padding,
 		contentOffsetX,
@@ -217,6 +219,7 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 			splitBandFrac: getWebcamSplitBandFrac(webcam),
 			coverFit: webcamCoverFit || container.clientHeight > container.clientWidth,
 			deviceFrame,
+			deviceFrameOrientation,
 			resolution: (window.devicePixelRatio || 1) * previewResolutionScaleRef.current,
 			filterAreaTarget: videoEffectsContainerRef.current,
 		});
@@ -239,8 +242,7 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 					);
 				}
 				const bezel = bezelRef.current;
-				const orientation =
-					videoElement.videoWidth <= videoElement.videoHeight ? "portrait" : "landscape";
+				const orientation = result.orientation;
 				void bezel
 					.load(deviceFrame)
 					.then(() => {
@@ -334,6 +336,7 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 		updateOverlayForRegion,
 		cropRegion,
 		deviceFrame,
+		deviceFrameOrientation,
 		borderRadius,
 		padding,
 		contentOffsetX,

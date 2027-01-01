@@ -3,6 +3,8 @@ import { type RefObject, useCallback } from "react";
 import { FrameRenderer } from "@/lib/exporter/frameRenderer";
 import { PROJECT_THUMBNAIL_FRAME } from "@/lib/projectThumbnail";
 import { captureProjectThumbnailCanvas } from "@/lib/projectThumbnailCanvas";
+import { getAspectRatioValue } from "@/utils/aspectRatioUtils";
+import { resolveDeviceFrameOrientation } from "../deviceFrame";
 import { toFileUrl } from "../projectPersistence";
 import type { useAppearanceState } from "../state/useAppearanceState";
 import type { useProjectState } from "../state/useProjectState";
@@ -26,6 +28,7 @@ type Input = {
 	videoPlaybackRef: RefObject<VideoPlaybackRef | null>;
 	currentTime: number;
 	effectiveShowCursor: boolean;
+	aspectRatio: import("@/utils/aspectRatioUtils").AspectRatio;
 };
 
 export function useProjectLibraryController({
@@ -34,11 +37,13 @@ export function useProjectLibraryController({
 	timeline,
 	videoPlaybackRef,
 	effectiveShowCursor,
+	aspectRatio,
 }: Input) {
 	const refreshProjectLibrary = useProjectLibraryReader(project);
 	const {
 		backgroundBlur,
 		deviceFrame,
+		deviceFrameOrientation,
 		borderRadius,
 		connectZooms,
 		connectedZoomDurationMs,
@@ -134,6 +139,13 @@ export function useProjectLibraryController({
 				});
 				const sourceTimestampUs = sourceSeconds * 1_000_000;
 				videoFrame = new VideoFrame(thumbnailVideo, { timestamp: sourceTimestampUs });
+				const thumbnailOrientation = resolveDeviceFrameOrientation(
+					deviceFrameOrientation,
+					getAspectRatioValue(
+						aspectRatio,
+						previewVideo.videoWidth / previewVideo.videoHeight,
+					),
+				);
 				frameRenderer = new FrameRenderer({
 					timelineEffects: true,
 					...renderSize,
@@ -154,6 +166,7 @@ export function useProjectLibraryController({
 					zoomOutEasing,
 					connectedZoomEasing,
 					deviceFrame,
+					deviceFrameOrientation: thumbnailOrientation,
 					borderRadius,
 					cropRegion,
 					webcam,
@@ -250,6 +263,7 @@ export function useProjectLibraryController({
 		autoCaptions,
 		backgroundBlur,
 		deviceFrame,
+		deviceFrameOrientation,
 		borderRadius,
 		connectZooms,
 		connectedZoomDurationMs,
@@ -296,6 +310,7 @@ export function useProjectLibraryController({
 		zoomOutEasing,
 		zoomRegions,
 		zoomClassicMode,
+		aspectRatio,
 	]);
 
 	return { refreshProjectLibrary, captureProjectThumbnail };

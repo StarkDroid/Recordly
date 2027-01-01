@@ -698,6 +698,10 @@
 	"deviceFrame": {
 		"loadError": "No se pudo cargar el marco del iPhone. Elige «Ninguno» o inténtalo de nuevo.",
 		"title": "Marco del dispositivo",
+		"orientation": "Orientación",
+		"orientationAuto": "Automático",
+		"orientationPortrait": "Vertical",
+		"orientationLandscape": "Horizontal",
 		"none": {
 			"name": "Ninguno",
 			"label": "Sin marco de dispositivo"

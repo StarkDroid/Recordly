@@ -1,4 +1,5 @@
 import { DeviceFrameOverlay } from "@/components/video-editor/deviceFrameOverlay";
+import { resolveDeviceFrameOrientation } from "@/components/video-editor/deviceFrame";
 import { computeCameraTransform } from "@/components/video-editor/videoPlayback/cameraTransform";
 import { interpolateCursorPosition } from "@/components/video-editor/videoPlayback/cursorPosition";
 import { projectCursorPositionToViewport } from "@/components/video-editor/videoPlayback/cursorViewport";
@@ -41,12 +42,17 @@ export function updateLayout(
 		videoHeight,
 	} = context.config;
 
+	const orientation = resolveDeviceFrameOrientation(
+		context.config.deviceFrameOrientation,
+		width / height,
+	);
 	const layout = computePaddedLayout({
 		width,
 		height,
 		padding,
 		frameInsets: null,
 		deviceFrame: context.config.deviceFrame,
+		orientation,
 		cropRegion,
 		videoWidth,
 		videoHeight,
@@ -55,8 +61,6 @@ export function updateLayout(
 		contentOffsetX: context.config.contentOffsetX,
 		contentOffsetY: context.config.contentOffsetY,
 	});
-
-	const orientation = videoWidth <= videoHeight ? "portrait" : "landscape";
 	applyVideoContentLayout({
 		layout,
 		videoSprite: context.videoSprite,

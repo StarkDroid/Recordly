@@ -71,6 +71,7 @@ type PersistedEditorControls = Pick<
 	| "cursorZoomScaling"
 	| "cursorIdleHide"
 	| "deviceFrame"
+	| "deviceFrameOrientation"
 	| "borderRadius"
 	| "padding"
 	| "webcam"
@@ -171,6 +172,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
 	cursorZoomScaling: DEFAULT_EDITOR_CONTROLS.cursorZoomScaling,
 	cursorIdleHide: DEFAULT_EDITOR_CONTROLS.cursorIdleHide,
 	deviceFrame: DEFAULT_EDITOR_CONTROLS.deviceFrame,
+	deviceFrameOrientation: DEFAULT_EDITOR_CONTROLS.deviceFrameOrientation,
 	borderRadius: DEFAULT_EDITOR_CONTROLS.borderRadius,
 	borderRadiusUnit: "percent",
 	screenPadding: { ...DEFAULT_PADDING },
@@ -397,6 +399,8 @@ function normalizeEditorControls(
 		cursorZoomScaling: sanitizedRaw.cursorZoomScaling ?? fallback.cursorZoomScaling,
 		cursorIdleHide: sanitizedRaw.cursorIdleHide ?? fallback.cursorIdleHide,
 		deviceFrame: sanitizedRaw.deviceFrame ?? fallback.deviceFrame,
+		deviceFrameOrientation:
+			sanitizedRaw.deviceFrameOrientation ?? fallback.deviceFrameOrientation,
 		borderRadius: sanitizedRaw.borderRadius ?? fallback.borderRadius,
 		padding: sanitizedRaw.padding ?? fallback.padding,
 		webcam: sanitizedRaw.webcam ?? fallback.webcam,
@@ -445,6 +449,7 @@ function normalizeEditorControls(
 		cursorZoomScaling: normalized.cursorZoomScaling,
 		cursorIdleHide: normalized.cursorIdleHide,
 		deviceFrame: normalized.deviceFrame,
+		deviceFrameOrientation: normalized.deviceFrameOrientation,
 		borderRadius: normalized.borderRadius,
 		padding: normalized.padding,
 		webcam: {

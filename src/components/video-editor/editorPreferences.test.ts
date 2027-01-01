@@ -88,9 +88,13 @@ describe("editorPreferences", () => {
 	it("retains device frame choices in preferences and presets", () => {
 		vi.stubGlobal("localStorage", createStorageMock());
 		stubElectronSettings();
-		const preferences = normalizeEditorPreferences({ deviceFrame: "iphone-silver" });
+		const preferences = normalizeEditorPreferences({
+			deviceFrame: "iphone-silver",
+			deviceFrameOrientation: "portrait",
+		});
 		saveEditorPreferences(preferences);
 		expect(loadEditorPreferences().deviceFrame).toBe("iphone-silver");
+		expect(loadEditorPreferences().deviceFrameOrientation).toBe("portrait");
 		saveEditorPresets([
 			{
 				id: "phone",
@@ -105,7 +109,12 @@ describe("editorPreferences", () => {
 			},
 		]);
 		expect(loadEditorPresets()[0]?.snapshot.deviceFrame).toBe("iphone-silver");
+		expect(loadEditorPresets()[0]?.snapshot.deviceFrameOrientation).toBe("portrait");
 		expect(normalizeEditorPreferences({ deviceFrame: "invalid" }).deviceFrame).toBe("none");
+		expect(
+			normalizeEditorPreferences({ deviceFrameOrientation: "invalid" })
+				.deviceFrameOrientation,
+		).toBe("auto");
 	});
 
 	afterEach(() => {
