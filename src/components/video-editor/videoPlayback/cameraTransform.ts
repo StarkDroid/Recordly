@@ -105,8 +105,11 @@ export function computeCameraTransform({
 	if (target.progress <= 0) return { scale: 1, x: 0, y: 0 };
 	if (!target.connected || snap || deltaMs <= 0) {
 		// Isolated zoom envelopes already include their spring response. Sync the
-		// depth state here so a later connected move begins at the displayed depth.
-		Object.assign(springScale, { value: scale, velocity: 0, initialized: true });
+		// depth state here so a later connected move begins at the displayed depth,
+		// not the envelope's full depth. Otherwise pointer-follow after a zoom
+		// would spring from the old zoom scale and zoom out a second time.
+		const displayedScale = 1 + (scale - 1) * target.progress;
+		Object.assign(springScale, { value: displayedScale, velocity: 0, initialized: true });
 	}
 
 	// A shrinking zoom has tighter focus bounds; a trailing pan must stay inside them.
