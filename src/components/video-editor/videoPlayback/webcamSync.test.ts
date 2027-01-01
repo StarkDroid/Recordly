@@ -82,6 +82,33 @@ it("repeats older uploads while preserving timing for paired webcam recordings",
 	expect(shouldLoopWebcamSource("/clips/demo.mp4", "/camera.mp4", 150)).toBe(false);
 });
 
+it("pairs separately timestamped screen and webcam recordings from the same session", () => {
+	expect(
+		shouldLoopWebcamSource(
+			"C:\\Users\\gamer\\AppData\\Roaming\\Recordly\\recordings\\recording-1798816346909.mp4",
+			"C:\\Users\\gamer\\AppData\\Roaming\\Recordly\\recordings\\recording-1798816346891-webcam.mp4",
+		),
+	).toBe(false);
+	expect(
+		shouldLoopWebcamSource(
+			"/recordings/recording-1000.webm",
+			"/recordings/recording-1250-webcam.webm",
+		),
+	).toBe(false);
+	expect(
+		shouldLoopWebcamSource(
+			"/recordings/recording-1000.mp4",
+			"/recordings/recording-999999-webcam.mp4",
+		),
+	).toBe(true);
+	expect(
+		shouldLoopWebcamSource(
+			"/recordings/recording-1000.mp4",
+			"/downloads/recording-1005-webcam.mp4",
+		),
+	).toBe(true);
+});
+
 it("starts an upload at zero even if the first screen clip is trimmed", () => {
 	expect(webcamReferenceSeconds(true, 6, 0)).toBe(0);
 	expect(webcamReferenceSeconds(true, 10, 2)).toBe(2);

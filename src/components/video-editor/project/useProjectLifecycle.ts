@@ -244,16 +244,21 @@ export function useProjectLifecycle(input: Input) {
 			appearance.setContentOffsetX(editor.contentOffsetX ?? 0);
 			appearance.setContentOffsetY(editor.contentOffsetY ?? 0);
 			appearance.setCropRegion(editor.cropRegion);
+			const webcamSourcePath = editor.webcam.sourcePath
+				? fromFileUrl(editor.webcam.sourcePath)
+				: null;
+			const shouldLoopWebcam = shouldLoopWebcamSource(
+				sourcePath,
+				webcamSourcePath,
+				editor.webcam.timeOffsetMs,
+			);
 			const webcam = {
 				...editor.webcam,
-				loop:
-					editor.webcam.loop ??
-					(!editor.webcam.visibleRanges &&
-						shouldLoopWebcamSource(
-							sourcePath,
-							editor.webcam.sourcePath ? fromFileUrl(editor.webcam.sourcePath) : null,
-							editor.webcam.timeOffsetMs,
-						)),
+				// Recompute pairing so projects saved with the older timestamp-mismatch
+				// heuristic stop looping and follow the screen edits instead.
+				loop: shouldLoopWebcam
+					? (editor.webcam.loop ?? !editor.webcam.visibleRanges)
+					: false,
 			};
 			appearance.setWebcam(webcam);
 			timeline.setZoomRegions(editor.zoomRegions);
