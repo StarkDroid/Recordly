@@ -126,7 +126,6 @@ export interface TimelineEditorProps {
 	videoPath?: string | null;
 	videoSourcePath?: string | null;
 	cursorTelemetrySourcePath?: string | null;
-	showSourceAudioTrack?: boolean;
 	onTrackCountChange?: (count: number) => void;
 	onTimelineZoomPositionChange?: (position: number | null) => void;
 	sourceAudioResourceVersion?: number;
@@ -212,7 +211,6 @@ const TimelineEditor = forwardRef<TimelineEditorHandle, TimelineEditorProps>(
 			videoPath,
 			videoSourcePath,
 			cursorTelemetrySourcePath,
-			showSourceAudioTrack = false,
 			onTrackCountChange,
 			onTimelineZoomPositionChange,
 			sourceAudioResourceVersion = 0,
@@ -694,7 +692,7 @@ const TimelineEditor = forwardRef<TimelineEditorHandle, TimelineEditorProps>(
 		const showSourceVolume =
 			selectedClipIds.length === 1 &&
 			sourceAudioTracks.length > 0 &&
-			clipRegions.some((clip) => clip.id === selectedClipId && clip.showSourceAudio);
+			clipRegions.some((clip) => clip.id === selectedClipId);
 		const sourceVolumeLabel = t("settings.audio.sourceTracksTitle");
 		return (
 			<div className="relative flex-1 min-h-0 flex flex-col bg-transparent overflow-hidden">
@@ -899,7 +897,6 @@ const TimelineEditor = forwardRef<TimelineEditorHandle, TimelineEditorProps>(
 							keyframes={keyframes}
 							sourceAudioTracks={sourceAudioTracks}
 							getSourceAudioTrackSettingsForClip={getSourceAudioTrackSettingsForClip}
-							showSourceAudioTrack={showSourceAudioTrack}
 							onTrackCountChange={onTrackCountChange}
 							liveSpanPreviewById={liveZoomPreview.previewSpans}
 							liveHiddenItemIds={Array.from(liveZoomPreview.hiddenZoomIds)}

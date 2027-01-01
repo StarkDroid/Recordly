@@ -9,7 +9,7 @@ import {
 	useState,
 } from "react";
 import { getTimeAtClipSeam } from "../../core/clipPresentation";
-import { SHORTCUT_ROW_ID } from "../../core/constants";
+import { CLIP_ROW_ID, SHORTCUT_ROW_ID } from "../../core/constants";
 import { isAnnotationTrackRowId, isAudioTrackRowId, isZoomTrackRowId } from "../../core/rows";
 import { useTimelinePresentation } from "../../core/TimelinePresentation";
 import { getTimelineContentMinHeightPx, getTimelineRowsMinHeightPx } from "../../timelineLayout";
@@ -51,7 +51,6 @@ export default function TimelineCanvas({
 	keyframes = [],
 	sourceAudioTracks = [],
 	getSourceAudioTrackSettingsForClip,
-	showSourceAudioTrack = false,
 	onTrackCountChange,
 	liveSpanPreviewById,
 	liveHiddenItemIds,
@@ -241,7 +240,9 @@ export default function TimelineCanvas({
 			if (isAudioTrackRowId(item.rowId)) audioRowIds.add(item.rowId);
 			if (isZoomTrackRowId(item.rowId)) zoomRowIds.add(item.rowId);
 		}
-		const sourceAudioRows = showSourceAudioTrack ? sourceAudioTracks.length : 0;
+		const sourceAudioRows = items.some((item) => item.rowId === CLIP_ROW_ID)
+			? sourceAudioTracks.length
+			: 0;
 		// Captions share the clip row, so only separate tracks consume panel height.
 		return (
 			2 +
@@ -250,7 +251,7 @@ export default function TimelineCanvas({
 			audioRowIds.size +
 			Math.max(0, zoomRowIds.size - 1)
 		);
-	}, [items, showSourceAudioTrack, sourceAudioTracks.length]);
+	}, [items, sourceAudioTracks.length]);
 	useLayoutEffect(() => {
 		onTrackCountChange?.(timelineRowCount);
 	}, [onTrackCountChange, timelineRowCount]);
@@ -355,7 +356,6 @@ export default function TimelineCanvas({
 					onSelectCaption={onSelectCaption}
 					sourceAudioTracks={sourceAudioTracks}
 					getSourceAudioTrackSettingsForClip={getSourceAudioTrackSettingsForClip}
-					showSourceAudioTrack={showSourceAudioTrack}
 					liveSpanPreviewById={liveSpanPreviewById}
 					liveHiddenItemIds={liveHiddenItemIds}
 					direction={direction}
