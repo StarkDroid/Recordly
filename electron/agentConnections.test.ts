@@ -243,6 +243,79 @@ it("installs Antigravity in an empty profile, rotates its grant and disconnects 
 	}
 });
 
+it("detects and repairs a Recordly entry left by another profile", async () => {
+	const home = await mkdtemp(join(tmpdir(), "recordly-stale-mcp-"));
+	const dir = join(home, "registry");
+	const config = join(home, ".config", "opencode", "opencode.json");
+	try {
+		paths.home = home;
+		const { app } = await import("electron");
+		vi.stubGlobal(
+			"process",
+			Object.assign(Object.create(process), {
+				resourcesPath: home,
+				getSystemVersion: () => "15",
+			}),
+		);
+		Object.assign(app, { isPackaged: true });
+		await mkdir(join(home, ".config", "opencode"), { recursive: true });
+		await writeFile(
+			config,
+			JSON.stringify({
+				theme: "dark",
+				mcp: {
+					other: { type: "local", command: ["other"] },
+					recordly: {
+						type: "local",
+						command: ["node", join(home, "Recordly-dev", "mcp", "runtime", "server.mjs")],
+						environment: {
+							RECORDLY_AGENT_TOKEN: "stale-dev-token",
+							RECORDLY_EDITOR_SOCKET: "\\\\.\\pipe\\recordly-dev",
+							RECORDLY_AGENT_DIR: join(home, "Recordly-dev", "mcp"),
+						},
+						enabled: true,
+					},
+				},
+			}),
+		);
+		const listen = vi.fn(async () => {});
+		const connections = agentConnections(dir, listen);
+		await connections.init();
+		const before = await connections.settings();
+		expect(before.clients).toEqual({});
+		expect(before.needsRepair).toEqual(["opencode"]);
+		expect(listen).not.toHaveBeenCalled();
+		const repaired = await connections.settings({
+			client: "opencode",
+			scope: "edit",
+			op: "connect",
+		});
+		expect(repaired.error).toBeUndefined();
+		expect(repaired.needsRepair).toBeUndefined();
+		expect(repaired.clients.opencode).toBe("edit");
+		expect(listen).toHaveBeenCalled();
+		const updated = JSON.parse(await readFile(config, "utf8"));
+		expect(updated.theme).toBe("dark");
+		expect(updated.mcp.other).toEqual({ type: "local", command: ["other"] });
+		expect(updated.mcp.recordly.environment.RECORDLY_EDITOR_SOCKET).not.toBe(
+			"\\\\.\\pipe\\recordly-dev",
+		);
+		expect(updated.mcp.recordly.environment.RECORDLY_AGENT_TOKEN).not.toBe(
+			"stale-dev-token",
+		);
+		const restarted = agentConnections(dir, async () => {});
+		await restarted.init();
+		const after = await restarted.settings();
+		expect(after.clients).toEqual({ opencode: "edit" });
+		expect(after.needsRepair).toBeUndefined();
+	} finally {
+		const { app } = await import("electron");
+		Object.assign(app, { isPackaged: false });
+		vi.unstubAllGlobals();
+		await rm(home, { recursive: true, force: true });
+	}
+});
+
 it("retires legacy scopes before a credential migration failure and resumes after repair", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "recordly-cutover-"));
 	try {

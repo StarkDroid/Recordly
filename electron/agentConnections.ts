@@ -108,6 +108,33 @@ function entryToken(client: AgentClient, original: string) {
 	return (client === "opencode" || client === "kilo" ? entry?.environment : entry?.env)
 		?.RECORDLY_AGENT_TOKEN;
 }
+function managedEntryToken(client: AgentClient, original: string): string | undefined {
+	if (!original) return undefined;
+	try {
+		if (client === "codex") {
+			const i = original.indexOf(start),
+				j = original.indexOf(end);
+			if (i < 0 || j < i) return undefined;
+			const block = original.slice(i, j);
+			if (!block.includes("RECORDLY_EDITOR_SOCKET") && !block.includes("RECORDLY_AGENT_DIR"))
+				return undefined;
+			return block.match(/RECORDLY_AGENT_TOKEN\s*=\s*"([^"]+)"/)?.[1];
+		}
+		const entry = serversIn(client, original)?.recordly;
+		const env =
+			client === "opencode" || client === "kilo" ? entry?.environment : entry?.env;
+		if (
+			!env ||
+			typeof env.RECORDLY_AGENT_TOKEN !== "string" ||
+			(typeof env.RECORDLY_EDITOR_SOCKET !== "string" &&
+				typeof env.RECORDLY_AGENT_DIR !== "string")
+		)
+			return undefined;
+		return env.RECORDLY_AGENT_TOKEN;
+	} catch {
+		return undefined;
+	}
+}
 export function matchesLaunch(client: AgentClient, original: string, saved: Connection) {
 	if (client !== "codex") {
 		const { keys, servers } = jsonSettings(client, original);
@@ -316,9 +343,31 @@ export function agentConnections(
 				return launch ? undefined : client;
 			}),
 		);
-		const needsRepair = checks.filter((id): id is AgentClient => !!id);
+		const needsRepair = new Set(checks.filter((id): id is AgentClient => !!id));
+		// Recordly entries written by another profile or build (for example a
+		// development grant left behind after installing the packaged app) have no
+		// local grant. Surface them as repairable instead of falsely showing no
+		// agent setup, and let Connect replace the stale managed entry.
+		const unowned = (Object.keys(files) as AgentClient[]).filter(
+			(client) =>
+				!!files[client] &&
+				!grants[client] &&
+				!cleanup[client] &&
+				!needsRepair.has(client),
+		);
+		await Promise.all(
+			unowned.map(async (client) => {
+				try {
+					const original = await read(files[client]);
+					if (managedEntryToken(client, original)) needsRepair.add(client);
+				} catch {
+					// Unreadable client settings cannot be verified or repaired safely.
+				}
+			}),
+		);
+		const repair = [...needsRepair];
 		return {
-			...(needsRepair.length && { needsRepair }),
+			...(repair.length && { needsRepair: repair }),
 			captureSupported,
 			clients: Object.fromEntries(Object.entries(grants).map(([k, g]) => [k, g.scope])),
 			manual:
@@ -449,16 +498,18 @@ export function agentConnections(
 		try {
 			const original = await read(file);
 			const token = entryToken(client, original);
-			const previous =
-				typeof token === "string" && owned.includes(hash(token))
-					? { env: { RECORDLY_AGENT_TOKEN: token } }
-					: undefined;
+			const ownedEntry =
+				typeof token === "string" &&
+				(owned.includes(hash(token)) || managedEntryToken(client, original) === token);
+			const previous = ownedEntry
+				? { env: { RECORDLY_AGENT_TOKEN: token } }
+				: undefined;
 			const content = updateConfig(client, original, previous, next, legacy);
 			if (next) {
 				raw = await commitRegistry(raw, inactive, {
 					...remaining,
 					[client]: [
-						...(previous ? [hash(token)] : []),
+						...(typeof token === "string" && previous ? [hash(token)] : []),
 						hash(next.env.RECORDLY_AGENT_TOKEN),
 					],
 				});
