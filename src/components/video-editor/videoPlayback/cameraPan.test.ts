@@ -366,6 +366,68 @@ describe("cover fit camera", () => {
 	});
 });
 
+describe("pointer follow after an isolated zoom", () => {
+	it("continues from the displayed zoom without springing a second zoom-out", () => {
+		const stage = { width: 600, height: 960 };
+		const mask = { x: -467.1, y: 0, width: 1534.2, height: 960 };
+		const region: ZoomRegion = {
+			id: "isolated",
+			startMs: 1000,
+			endMs: 4000,
+			depth: 3,
+			focus: { cx: 0.451, cy: 0.517 },
+			mode: "auto",
+		};
+		const cursorTelemetry: CursorTelemetryPoint[] = [
+			{ timeMs: 0, cx: 0.451, cy: 0.517 },
+			{ timeMs: 6000, cx: 0.451, cy: 0.517 },
+		];
+		const cursorFollowCamera = createCursorFollowCameraState();
+		const springScale = createSpringState(1);
+		const springX = createSpringState(0.5);
+		const springY = createSpringState(0.5);
+		const fps = 60;
+		const samples: Array<{ timeMs: number; scale: number }> = [];
+		for (let frame = 0; frame <= fps * 5.5; frame += 1) {
+			const timeMs = (frame * 1000) / fps;
+			const cursor = { cx: 0.451, cy: 0.517 };
+			const target = resolveSceneZoomTarget({
+				zoomRegions: [region],
+				timeMs,
+				cursorTimeMs: timeMs,
+				zoomInDurationMs: 200,
+				zoomOutDurationMs: 285.7142857142857,
+				cursorTelemetry,
+				cursorFollowCamera,
+				stageSize: stage,
+				baseMask: mask,
+				lockCursorToCenter: true,
+				coverFollowScale: 3.16,
+			});
+			const transform = computeCameraTransform({
+				target,
+				stageSize: stage,
+				baseMask: mask,
+				springScale,
+				springX,
+				springY,
+				deltaMs: 1000 / fps,
+				cursor,
+			});
+			samples.push({ timeMs, scale: transform.scale });
+		}
+		const afterEnd = samples.filter((sample) => sample.timeMs > region.endMs);
+		expect(afterEnd.length).toBeGreaterThan(10);
+		// Pointer follow may push in slightly near the frame edge, but it must not
+		// restart from the region's 1.8x depth after the envelope already reached 1x.
+		expect(Math.max(...afterEnd.map((sample) => sample.scale))).toBeLessThan(1.2);
+		const boundary = samples.findIndex((sample) => sample.timeMs > region.endMs);
+		expect(
+			Math.abs(samples[boundary].scale - samples[boundary - 1].scale),
+		).toBeLessThan(0.05);
+	});
+});
+
 describe("cover fit spring guard", () => {
 	it("never lets the pointer leave the frame while the spring catches up", () => {
 		const stage = { width: 900, height: 1600 };

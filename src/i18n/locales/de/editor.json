@@ -90,6 +90,7 @@
 	"playback": {
 		"resolution": "Wiedergabeauflösung",
 		"fullResolution": "Voll",
+		"quality": "Qualität",
 		"play": "Wiedergabe",
 		"pause": "Pause",
 		"skipBack": "Zurück springen",

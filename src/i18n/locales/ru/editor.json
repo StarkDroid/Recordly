@@ -70,6 +70,7 @@
 	"playback": {
 		"resolution": "Разрешение воспроизведения",
 		"fullResolution": "Полное",
+		"quality": "Качество",
 		"play": "Воспроизвести",
 		"pause": "Пауза",
 		"skipBack": "Перемотать назад",

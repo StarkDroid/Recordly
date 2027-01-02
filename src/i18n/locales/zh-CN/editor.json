@@ -90,6 +90,7 @@
 	"playback": {
 		"resolution": "播放分辨率",
 		"fullResolution": "完整",
+		"quality": "画质",
 		"play": "播放",
 		"pause": "暂停",
 		"skipBack": "后退",

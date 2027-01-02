@@ -90,6 +90,7 @@
 	"playback": {
 		"resolution": "再生解像度",
 		"fullResolution": "フル",
+		"quality": "画質",
 		"play": "再生",
 		"pause": "一時停止",
 		"skipBack": "後ろにスキップ",

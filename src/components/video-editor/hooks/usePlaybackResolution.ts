@@ -3,6 +3,8 @@ import type { VideoPlaybackRef } from "../VideoPlayback";
 
 const scales = [1, 0.75, 0.5];
 
+export type PlaybackResolutionSetting = "auto" | "1" | "0.5" | "0.25";
+
 // Measure Pixi composition cadence, independent of the source video's frame rate.
 // Learn the display cadence before treating sustained drops as render pressure.
 export function createResolutionMonitor() {
@@ -44,15 +46,25 @@ export function createResolutionMonitor() {
 	};
 }
 
+export function resolvePlaybackResolutionScale(
+	setting: PlaybackResolutionSetting,
+	automatic: number,
+	playing: boolean,
+) {
+	if (setting !== "auto") return Number(setting);
+	return playing ? automatic : 1;
+}
+
 export function usePlaybackResolution(
 	player: RefObject<VideoPlaybackRef | null>,
 	playing: boolean,
 	source: string | null,
+	setting: PlaybackResolutionSetting = "auto",
 ) {
 	const [automatic, setAutomatic] = useState(1);
 	useEffect(() => {
 		setAutomatic(1);
-		if (!playing || !source) return;
+		if (setting !== "auto" || !playing || !source) return;
 		const ticker = player.current?.app?.ticker;
 		if (!ticker) return;
 		const monitor = createResolutionMonitor();
@@ -71,6 +83,6 @@ export function usePlaybackResolution(
 		return () => {
 			ticker.remove(sample);
 		};
-	}, [player, playing, source]);
-	return automatic;
+	}, [player, playing, source, setting]);
+	return resolvePlaybackResolutionScale(setting, automatic, playing);
 }

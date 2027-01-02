@@ -51,6 +51,7 @@ import { useAutomaticPreviewProxy } from "../hooks/useAutomaticPreviewProxy";
 import type { useEditorPlaybackControls } from "../hooks/useEditorPlaybackControls";
 import { type ProxySourceId, useEditorPreviewProxy } from "../hooks/useEditorPreviewProxy";
 import { usePlaybackResolution } from "../hooks/usePlaybackResolution";
+import type { PlaybackResolutionSetting } from "../hooks/usePlaybackResolution";
 import { useProxySourceDetails } from "../hooks/useProxySourceDetails";
 import type { useTimelineProjection } from "../hooks/useTimelineProjection";
 import type { useZoomRegionCommands } from "../hooks/useZoomRegionCommands";
@@ -69,6 +70,7 @@ import { AnnotationToolbar } from "./AnnotationToolbar";
 import { AspectRatioPicker } from "./AspectRatioPicker";
 import { EditorVideoPreview } from "./EditorVideoPreview";
 import { InlineCropEditor } from "./InlineCropEditor";
+import { PlaybackQualityControl } from "./PlaybackQualityControl";
 import { PreviewProxyControl } from "./PreviewProxyControl";
 import { TimelineZoomSlider } from "./TimelineZoomSlider";
 
@@ -177,10 +179,12 @@ export function EditorPreviewPanel(props: Props) {
 			? fromFileUrl(appearance.webcam.sourcePath)
 			: null;
 	const proxy = useEditorPreviewProxy(screenPath, webcamPath);
+	const [playbackQuality, setPlaybackQuality] = useState<PlaybackResolutionSetting>("auto");
 	const playbackScale = usePlaybackResolution(
 		videoPlaybackRef,
 		isPlaying && !isCropping,
 		proxy.screen?.url ?? videoPath,
+		playbackQuality,
 	);
 	const [proxyMenuOpen, setProxyMenuOpen] = useState(false);
 	const screenDuration = proxy.original?.duration ?? videoPlaybackRef.current?.video?.duration;
@@ -403,7 +407,13 @@ export function EditorPreviewPanel(props: Props) {
 								{t("settings.sections.crop", "Crop")}
 							</span>
 						</Button>
-						{import.meta.env.DEV && proxy.available && (
+						<PlaybackQualityControl
+							value={playbackQuality}
+							effectiveScale={playbackScale}
+							disabled={!videoPath || isCropping}
+							onChange={setPlaybackQuality}
+						/>
+						{proxy.available && (
 							<PreviewProxyControl
 								ready={proxy.ready}
 								active={proxy.active}
