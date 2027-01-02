@@ -3,13 +3,24 @@ import blackFrameUrl from "@/assets/device-frames/iphone-16-pro-black-titanium.p
 import silverFrameUrl from "@/assets/device-frames/iphone-16-pro-white-titanium.png";
 import {
 	type DeviceFrame,
-	type DeviceFrameRect,
 	type DeviceFrameOrientation,
-	drawDeviceFrameLetterbox,
+	type DeviceFrameRect,
+	drawDeviceFrameBackdrop,
 	getDeviceFrameGeometry,
 	hasDeviceFrame,
 	IPHONE_FRAME,
 } from "./deviceFrame";
+
+export class DeviceFrameBackdrop extends Graphics {
+	layout(
+		frame: DeviceFrame | undefined,
+		content: DeviceFrameRect,
+		orientation?: DeviceFrameOrientation,
+		stageSize?: { width: number; height: number },
+	) {
+		this.visible = drawDeviceFrameBackdrop(this, frame, content, orientation, stageSize);
+	}
+}
 
 export async function loadDeviceFrameTexture(frame: DeviceFrame): Promise<Texture> {
 	const image = new Image();
@@ -38,7 +49,6 @@ export async function loadDeviceFrameTexture(frame: DeviceFrame): Promise<Textur
 
 /** Owns its decoded texture; late loads cannot reattach after a style change or teardown. */
 export class DeviceFrameOverlay extends Container {
-	private readonly letterbox = new Graphics();
 	private readonly photo = new Sprite(Texture.EMPTY);
 	private ownedTexture: Texture | null = null;
 	private loadedFrame: DeviceFrame = "none";
@@ -48,7 +58,7 @@ export class DeviceFrameOverlay extends Container {
 
 	constructor(private readonly loadTexture = loadDeviceFrameTexture) {
 		super();
-		this.addChild(this.letterbox, this.photo);
+		this.addChild(this.photo);
 		this.visible = false;
 	}
 
@@ -90,7 +100,6 @@ export class DeviceFrameOverlay extends Container {
 	) {
 		const geometry = getDeviceFrameGeometry(frame, content, orientation);
 		this.visible = !!geometry && frame === this.loadedFrame && !!this.ownedTexture;
-		drawDeviceFrameLetterbox(this.letterbox, frame, content, orientation);
 		if (!geometry) return;
 		const { bounds, scale, portrait } = geometry;
 		this.photo.scale.set(scale);

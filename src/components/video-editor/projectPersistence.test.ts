@@ -5,6 +5,17 @@ it("preserves saved iPhone frames and keeps older projects unframed", () => {
 	}
 	expect(normalizeProjectEditor({}).deviceFrame).toBe("none");
 	expect(normalizeProjectEditor({ deviceFrame: "unknown" } as never).deviceFrame).toBe("none");
+	for (const deviceFrameOrientation of ["auto", "portrait", "landscape"] as const) {
+		const saved = JSON.parse(
+			JSON.stringify(normalizeProjectEditor({ deviceFrameOrientation })),
+		);
+		expect(normalizeProjectEditor(saved).deviceFrameOrientation).toBe(deviceFrameOrientation);
+	}
+	expect(normalizeProjectEditor({}).deviceFrameOrientation).toBe("auto");
+	expect(
+		normalizeProjectEditor({ deviceFrameOrientation: "sideways" } as never)
+			.deviceFrameOrientation,
+	).toBe("auto");
 });
 
 import { afterEach, describe, expect, it, vi } from "vitest";

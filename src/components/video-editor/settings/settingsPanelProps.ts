@@ -128,7 +128,11 @@ export interface SettingsPanelProps {
 	onCursorIdleHideChange?: (settings: CursorIdleHideSettings) => void;
 	onCursorSwayChange?: (amount: number) => void;
 	deviceFrame?: import("../deviceFrame").DeviceFrame;
+	deviceFrameOrientation?: import("../deviceFrame").DeviceFrameOrientationSetting;
 	onDeviceFrameChange?: (frame: import("../deviceFrame").DeviceFrame) => void;
+	onDeviceFrameOrientationChange?: (
+		orientation: import("../deviceFrame").DeviceFrameOrientationSetting,
+	) => void;
 	cursorZoomScaling?: number;
 	onCursorZoomScalingChange?: (amount: number) => void;
 	borderRadius?: number;

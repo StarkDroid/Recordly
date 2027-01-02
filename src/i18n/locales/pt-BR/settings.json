@@ -698,6 +698,10 @@
 	"deviceFrame": {
 		"loadError": "Não foi possível carregar a moldura do iPhone. Escolha “Nenhuma” ou tente novamente.",
 		"title": "Moldura do dispositivo",
+		"orientation": "Orientação",
+		"orientationAuto": "Automático",
+		"orientationPortrait": "Retrato",
+		"orientationLandscape": "Paisagem",
 		"none": {
 			"name": "Nenhuma",
 			"label": "Sem moldura de dispositivo"

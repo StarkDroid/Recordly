@@ -68,7 +68,9 @@ export function createCameraSampler() {
 					...options,
 					timeMs,
 					cursorFollowCamera,
-					lockCursorToCenter: options.stageSize.height > options.stageSize.width,
+					lockCursorToCenter:
+						options.lockCursorToCenter ??
+						options.stageSize.height > options.stageSize.width,
 				});
 				const cursorPosition = interpolateCursorPosition(
 					options.cursorTelemetry ?? [],

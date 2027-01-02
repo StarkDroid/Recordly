@@ -8,14 +8,16 @@ import { DEFAULT_WINDOW_PADDING } from "@/components/video-editor/types";
 import { isZeroPadding } from "@/components/video-editor/videoPlayback/layoutUtils";
 import { type AspectRatio } from "@/utils/aspectRatioUtils";
 
-import type { DeviceFrame } from "../deviceFrame";
+import type { DeviceFrame, DeviceFrameOrientationSetting } from "../deviceFrame";
 import type { ResolvedSettingsPanelProps } from "./settingsPanelDefaults";
 
 export const frameSettingsKeys = [
 	"onBackgroundBlurChange",
 	"onShadowChange",
 	"deviceFrame",
+	"deviceFrameOrientation",
 	"onDeviceFrameChange",
+	"onDeviceFrameOrientationChange",
 	"onBorderRadiusChange",
 	"defaultBorderRadius",
 	"padding",
@@ -35,7 +37,9 @@ export function useFrameSettings(
 		onBackgroundBlurChange,
 		onShadowChange,
 		deviceFrame = "none",
+		deviceFrameOrientation = "auto",
 		onDeviceFrameChange,
+		onDeviceFrameOrientationChange,
 		onBorderRadiusChange,
 		defaultBorderRadius,
 		padding,
@@ -49,6 +53,7 @@ export function useFrameSettings(
 		aspectRatio: AspectRatio;
 		padding: Padding;
 		deviceFrame: DeviceFrame;
+		deviceFrameOrientation: DeviceFrameOrientationSetting;
 	} | null>(null);
 	const handleRemoveBackgroundToggle = (checked: boolean) => {
 		if (checked) {
@@ -56,6 +61,7 @@ export function useFrameSettings(
 				aspectRatio,
 				padding,
 				deviceFrame,
+				deviceFrameOrientation,
 			};
 			onDeviceFrameChange?.("none");
 			onAspectRatioChange?.("native");
@@ -66,6 +72,7 @@ export function useFrameSettings(
 		const previousState = removeBackgroundStateRef.current;
 		if (previousState) {
 			onDeviceFrameChange?.(previousState.deviceFrame);
+			onDeviceFrameOrientationChange?.(previousState.deviceFrameOrientation);
 			onAspectRatioChange?.(previousState.aspectRatio);
 			onPaddingChange?.(previousState.padding);
 			removeBackgroundStateRef.current = null;
@@ -121,6 +128,7 @@ export function useFrameSettings(
 		onBackgroundBlurChange?.(DEFAULT_EDITOR_PREFERENCES.backgroundBlur);
 		onShadowChange?.(DEFAULT_EDITOR_PREFERENCES.shadowIntensity);
 		onDeviceFrameChange?.("none");
+		onDeviceFrameOrientationChange?.(DEFAULT_EDITOR_PREFERENCES.deviceFrameOrientation);
 		onBorderRadiusChange?.(defaultBorderRadius);
 		onAspectRatioChange?.(DEFAULT_EDITOR_PREFERENCES.aspectRatio);
 		onPaddingChange?.({ ...defaultPadding });

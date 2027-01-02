@@ -1,4 +1,5 @@
 import { Container, Sprite, Texture } from "pixi.js";
+import { hasDeviceFrame } from "@/components/video-editor/deviceFrame";
 import { getSceneEffectMetrics } from "@/components/video-editor/videoPlayback/sceneEffects";
 import { drawSquircleOnCanvas } from "@/lib/geometry/squircle";
 import type { FrameRenderContext } from "./modernFrameRenderer";
@@ -292,7 +293,12 @@ export class FrameShadows {
 			return;
 		}
 
-		const visible = !this.isVideoShadowOccluded(this.videoShadowLayout, transform);
+		const visible = !this.isVideoShadowOccluded(
+			this.videoShadowLayout,
+			hasDeviceFrame(this.context.config.deviceFrame)
+				? { appliedScale: 1, x: 0, y: 0 }
+				: transform,
+		);
 		if (visible && this.pendingShadowRasterization) {
 			this.pendingShadowRasterization = false;
 			const shadowStrength = getVideoShadowStrength(this.context.config.shadowIntensity);

@@ -203,7 +203,9 @@ export function SettingsPanel(input: SettingsPanelProps) {
 			{backgroundSettingsContent}
 			<DeviceFramePicker
 				value={props.deviceFrame ?? "none"}
+				orientation={props.deviceFrameOrientation ?? "auto"}
 				onChange={(value) => props.onDeviceFrameChange?.(value)}
+				onOrientationChange={(value) => props.onDeviceFrameOrientationChange?.(value)}
 			/>
 			<FrameSettings {...pickSettingsProps(props, frameSettingsKeysForView)} frame={frame} />
 			{advanced && (

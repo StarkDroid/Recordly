@@ -698,6 +698,10 @@
 	"deviceFrame": {
 		"loadError": "Impossibile caricare la cornice dell’iPhone. Scegli «Nessuna» o riprova.",
 		"title": "Cornice del dispositivo",
+		"orientation": "Orientamento",
+		"orientationAuto": "Auto",
+		"orientationPortrait": "Verticale",
+		"orientationLandscape": "Orizzontale",
 		"none": {
 			"name": "Nessuna",
 			"label": "Nessuna cornice del dispositivo"

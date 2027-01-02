@@ -211,6 +211,7 @@ function VideoEditorContent({
 		videoPlaybackRef,
 		currentTime,
 		effectiveShowCursor,
+		aspectRatio,
 	});
 	const handleShowCursorChange = useCallback((nextShowCursor: boolean) => {
 		setSessionShowCursorOverride(null);

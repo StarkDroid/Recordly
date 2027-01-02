@@ -359,6 +359,7 @@ export async function prepareExportAttempt(
 		cropRegion: session.config.cropRegion,
 		webcam: session.config.webcam,
 		deviceFrame: session.config.deviceFrame,
+		deviceFrameOrientation: session.config.deviceFrameOrientation,
 		webcamUrl: session.config.webcamUrl,
 		videoWidth: videoInfo.width,
 		videoHeight: videoInfo.height,

@@ -62,6 +62,7 @@ export interface ProjectEditorState {
 	cursorSway: number;
 	cursorZoomScaling: number;
 	deviceFrame: import("./deviceFrame").DeviceFrame;
+	deviceFrameOrientation: import("./deviceFrame").DeviceFrameOrientationSetting;
 	borderRadius: number;
 	padding: Padding;
 	/** Content position nudge in percent of the frame (-50..50). */

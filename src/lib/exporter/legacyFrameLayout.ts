@@ -1,4 +1,7 @@
-import { DeviceFrameOverlay } from "@/components/video-editor/deviceFrameOverlay";
+import {
+	hasDeviceFrame,
+	resolveDeviceFrameOrientation,
+} from "@/components/video-editor/deviceFrame";
 import { computeCameraTransform } from "@/components/video-editor/videoPlayback/cameraTransform";
 import { interpolateCursorPosition } from "@/components/video-editor/videoPlayback/cursorPosition";
 import { projectCursorPositionToViewport } from "@/components/video-editor/videoPlayback/cursorViewport";
@@ -26,6 +29,8 @@ export function updateLayout(
 		| "config"
 		| "layoutCache"
 		| "cameraContainer"
+		| "deviceFrameOverlay"
+		| "deviceFrameBackdrop"
 	>,
 ): void {
 	if (!context.app || !context.videoSprite || !context.maskGraphics || !context.videoContainer)
@@ -41,12 +46,17 @@ export function updateLayout(
 		videoHeight,
 	} = context.config;
 
+	const orientation = resolveDeviceFrameOrientation(
+		context.config.deviceFrameOrientation,
+		width / height,
+	);
 	const layout = computePaddedLayout({
 		width,
 		height,
 		padding,
 		frameInsets: null,
 		deviceFrame: context.config.deviceFrame,
+		orientation,
 		cropRegion,
 		videoWidth,
 		videoHeight,
@@ -55,8 +65,6 @@ export function updateLayout(
 		contentOffsetX: context.config.contentOffsetX,
 		contentOffsetY: context.config.contentOffsetY,
 	});
-
-	const orientation = videoWidth <= videoHeight ? "portrait" : "landscape";
 	applyVideoContentLayout({
 		layout,
 		videoSprite: context.videoSprite,
@@ -78,9 +86,11 @@ export function updateLayout(
 			width: layout.croppedDisplayWidth,
 			height: layout.croppedDisplayHeight,
 		};
-		context.cameraContainer?.children
-			.find((child): child is DeviceFrameOverlay => child instanceof DeviceFrameOverlay)
-			?.layout(deviceFrame, rect, orientation);
+		context.deviceFrameBackdrop?.layout(deviceFrame, rect, orientation, {
+			width,
+			height,
+		});
+		context.deviceFrameOverlay?.layout(deviceFrame, rect, orientation);
 	}
 
 	// Cache layout info
@@ -119,6 +129,7 @@ export function updateAnimationState(
 	cursorTimeMs: number = timeMs,
 ): number {
 	if (!context.cameraContainer || !context.layoutCache) return 0;
+	const deviceFrameActive = hasDeviceFrame(context.config.deviceFrame);
 
 	const target = resolveSceneZoomTarget({
 		zoomRegions: context.config.zoomRegions,
@@ -136,19 +147,22 @@ export function updateAnimationState(
 		stageSize: context.layoutCache.stageSize,
 		baseMask: context.layoutCache.maskRect,
 		lockCursorToCenter:
+			!deviceFrameActive &&
 			context.layoutCache.stageSize.height > context.layoutCache.stageSize.width,
-		coverFollowScale: isWebcamCursorFollowEnabled(context.config.webcam, {
-			width: context.layoutCache.stageSize.width,
-			height: context.layoutCache.stageSize.height,
-		})
-			? getSplitFollowScale({
-					stageWidth: context.layoutCache.stageSize.width,
-					stageHeight: context.layoutCache.stageSize.height,
-					splitBandFrac: getWebcamSplitBandFrac(context.config.webcam) ?? 0,
-					videoWidth: context.layoutCache.videoSize.width,
-					videoHeight: context.layoutCache.videoSize.height,
-				})
-			: undefined,
+		coverFollowScale:
+			!deviceFrameActive &&
+			isWebcamCursorFollowEnabled(context.config.webcam, {
+				width: context.layoutCache.stageSize.width,
+				height: context.layoutCache.stageSize.height,
+			})
+				? getSplitFollowScale({
+						stageWidth: context.layoutCache.stageSize.width,
+						stageHeight: context.layoutCache.stageSize.height,
+						splitBandFrac: getWebcamSplitBandFrac(context.config.webcam) ?? 0,
+						videoWidth: context.layoutCache.videoSize.width,
+						videoHeight: context.layoutCache.videoSize.height,
+					})
+				: undefined,
 	});
 
 	const state = context.animationState;
@@ -186,15 +200,17 @@ export function updateAnimationState(
 			projectedCursor && projectedCursor.visible
 				? { cx: projectedCursor.cx, cy: projectedCursor.cy }
 				: null,
-		center: getWebcamCoverFit(context.config.webcam, {
-			width: context.layoutCache.stageSize.width,
-			height: context.layoutCache.stageSize.height,
-		})
-			? {
-					x: context.layoutCache.maskRect.x + context.layoutCache.maskRect.width / 2,
-					y: context.layoutCache.maskRect.y + context.layoutCache.maskRect.height / 2,
-				}
-			: undefined,
+		center:
+			!deviceFrameActive &&
+			getWebcamCoverFit(context.config.webcam, {
+				width: context.layoutCache.stageSize.width,
+				height: context.layoutCache.stageSize.height,
+			})
+				? {
+						x: context.layoutCache.maskRect.x + context.layoutCache.maskRect.width / 2,
+						y: context.layoutCache.maskRect.y + context.layoutCache.maskRect.height / 2,
+					}
+				: undefined,
 		tuning: {
 			stiffnessMultiplier: context.config.cameraSpringStiffnessMultiplier,
 			dampingMultiplier: context.config.cameraSpringDampingMultiplier,

@@ -698,6 +698,10 @@
 	"deviceFrame": {
 		"loadError": "Het iPhone-kader kon niet worden geladen. Kies ‘Geen’ of probeer het opnieuw.",
 		"title": "Apparaatkader",
+		"orientation": "Oriëntatie",
+		"orientationAuto": "Automatisch",
+		"orientationPortrait": "Staand",
+		"orientationLandscape": "Liggend",
 		"none": {
 			"name": "Geen",
 			"label": "Geen apparaatkader"

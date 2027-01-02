@@ -698,6 +698,10 @@
 	"deviceFrame": {
 		"loadError": "无法加载 iPhone 边框。请选择“无”或重试。",
 		"title": "设备边框",
+		"orientation": "方向",
+		"orientationAuto": "自动",
+		"orientationPortrait": "竖屏",
+		"orientationLandscape": "横屏",
 		"none": {
 			"name": "无",
 			"label": "无设备边框"

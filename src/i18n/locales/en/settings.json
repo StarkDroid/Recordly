@@ -698,6 +698,10 @@
 	"deviceFrame": {
 		"loadError": "The iPhone frame couldn't be loaded. Choose None or try again.",
 		"title": "Device frame",
+		"orientation": "Orientation",
+		"orientationAuto": "Auto",
+		"orientationPortrait": "Portrait",
+		"orientationLandscape": "Landscape",
 		"none": {
 			"name": "None",
 			"label": "No device frame"

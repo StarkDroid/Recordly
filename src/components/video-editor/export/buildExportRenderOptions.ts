@@ -52,6 +52,7 @@ export function buildExportRenderOptions({
 		zoomOutEasing: appearance.zoomOutEasing,
 		connectedZoomEasing: appearance.connectedZoomEasing,
 		deviceFrame: appearance.deviceFrame,
+		deviceFrameOrientation: appearance.deviceFrameOrientation,
 		borderRadius: appearance.borderRadius,
 		padding: appearance.padding,
 		contentOffsetX: appearance.contentOffsetX,

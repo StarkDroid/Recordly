@@ -5,6 +5,7 @@ import { ChatWarning, Cloud, GearSix, House, Plus } from "@/components/ui/icons"
 import { SlidingHighlight } from "@/components/ui/sliding-highlight";
 import { useI18n as useUiLocale } from "@/contexts/I18nContext";
 import { LOCAL_MODE } from "@/lib/localMode";
+import { AppVersionLabel } from "./AppVersionLabel";
 import { FolderRow } from "./FolderRow";
 import { SidebarCards } from "./SidebarCards";
 
@@ -173,6 +174,7 @@ export function DashboardSidebar({
 						{uiText("ui.settings")}
 					</Button>
 				</div>
+				<AppVersionLabel className="shrink-0 pt-3" />
 			</aside>
 			{!LOCAL_MODE && (
 				<FeedbackDialog

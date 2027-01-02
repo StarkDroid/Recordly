@@ -698,6 +698,10 @@
 	"deviceFrame": {
 		"loadError": "Не удалось загрузить рамку iPhone. Выберите «Без рамки» или повторите попытку.",
 		"title": "Рамка устройства",
+		"orientation": "Ориентация",
+		"orientationAuto": "Авто",
+		"orientationPortrait": "Портретная",
+		"orientationLandscape": "Альбомная",
 		"none": {
 			"name": "Без рамки",
 			"label": "Без рамки устройства"

@@ -3,8 +3,10 @@ import { PROJECT_THUMBNAIL_FRAME } from "@/lib/projectThumbnail";
 import { captureProjectThumbnailCanvas } from "@/lib/projectThumbnailCanvas";
 import type { ProjectPreviewData } from "@/types/projectPreview";
 
+import { resolveDeviceFrameOrientation } from "../deviceFrame";
 import { normalizeProjectEditor } from "../projectPersistence";
 import { type CursorTelemetryPoint, getClipSourceStartMs, sortClipRegions } from "../types";
+import { getAspectRatioValue } from "@/utils/aspectRatioUtils";
 
 import type { GeneratedProjectThumbnail } from "./projectThumbnailCache";
 
@@ -94,6 +96,13 @@ export async function generateProjectThumbnail(
 				const renderSize = PROJECT_THUMBNAIL_FRAME;
 				renderer = new FrameRenderer({
 					...editor,
+					deviceFrameOrientation: resolveDeviceFrameOrientation(
+						editor.deviceFrameOrientation,
+						getAspectRatioValue(
+							editor.aspectRatio,
+							video.videoWidth / video.videoHeight,
+						),
+					),
 					cursorTelemetry,
 					timelineEffects: true,
 					preferMediaElementSampling: true,

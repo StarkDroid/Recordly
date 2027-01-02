@@ -1,12 +1,71 @@
 import { Graphics } from "pixi.js";
 import { describe, expect, it } from "vitest";
 import {
+	drawDeviceFrameBackdrop,
 	drawDeviceFrameLetterbox,
 	drawVideoScreenMask,
 	getDeviceFrameGeometry,
 	getDeviceFrameInsets,
+	normalizeDeviceFrameOrientation,
+	resolveDeviceFrameOrientation,
 } from "./deviceFrame";
 import { computePaddedLayout } from "./videoPlayback/layoutUtils";
+
+describe("device frame orientation", () => {
+	it("defaults to the chosen frame ratio and accepts a manual override", () => {
+		expect(resolveDeviceFrameOrientation("auto", 9 / 16)).toBe("portrait");
+		expect(resolveDeviceFrameOrientation("auto", 1)).toBe("landscape");
+		expect(resolveDeviceFrameOrientation("auto", 16 / 9)).toBe("landscape");
+		expect(resolveDeviceFrameOrientation("landscape", 9 / 16)).toBe("landscape");
+		expect(resolveDeviceFrameOrientation("portrait", 16 / 9)).toBe("portrait");
+		expect(normalizeDeviceFrameOrientation("portrait")).toBe("portrait");
+		expect(normalizeDeviceFrameOrientation("invalid")).toBe("auto");
+	});
+
+	it("uses the resolved orientation for the frame layout and mask", () => {
+		const landscapeVideo = {
+			width: 1080,
+			height: 1920,
+			padding: 0,
+			videoWidth: 1920,
+			videoHeight: 1080,
+			cropRegion: { x: 0, y: 0, width: 1, height: 1 },
+			deviceFrame: "iphone-black" as const,
+		};
+		const portraitLayout = computePaddedLayout({
+			...landscapeVideo,
+			orientation: "portrait",
+		});
+		const landscapeLayout = computePaddedLayout({
+			...landscapeVideo,
+			orientation: "landscape",
+		});
+		const portraitGeometry = getDeviceFrameGeometry(
+			"iphone-black",
+			{
+				x: portraitLayout.centerOffsetX,
+				y: portraitLayout.centerOffsetY,
+				width: portraitLayout.croppedDisplayWidth,
+				height: portraitLayout.croppedDisplayHeight,
+			},
+			"portrait",
+		)!;
+		const landscapeGeometry = getDeviceFrameGeometry(
+			"iphone-black",
+			{
+				x: landscapeLayout.centerOffsetX,
+				y: landscapeLayout.centerOffsetY,
+				width: landscapeLayout.croppedDisplayWidth,
+				height: landscapeLayout.croppedDisplayHeight,
+			},
+			"landscape",
+		)!;
+		expect(portraitGeometry.portrait).toBe(true);
+		expect(portraitGeometry.bounds.height).toBeGreaterThan(portraitGeometry.bounds.width);
+		expect(landscapeGeometry.portrait).toBe(false);
+		expect(landscapeGeometry.bounds.width).toBeGreaterThan(landscapeGeometry.bounds.height);
+	});
+});
 
 describe("photographic device frame composition", () => {
 	it.each([
@@ -113,6 +172,70 @@ describe("photographic device frame composition", () => {
 		expect(mask.context.containsPoint({ x: 24, y: 23 })).toBe(false);
 		expect(mask.context.containsPoint({ x: 23, y: 460 })).toBe(false);
 		mask.destroy();
+	});
+
+	it.each([
+		{ width: 1080, height: 1920, orientation: "portrait" as const },
+		{ width: 1920, height: 1080, orientation: "landscape" as const },
+	])(
+		"keeps the entire $orientation device frame inside a $width x $height frame at zero padding",
+		({ width, height, orientation }) => {
+			const layout = computePaddedLayout({
+				width,
+				height,
+				padding: 0,
+				videoWidth: 1920,
+				videoHeight: 1080,
+				cropRegion: { x: 0, y: 0, width: 1, height: 1 },
+				deviceFrame: "iphone-black",
+				orientation,
+				// Vertical frames normally cover-fit the screen; a device frame must
+				// still contain the complete photograph instead of cropping it.
+				coverFit: width < height,
+			});
+			const geometry = getDeviceFrameGeometry(
+				"iphone-black",
+				{
+					x: layout.centerOffsetX,
+					y: layout.centerOffsetY,
+					width: layout.croppedDisplayWidth,
+					height: layout.croppedDisplayHeight,
+				},
+				orientation,
+			)!;
+			expect(geometry.bounds.x).toBeGreaterThanOrEqual(-0.0001);
+			expect(geometry.bounds.y).toBeGreaterThanOrEqual(-0.0001);
+			expect(geometry.bounds.x + geometry.bounds.width).toBeLessThanOrEqual(width + 0.0001);
+			expect(geometry.bounds.y + geometry.bounds.height).toBeLessThanOrEqual(height + 0.0001);
+			if (width < height) expect(geometry.bounds.height).toBeCloseTo(height, 1);
+			else expect(geometry.bounds.width).toBeCloseTo(width, 1);
+		},
+	);
+
+	it("fills a vertical stage behind the frame and keeps horizontal backgrounds clear", () => {
+		const portrait = new Graphics();
+		const landscape = new Graphics();
+		const content = { x: 0, y: 0, width: 300, height: 168 };
+		expect(
+			drawDeviceFrameBackdrop(
+				portrait,
+				"iphone-black",
+				content,
+				"portrait",
+				{ width: 336, height: 597 },
+			),
+		).toBe(true);
+		expect(portrait.context.containsPoint({ x: 1, y: 1 })).toBe(true);
+		drawDeviceFrameBackdrop(
+			landscape,
+			"iphone-black",
+			{ x: 200, y: 100, width: 300, height: 168 },
+			"landscape",
+			{ width: 1012, height: 570 },
+		);
+		expect(landscape.context.containsPoint({ x: 1, y: 1 })).toBe(false);
+		portrait.destroy();
+		landscape.destroy();
 	});
 
 	it("leaves None geometry unchanged", () => {

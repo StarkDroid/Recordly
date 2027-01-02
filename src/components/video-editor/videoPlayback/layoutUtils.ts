@@ -4,8 +4,11 @@ import { PADDING_SCALE_FACTOR } from "@/lib/paddingScale";
 import {
 	type DeviceFrame,
 	type DeviceFrameOrientation,
+	type DeviceFrameOrientationSetting,
 	drawVideoScreenMask,
 	getDeviceFrameInsets,
+	hasDeviceFrame,
+	resolveDeviceFrameOrientation,
 } from "../deviceFrame";
 import { ADVANCED_VERTICAL_PADDING_MAX, type CropRegion, type Padding } from "../types";
 
@@ -93,6 +96,8 @@ export function computePaddedLayout(params: {
 	padding: Padding | number;
 	frameInsets?: { top: number; right: number; bottom: number; left: number } | null;
 	deviceFrame?: DeviceFrame;
+	/** Physical frame orientation chosen by the project or manual override. */
+	orientation?: DeviceFrameOrientation;
 	cropRegion: CropRegion;
 	videoWidth: number;
 	videoHeight: number;
@@ -110,6 +115,8 @@ export function computePaddedLayout(params: {
 		height,
 		padding,
 		frameInsets,
+		deviceFrame,
+		orientation,
 		cropRegion,
 		videoWidth,
 		videoHeight,
@@ -159,10 +166,10 @@ export function computePaddedLayout(params: {
 	const insets =
 		frameInsets ??
 		getDeviceFrameInsets(
-			params.deviceFrame,
+			deviceFrame,
 			croppedVideoWidth,
 			croppedVideoHeight,
-			videoWidth <= videoHeight ? "portrait" : "landscape",
+			orientation ?? (videoWidth <= videoHeight ? "portrait" : "landscape"),
 		);
 	const screenFracW = insets ? 1 - insets.left - insets.right : 1;
 	const screenFracH = insets ? 1 - insets.top - insets.bottom : 1;
@@ -170,16 +177,17 @@ export function computePaddedLayout(params: {
 	const fullFrameVideoW = croppedVideoWidth / screenFracW;
 	const fullFrameVideoH = croppedVideoHeight / screenFracH;
 
-	const scale =
-		splitFrac || coverFit
-			? Math.max(
-					fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
-					fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
-				)
-			: Math.min(
-					fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
-					fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
-				);
+	const deviceFrameActive = hasDeviceFrame(deviceFrame);
+	const cover = !deviceFrameActive && Boolean(splitFrac || coverFit);
+	const scale = cover
+		? Math.max(
+				fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
+				fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
+			)
+		: Math.min(
+				fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
+				fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
+			);
 
 	const fullVideoDisplayWidth = videoWidth * scale;
 	const fullVideoDisplayHeight = videoHeight * scale;
@@ -263,9 +271,11 @@ interface LayoutParams {
 	/** Container whose filter area should track the drawn content mask. */
 	filterAreaTarget?: { filterArea?: Rectangle } | null;
 	deviceFrame?: DeviceFrame;
+	deviceFrameOrientation?: DeviceFrameOrientationSetting;
 }
 
 interface LayoutResult {
+	orientation: DeviceFrameOrientation;
 	stageSize: { width: number; height: number };
 	videoSize: { width: number; height: number };
 	baseScale: number;
@@ -365,6 +375,7 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		contentOffsetY,
 		filterAreaTarget,
 		deviceFrame,
+		deviceFrameOrientation,
 	} = params;
 
 	const videoWidth = lockedVideoDimensions?.width || videoElement.videoWidth;
@@ -386,12 +397,14 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 	app.canvas.style.height = "100%";
 
 	const crop = cropRegion || { x: 0, y: 0, width: 1, height: 1 };
+	const orientation = resolveDeviceFrameOrientation(deviceFrameOrientation, width / height);
 	const layout = computePaddedLayout({
 		width,
 		height,
 		padding,
 		frameInsets,
 		deviceFrame,
+		orientation,
 		cropRegion: crop,
 		videoWidth,
 		videoHeight,
@@ -409,10 +422,11 @@ export function layoutVideoContent(params: LayoutParams): LayoutResult | null {
 		borderRadius,
 		stageSize: { width, height },
 		deviceFrame,
-		orientation: videoWidth <= videoHeight ? "portrait" : "landscape",
+		orientation,
 	});
 
 	return {
+		orientation,
 		stageSize: { width, height },
 		videoSize: { width: videoWidth * crop.width, height: videoHeight * crop.height },
 		baseScale: layout.scale,

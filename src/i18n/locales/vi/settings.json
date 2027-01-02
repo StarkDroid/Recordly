@@ -698,6 +698,10 @@
 	"deviceFrame": {
 		"loadError": "Không thể tải khung iPhone. Chọn Không có hoặc thử lại.",
 		"title": "Khung thiết bị",
+		"orientation": "Hướng",
+		"orientationAuto": "Tự động",
+		"orientationPortrait": "Dọc",
+		"orientationLandscape": "Ngang",
 		"none": {
 			"name": "Không có",
 			"label": "Không dùng khung thiết bị"

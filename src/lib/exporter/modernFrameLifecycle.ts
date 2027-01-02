@@ -48,6 +48,8 @@ export function destroyFrameRenderer(context: FrameRenderContext): void {
 	context.scene.app = null;
 	context.scene.backgroundContainer = null;
 	context.scene.cameraContainer = null;
+	context.scene.deviceFrameOverlay = null;
+	context.scene.deviceFrameBackdrop = null;
 	context.scene.videoEffectsContainer = null;
 	context.scene.videoContainer = null;
 	context.scene.cursorContainer = null;

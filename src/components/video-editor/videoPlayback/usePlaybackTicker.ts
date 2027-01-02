@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { flushSync } from "react-dom";
 import { requiresClipTimelineRendering } from "@/lib/exporter/clipTimeline";
+import { hasDeviceFrame } from "../deviceFrame";
 import { type ZoomFocus } from "../types";
 import { computeCameraTransform, resolveCameraTargetFocus } from "./cameraTransform";
 import { type CursorFollowCameraState, createCursorFollowCameraState } from "./cursorFollowCamera";
@@ -80,6 +81,7 @@ export type usePlaybackTickerInput = Pick<
 	| "cursorOverlayRef"
 	| "showCursorRef"
 	| "updatePreviewTextureRef"
+	| "deviceFrame"
 >;
 export function usePlaybackTicker(input: usePlaybackTickerInput) {
 	const {
@@ -137,9 +139,12 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 		showCursorRef,
 		updatePreviewTextureRef,
 		previewRenderLoopRef,
+		deviceFrame,
 		isPlaying,
 		suspendRendering,
 	} = input;
+
+	const deviceFrameActive = hasDeviceFrame(deviceFrame);
 
 	useEffect(() => {
 		if (!pixiReady || !videoReady) return;
@@ -282,6 +287,7 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 				zoomClassicMode: zoomClassicModeRef.current,
 				cursorTelemetry: cursorTelemetryRef.current,
 				sourceCrop: baseMaskRef.current.sourceCrop,
+				lockCursorToCenter: portraitStage && !deviceFrameActive,
 			};
 			const pose = fixedCamera
 				? sampleCamera(
@@ -325,18 +331,18 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 					cursorFollowCamera,
 					stageSize: stageSizeRef.current,
 					baseMask: baseMaskRef.current,
-					lockCursorToCenter: portraitStage,
+					lockCursorToCenter: portraitStage && !deviceFrameActive,
 					coverFollowScale:
-						webcamFollowCursor || portraitStage
+						!deviceFrameActive && (webcamFollowCursor || portraitStage)
 							? getSplitFollowScale({
-								stageWidth: stageSizeRef.current.width,
-								stageHeight: stageSizeRef.current.height,
-								splitBandFrac:
-									webcamLayout === "split" ? webcamSplitHeight / 100 : 0,
-								videoWidth: videoSizeRef.current.width,
-								videoHeight: videoSizeRef.current.height,
-							})
-						: undefined,
+									stageWidth: stageSizeRef.current.width,
+									stageHeight: stageSizeRef.current.height,
+									splitBandFrac:
+										webcamLayout === "split" ? webcamSplitHeight / 100 : 0,
+									videoWidth: videoSizeRef.current.width,
+									videoHeight: videoSizeRef.current.height,
+								})
+							: undefined,
 				});
 
 			const target =
@@ -372,16 +378,17 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 								zoomProgress: previousTarget.progress,
 								focusX: previousFocus.cx,
 								focusY: previousFocus.cy,
-								center: webcamCoverFit
-									? {
-											x:
-												baseMaskRef.current.x +
-												baseMaskRef.current.width / 2,
-											y:
-												baseMaskRef.current.y +
-												baseMaskRef.current.height / 2,
-										}
-									: undefined,
+								center:
+									!deviceFrameActive && webcamCoverFit
+										? {
+												x:
+													baseMaskRef.current.x +
+													baseMaskRef.current.width / 2,
+												y:
+													baseMaskRef.current.y +
+													baseMaskRef.current.height / 2,
+											}
+										: undefined,
 							}),
 							deltaMs: frameSample.deltaMs,
 						}
@@ -409,12 +416,13 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 					deltaMs,
 					snap: motionMode === "snap",
 					zoomSmoothness: zoomSmoothnessRef.current,
-					center: webcamCoverFit || portraitStage
-						? {
-								x: baseMaskRef.current.x + baseMaskRef.current.width / 2,
-								y: baseMaskRef.current.y + baseMaskRef.current.height / 2,
-							}
-						: undefined,
+					center:
+						!deviceFrameActive && (webcamCoverFit || portraitStage)
+							? {
+									x: baseMaskRef.current.x + baseMaskRef.current.width / 2,
+									y: baseMaskRef.current.y + baseMaskRef.current.height / 2,
+								}
+							: undefined,
 					cursor: cursorViewport,
 					tuning: {
 						stiffnessMultiplier: cameraSpringStiffnessMultiplierRef.current,
@@ -543,6 +551,7 @@ export function usePlaybackTicker(input: usePlaybackTickerInput) {
 		showCursorRef,
 		updatePreviewTextureRef,
 		previewRenderLoopRef,
+		deviceFrameActive,
 	]);
 
 	useEffect(() => {

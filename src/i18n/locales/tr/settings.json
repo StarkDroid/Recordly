@@ -698,6 +698,10 @@
 	"deviceFrame": {
 		"loadError": "iPhone çerçevesi yüklenemedi. Yok seçeneğini belirleyin veya tekrar deneyin.",
 		"title": "Cihaz çerçevesi",
+		"orientation": "Yönlendirme",
+		"orientationAuto": "Otomatik",
+		"orientationPortrait": "Dikey",
+		"orientationLandscape": "Yatay",
 		"none": {
 			"name": "Yok",
 			"label": "Cihaz çerçevesi yok"

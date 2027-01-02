@@ -1,13 +1,10 @@
-import { DeviceFrameOverlay } from "@/components/video-editor/deviceFrameOverlay";
-import {
-	Application,
-	Container,
-	Graphics,
-	isWebGLSupported,
-	RendererType,
-	Sprite,
-} from "pixi.js";
+import { Application, Container, Graphics, isWebGLSupported, RendererType, Sprite } from "pixi.js";
 import { ensureCaptionFontLoaded } from "@/components/video-editor/captionFonts";
+import { hasDeviceFrame } from "@/components/video-editor/deviceFrame";
+import {
+	DeviceFrameBackdrop,
+	DeviceFrameOverlay,
+} from "@/components/video-editor/deviceFrameOverlay";
 import {
 	DEFAULT_CURSOR_CONFIG,
 	PixiCursorOverlay,
@@ -71,6 +68,9 @@ export class FrameScene {
 	videoTextureSource: MutableVideoTextureSource | null = null;
 
 	deviceFrameOverlay: DeviceFrameOverlay | null = null;
+
+	deviceFrameBackdrop: DeviceFrameBackdrop | null = null;
+
 	videoMaskGraphics: Graphics | null = null;
 
 	webcamMaskGraphics: Graphics | null = null;
@@ -134,21 +134,30 @@ export class FrameScene {
 		this.webcamRootContainer = new Container();
 		this.webcamContainer = new Container();
 
+		const deviceFrameActive = hasDeviceFrame(this.context.config.deviceFrame);
 		this.app.stage.addChild(this.backgroundContainer);
+		if (deviceFrameActive) {
+			this.deviceFrameBackdrop = new DeviceFrameBackdrop();
+			this.app.stage.addChild(this.deviceFrameBackdrop);
+			this.context.shadows.videoShadowLayers = this.context.shadows.createShadowLayers(
+				this.app.stage,
+				VIDEO_SHADOW_LAYER_PROFILES,
+			);
+		}
 		this.app.stage.addChild(this.cameraContainer);
+		if (deviceFrameActive) {
+			this.deviceFrameOverlay = new DeviceFrameOverlay();
+			this.app.stage.addChild(this.deviceFrameOverlay);
+			await this.deviceFrameOverlay.load(this.context.config.deviceFrame);
+		} else {
+			this.context.shadows.videoShadowLayers = this.context.shadows.createShadowLayers(
+				this.cameraContainer,
+				VIDEO_SHADOW_LAYER_PROFILES,
+			);
+		}
 		this.app.stage.addChild(this.overlayContainer);
 
-		this.context.shadows.videoShadowLayers = this.context.shadows.createShadowLayers(
-			this.cameraContainer,
-			VIDEO_SHADOW_LAYER_PROFILES,
-		);
-
 		this.cameraContainer.addChild(this.videoEffectsContainer);
-		if (this.context.config.deviceFrame && this.context.config.deviceFrame !== "none") {
-			this.deviceFrameOverlay = new DeviceFrameOverlay();
-			this.cameraContainer.addChild(this.deviceFrameOverlay);
-			await this.deviceFrameOverlay.load(this.context.config.deviceFrame);
-		}
 		this.cameraContainer.addChild(this.cursorContainer);
 		this.videoEffectsContainer.addChild(this.videoContainer);
 

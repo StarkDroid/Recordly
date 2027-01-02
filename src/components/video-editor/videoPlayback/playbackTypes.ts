@@ -85,6 +85,7 @@ export interface VideoPlaybackProps {
 	zoomOutEasing?: ZoomTransitionEasing;
 	connectedZoomEasing?: ZoomTransitionEasing;
 	deviceFrame?: import("../deviceFrame").DeviceFrame;
+	deviceFrameOrientation?: import("../deviceFrame").DeviceFrameOrientationSetting;
 	borderRadius?: number;
 	padding?: Padding | number;
 	/** Content position nudge in percent of the frame (-50..50). */

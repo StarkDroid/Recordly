@@ -60,6 +60,7 @@ export interface FrameRenderConfig extends Pick<ExportDiagnosticCallbacks, "onDi
 	cropRegion: CropRegion;
 	webcam?: WebcamOverlaySettings;
 	deviceFrame?: import("@/components/video-editor/deviceFrame").DeviceFrame;
+	deviceFrameOrientation?: import("@/components/video-editor/deviceFrame").DeviceFrameOrientationSetting;
 	webcamUrl?: string | null;
 	videoWidth: number;
 	videoHeight: number;
@@ -186,6 +187,12 @@ export interface LegacyFrameRendererContext {
 	sourceRedactionTextureActive: boolean;
 	app: Application | null;
 	cameraContainer: Container | null;
+	deviceFrameOverlay:
+		| import("@/components/video-editor/deviceFrameOverlay").DeviceFrameOverlay
+		| null;
+	deviceFrameBackdrop:
+		| import("@/components/video-editor/deviceFrameOverlay").DeviceFrameBackdrop
+		| null;
 	videoEffectsContainer: Container | null;
 	videoContainer: Container | null;
 	cursorContainer: Container | null;
