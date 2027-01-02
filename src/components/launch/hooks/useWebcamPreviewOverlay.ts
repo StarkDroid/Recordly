@@ -55,8 +55,6 @@ export function useWebcamPreviewOverlay({
 	);
 	const webcamPreviewRoundness = webcamPreviewSettings.roundness;
 	const webcamPreviewShape = webcamPreviewSettings.shape;
-	const webcamPreviewLayout = webcamPreviewSettings.layout ?? "overlay";
-	const webcamPreviewSize = webcamPreviewSettings.width ?? webcamPreviewSettings.size;
 	const updateWebcamPreviewSettings = useCallback(
 		(patch: Partial<typeof webcamPreviewSettings>) => {
 			saveEditorPreferences({ webcam: patch });
@@ -222,8 +220,6 @@ export function useWebcamPreviewOverlay({
 				: null),
 		webcamPreviewRoundness,
 		webcamPreviewShape,
-		webcamPreviewLayout,
-		webcamPreviewSize,
 		updateWebcamPreviewSettings,
 		showFloatingWebcamPreview,
 		setShowFloatingWebcamPreview,
