@@ -187,6 +187,12 @@ export interface LegacyFrameRendererContext {
 	sourceRedactionTextureActive: boolean;
 	app: Application | null;
 	cameraContainer: Container | null;
+	deviceFrameOverlay:
+		| import("@/components/video-editor/deviceFrameOverlay").DeviceFrameOverlay
+		| null;
+	deviceFrameBackdrop:
+		| import("@/components/video-editor/deviceFrameOverlay").DeviceFrameBackdrop
+		| null;
 	videoEffectsContainer: Container | null;
 	videoContainer: Container | null;
 	cursorContainer: Container | null;

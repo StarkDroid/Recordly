@@ -8,9 +8,7 @@ export type DeviceFrameRect = { x: number; y: number; width: number; height: num
 
 export const DEFAULT_DEVICE_FRAME_ORIENTATION: DeviceFrameOrientationSetting = "auto";
 
-export function normalizeDeviceFrameOrientation(
-	value: unknown,
-): DeviceFrameOrientationSetting {
+export function normalizeDeviceFrameOrientation(value: unknown): DeviceFrameOrientationSetting {
 	return value === "portrait" || value === "landscape" ? value : "auto";
 }
 
@@ -116,10 +114,9 @@ export function getDeviceFrameInsets(
 	return { left: horizontal, right: horizontal, top: vertical, bottom: vertical };
 }
 
-/** Clip the recording to both its crop and the physical screen's rounded aperture. */
-function screenIntersection(content: DeviceFrameRect, geometry: DeviceFrameGeometry) {
+function getScreenOutline(geometry: DeviceFrameGeometry) {
 	const { screen, screenRadius: r } = geometry;
-	let points = [
+	return [
 		{ x: screen.x + screen.width - r, y: screen.y + r, angle: -Math.PI / 2 },
 		{ x: screen.x + screen.width - r, y: screen.y + screen.height - r, angle: 0 },
 		{ x: screen.x + r, y: screen.y + screen.height - r, angle: Math.PI / 2 },
@@ -130,6 +127,11 @@ function screenIntersection(content: DeviceFrameRect, geometry: DeviceFrameGeome
 			y: corner.y + Math.sin(corner.angle + ((i / 24) * Math.PI) / 2) * r,
 		})),
 	);
+}
+
+/** Clip the recording to both its crop and the physical screen's rounded aperture. */
+function screenIntersection(content: DeviceFrameRect, geometry: DeviceFrameGeometry) {
+	let points = getScreenOutline(geometry);
 	for (const [axis, edge, minimum] of [
 		["x", content.x, true],
 		["x", content.x + content.width, false],
@@ -161,6 +163,33 @@ function drawPolygon(graphics: Graphics, points: { x: number; y: number }[]) {
 	graphics.moveTo(points[0].x, points[0].y);
 	for (const point of points.slice(1)) graphics.lineTo(point.x, point.y);
 	graphics.closePath();
+}
+
+/** Opaque screen aperture behind the camera so uncovered screen pixels stay black. */
+export function drawDeviceFrameBackdrop(
+	graphics: Graphics,
+	frame: DeviceFrame | undefined,
+	content: DeviceFrameRect,
+	orientation?: DeviceFrameOrientation,
+	stageSize?: { width: number; height: number },
+): boolean {
+	graphics.clear();
+	const geometry = getDeviceFrameGeometry(frame, content, orientation);
+	if (!geometry) return false;
+	// Vertical frames keep the complete phone visible; hide the scene wallpaper
+	// around it with a dark backdrop instead of letting it peek in at the sides.
+	if (stageSize && stageSize.height > stageSize.width) {
+		drawPolygon(graphics, [
+			{ x: 0, y: 0 },
+			{ x: stageSize.width, y: 0 },
+			{ x: stageSize.width, y: stageSize.height },
+			{ x: 0, y: stageSize.height },
+		]);
+		graphics.fill(0x000000);
+	}
+	drawPolygon(graphics, getScreenOutline(geometry));
+	graphics.fill(0x000000);
+	return true;
 }
 
 /** Letterbox only the space outside the crop, clipped to the physical aperture. */

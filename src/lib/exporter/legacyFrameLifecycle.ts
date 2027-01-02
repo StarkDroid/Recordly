@@ -39,6 +39,8 @@ export function destroy(
 		| "zoomBlurFilter"
 		| "motionBlurFilter"
 		| "cameraContainer"
+		| "deviceFrameOverlay"
+		| "deviceFrameBackdrop"
 		| "videoEffectsContainer"
 		| "videoContainer"
 		| "maskGraphics"
@@ -82,6 +84,8 @@ export function destroy(
 	context.zoomBlurFilter?.destroy();
 	context.motionBlurFilter?.destroy();
 	context.cameraContainer = null;
+	context.deviceFrameOverlay = null;
+	context.deviceFrameBackdrop = null;
 	context.videoEffectsContainer = null;
 	context.videoContainer = null;
 	context.maskGraphics = null;

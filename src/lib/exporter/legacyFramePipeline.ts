@@ -27,6 +27,8 @@ export async function renderFrame(
 		| "videoTextureSource"
 		| "cursorOverlay"
 		| "cursorContainer"
+		| "deviceFrameOverlay"
+		| "deviceFrameBackdrop"
 		| "updateLayout"
 		| "layoutCache"
 		| "webcamForwardFrameSource"
@@ -56,6 +58,8 @@ export async function renderFrame(
 
 	context.currentVideoTime = timestamp / 1000000;
 	context.cameraContainer.visible = videoFrame !== null;
+	if (context.deviceFrameOverlay) context.deviceFrameOverlay.visible = videoFrame !== null;
+	if (context.deviceFrameBackdrop) context.deviceFrameBackdrop.visible = videoFrame !== null;
 	if (!videoFrame) {
 		context.webcamMotionBlur.reset();
 		context.updateAnimationState(backgroundTimelineTimestamp / 1000, cursorTimestamp / 1000);

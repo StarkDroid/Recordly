@@ -92,6 +92,10 @@ export class FrameRenderer implements FrameRenderContext {
 
 		this.currentVideoTime = timestamp / 1_000_000;
 		this.scene.cameraContainer.visible = videoFrame !== null;
+		if (this.scene.deviceFrameOverlay)
+			this.scene.deviceFrameOverlay.visible = videoFrame !== null;
+		if (this.scene.deviceFrameBackdrop)
+			this.scene.deviceFrameBackdrop.visible = videoFrame !== null;
 		if (!videoFrame) {
 			this.motion.updateAnimationState(
 				backgroundTimelineTimestamp / 1000,
@@ -108,6 +112,9 @@ export class FrameRenderer implements FrameRenderContext {
 			if (this.scene.webcamRootContainer) this.scene.webcamRootContainer.visible = false;
 			this.webcam.webcamMotionBlur.reset();
 			if (this.scene.captionContainer) this.scene.captionContainer.visible = false;
+			if (this.scene.deviceFrameOverlay || this.scene.deviceFrameBackdrop) {
+				for (const layer of this.shadows.videoShadowLayers) layer.container.visible = false;
+			}
 			// Gap frames must bypass canvas annotation compositing as well as Pixi layers.
 			this.annotations.outputCanvasOverride = null;
 			this.scene.app.render();

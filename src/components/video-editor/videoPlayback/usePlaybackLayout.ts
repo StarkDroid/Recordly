@@ -2,9 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import { toast } from "@/components/ui/toast";
 import { translate } from "@/i18n/runtime";
 import { enablePitchPreservingPlayback } from "@/lib/mediaTiming";
-import { DeviceFrameOverlay } from "../deviceFrameOverlay";
-import { getWebcamSplitBandFrac } from "../webcamOverlay";
+import { DeviceFrameBackdrop, DeviceFrameOverlay } from "../deviceFrameOverlay";
 import { type ZoomDepth, type ZoomFocus, type ZoomRegion } from "../types";
+import { getWebcamSplitBandFrac } from "../webcamOverlay";
 import { clampFocusToStage as clampFocusToStageUtil } from "./focusUtils";
 import { layoutVideoContent as layoutVideoContentUtil } from "./layoutUtils";
 import { updateOverlayIndicator } from "./overlayUtils";
@@ -113,6 +113,7 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 	// Pixi rounds buffer pixels at fractional resolution. Keep the previous
 	// layout size in CSS pixels for camera translation during a viewport resize.
 	const bezelRef = useRef<DeviceFrameOverlay | null>(null);
+	const bezelBackdropRef = useRef<DeviceFrameBackdrop | null>(null);
 	const bezelGeneration = useRef(0);
 	const laidOutStageSizeRef = useRef({ width: 0, height: 0 });
 
@@ -229,20 +230,35 @@ export function usePlaybackLayout(input: usePlaybackLayoutInput) {
 			if (deviceFrame === "none") {
 				if (bezelRef.current && !bezelRef.current.destroyed) bezelRef.current.destroy();
 				bezelRef.current = null;
+				if (bezelBackdropRef.current && !bezelBackdropRef.current.destroyed)
+					bezelBackdropRef.current.destroy();
+				bezelBackdropRef.current = null;
 			} else {
+				if (!bezelBackdropRef.current || bezelBackdropRef.current.destroyed) {
+					bezelBackdropRef.current = new DeviceFrameBackdrop();
+				}
+				const backdrop = bezelBackdropRef.current;
+				if (backdrop.parent !== app.stage) {
+					if (backdrop.parent) backdrop.parent.removeChild(backdrop);
+					app.stage.addChildAt(backdrop, app.stage.getChildIndex(cameraContainer));
+				}
 				if (
 					!bezelRef.current ||
 					bezelRef.current.destroyed ||
-					bezelRef.current.parent !== cameraContainer
+					bezelRef.current.parent !== app.stage
 				) {
+					if (bezelRef.current && !bezelRef.current.destroyed) {
+						bezelRef.current.parent?.removeChild(bezelRef.current);
+					}
 					bezelRef.current = new DeviceFrameOverlay();
-					cameraContainer.addChildAt(
+					app.stage.addChildAt(
 						bezelRef.current,
-						cameraContainer.getChildIndex(videoEffectsContainer) + 1,
+						app.stage.getChildIndex(cameraContainer) + 1,
 					);
 				}
 				const bezel = bezelRef.current;
 				const orientation = result.orientation;
+				backdrop.layout(deviceFrame, result.maskRect, orientation, result.stageSize);
 				void bezel
 					.load(deviceFrame)
 					.then(() => {

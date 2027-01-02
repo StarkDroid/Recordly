@@ -1,3 +1,4 @@
+import { hasDeviceFrame } from "@/components/video-editor/deviceFrame";
 import { computeCameraTransform } from "@/components/video-editor/videoPlayback/cameraTransform";
 import {
 	type CursorFollowCameraState,
@@ -48,6 +49,7 @@ export class FrameMotion {
 		if (!this.context.scene.cameraContainer || !this.context.geometry.layoutCache) {
 			return 0;
 		}
+		const deviceFrameActive = hasDeviceFrame(this.context.config.deviceFrame);
 
 		const target = resolveSceneZoomTarget({
 			zoomRegions: this.context.config.zoomRegions,
@@ -65,20 +67,23 @@ export class FrameMotion {
 			stageSize: this.context.geometry.layoutCache.stageSize,
 			baseMask: this.context.geometry.layoutCache.maskRect,
 			lockCursorToCenter:
+				!deviceFrameActive &&
 				this.context.geometry.layoutCache.stageSize.height >
-				this.context.geometry.layoutCache.stageSize.width,
-			coverFollowScale: isWebcamCursorFollowEnabled(this.context.config.webcam, {
-				width: this.context.geometry.layoutCache.stageSize.width,
-				height: this.context.geometry.layoutCache.stageSize.height,
-			})
-				? getSplitFollowScale({
-						stageWidth: this.context.geometry.layoutCache.stageSize.width,
-						stageHeight: this.context.geometry.layoutCache.stageSize.height,
-						splitBandFrac: getWebcamSplitBandFrac(this.context.config.webcam) ?? 0,
-						videoWidth: this.context.geometry.layoutCache.videoSize.width,
-						videoHeight: this.context.geometry.layoutCache.videoSize.height,
-					})
-				: undefined,
+					this.context.geometry.layoutCache.stageSize.width,
+			coverFollowScale:
+				!deviceFrameActive &&
+				isWebcamCursorFollowEnabled(this.context.config.webcam, {
+					width: this.context.geometry.layoutCache.stageSize.width,
+					height: this.context.geometry.layoutCache.stageSize.height,
+				})
+					? getSplitFollowScale({
+							stageWidth: this.context.geometry.layoutCache.stageSize.width,
+							stageHeight: this.context.geometry.layoutCache.stageSize.height,
+							splitBandFrac: getWebcamSplitBandFrac(this.context.config.webcam) ?? 0,
+							videoWidth: this.context.geometry.layoutCache.videoSize.width,
+							videoHeight: this.context.geometry.layoutCache.videoSize.height,
+						})
+					: undefined,
 		});
 
 		const state = this.animationState;
@@ -115,19 +120,21 @@ export class FrameMotion {
 				projectedCursor && projectedCursor.visible
 					? { cx: projectedCursor.cx, cy: projectedCursor.cy }
 					: null,
-			center: getWebcamCoverFit(this.context.config.webcam, {
-				width: this.context.geometry.layoutCache.stageSize.width,
-				height: this.context.geometry.layoutCache.stageSize.height,
-			})
-				? {
-						x:
-							this.context.geometry.layoutCache.maskRect.x +
-							this.context.geometry.layoutCache.maskRect.width / 2,
-						y:
-							this.context.geometry.layoutCache.maskRect.y +
-							this.context.geometry.layoutCache.maskRect.height / 2,
-					}
-				: undefined,
+			center:
+				!deviceFrameActive &&
+				getWebcamCoverFit(this.context.config.webcam, {
+					width: this.context.geometry.layoutCache.stageSize.width,
+					height: this.context.geometry.layoutCache.stageSize.height,
+				})
+					? {
+							x:
+								this.context.geometry.layoutCache.maskRect.x +
+								this.context.geometry.layoutCache.maskRect.width / 2,
+							y:
+								this.context.geometry.layoutCache.maskRect.y +
+								this.context.geometry.layoutCache.maskRect.height / 2,
+						}
+					: undefined,
 			tuning: {
 				stiffnessMultiplier: this.context.config.cameraSpringStiffnessMultiplier,
 				dampingMultiplier: this.context.config.cameraSpringDampingMultiplier,

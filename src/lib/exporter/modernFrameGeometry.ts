@@ -1,4 +1,7 @@
-import { getDeviceFrameGeometry, resolveDeviceFrameOrientation } from "@/components/video-editor/deviceFrame";
+import {
+	getDeviceFrameGeometry,
+	resolveDeviceFrameOrientation,
+} from "@/components/video-editor/deviceFrame";
 import {
 	applyVideoContentLayout,
 	computePaddedLayout,
@@ -70,8 +73,13 @@ export class FrameGeometry {
 			deviceFrame,
 			orientation,
 		});
-		if (deviceFrame && deviceFrame !== "none")
+		if (deviceFrame && deviceFrame !== "none") {
 			this.context.scene.deviceFrameOverlay?.layout(deviceFrame, rect, orientation);
+			this.context.scene.deviceFrameBackdrop?.layout(deviceFrame, rect, orientation, {
+				width,
+				height,
+			});
+		}
 
 		const frame = getDeviceFrameGeometry(deviceFrame, rect, orientation);
 		const shadow = frame?.body ?? rect;

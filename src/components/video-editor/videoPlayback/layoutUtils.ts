@@ -7,6 +7,7 @@ import {
 	type DeviceFrameOrientationSetting,
 	drawVideoScreenMask,
 	getDeviceFrameInsets,
+	hasDeviceFrame,
 	resolveDeviceFrameOrientation,
 } from "../deviceFrame";
 import { ADVANCED_VERTICAL_PADDING_MAX, type CropRegion, type Padding } from "../types";
@@ -176,16 +177,17 @@ export function computePaddedLayout(params: {
 	const fullFrameVideoW = croppedVideoWidth / screenFracW;
 	const fullFrameVideoH = croppedVideoHeight / screenFracH;
 
-	const scale =
-		splitFrac || coverFit
-			? Math.max(
-					fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
-					fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
-				)
-			: Math.min(
-					fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
-					fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
-				);
+	const deviceFrameActive = hasDeviceFrame(deviceFrame);
+	const cover = !deviceFrameActive && Boolean(splitFrac || coverFit);
+	const scale = cover
+		? Math.max(
+				fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
+				fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
+			)
+		: Math.min(
+				fullFrameVideoW > 0 ? maxDisplayWidth / fullFrameVideoW : 0,
+				fullFrameVideoH > 0 ? maxDisplayHeight / fullFrameVideoH : 0,
+			);
 
 	const fullVideoDisplayWidth = videoWidth * scale;
 	const fullVideoDisplayHeight = videoHeight * scale;

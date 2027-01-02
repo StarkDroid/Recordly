@@ -1,6 +1,9 @@
-import { DeviceFrameOverlay } from "@/components/video-editor/deviceFrameOverlay";
 import { Application, Container, Graphics } from "pixi.js";
 import { ensureCaptionFontLoaded } from "@/components/video-editor/captionFonts";
+import {
+	DeviceFrameBackdrop,
+	DeviceFrameOverlay,
+} from "@/components/video-editor/deviceFrameOverlay";
 import {
 	DEFAULT_CURSOR_CONFIG,
 	PixiCursorOverlay,
@@ -105,6 +108,8 @@ export async function initialize(
 		| "createPixiApplication"
 		| "app"
 		| "cameraContainer"
+		| "deviceFrameOverlay"
+		| "deviceFrameBackdrop"
 		| "videoEffectsContainer"
 		| "videoContainer"
 		| "cursorContainer"
@@ -152,8 +157,15 @@ export async function initialize(
 	context.app.stage.addChild(context.cameraContainer);
 	context.cameraContainer.addChild(context.videoEffectsContainer);
 	if (context.config.deviceFrame && context.config.deviceFrame !== "none") {
+		const backdrop = new DeviceFrameBackdrop();
+		context.deviceFrameBackdrop = backdrop;
+		context.app.stage.addChildAt(
+			backdrop,
+			context.app.stage.getChildIndex(context.cameraContainer),
+		);
 		const overlay = new DeviceFrameOverlay();
-		context.cameraContainer.addChild(overlay);
+		context.deviceFrameOverlay = overlay;
+		context.app.stage.addChild(overlay);
 		await overlay.load(context.config.deviceFrame);
 	}
 	context.cameraContainer.addChild(context.cursorContainer);
