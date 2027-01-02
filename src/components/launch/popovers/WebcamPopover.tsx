@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/icons";
 import { Slider } from "@/components/ui/slider";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
-import type { WebcamLayout, WebcamShape } from "../../video-editor/types";
+import type { WebcamShape } from "../../video-editor/types";
 import { getWebcamClipPath, getWebcamRoundnessValue } from "../../video-editor/webcamOverlay";
 import { WebcamUnavailable } from "../WebcamUnavailable";
 import { useHudPopoverState } from "./LaunchPopoverCoordinator";
@@ -63,9 +63,6 @@ export function WebcamPopover({
 	roundness,
 	shape,
 	onRoundnessChange,
-	layout,
-	size,
-	onSizeChange,
 	setWebcamPreviewNode,
 	videoDevices,
 	webcamDeviceId,
@@ -85,9 +82,6 @@ export function WebcamPopover({
 	roundness: number;
 	shape?: WebcamShape;
 	onRoundnessChange?: (roundness: number) => void;
-	layout?: WebcamLayout;
-	size: number;
-	onSizeChange?: (size: number) => void;
 	setWebcamPreviewNode: (node: HTMLVideoElement | null) => void;
 	videoDevices: DeviceOption[];
 	webcamDeviceId?: string;
@@ -168,15 +162,6 @@ export function WebcamPopover({
 						</div>
 					)}
 				</div>
-			)}
-			{webcamEnabled && layout !== "split" && onSizeChange && (
-				<PopoverSlider
-					label={appT("settings.effects.webcamWidth", "Webcam size")}
-					value={size}
-					min={10}
-					max={100}
-					onChange={onSizeChange}
-				/>
 			)}
 			{webcamEnabled && onRoundnessChange && (
 				<PopoverSlider

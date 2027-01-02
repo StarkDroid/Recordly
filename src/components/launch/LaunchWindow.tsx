@@ -236,8 +236,6 @@ function LaunchWindowContent() {
 	const {
 		webcamPreviewRoundness,
 		webcamPreviewShape,
-		webcamPreviewLayout,
-		webcamPreviewSize,
 		updateWebcamPreviewSettings,
 		showFloatingWebcamPreview,
 		setShowFloatingWebcamPreview,
@@ -647,15 +645,6 @@ function LaunchWindowContent() {
 				previewError={webcamPreview.webcamPreviewError}
 				roundness={webcamPreviewRoundness}
 				shape={webcamPreviewShape}
-				layout={webcamPreviewLayout}
-				size={webcamPreviewSize}
-				onSizeChange={(value) =>
-					updateWebcamPreviewSettings({
-						width: value,
-						size: value,
-						...(webcamPreviewShape === "squircle" ? { height: value } : {}),
-					})
-				}
 				onRoundnessChange={(value) =>
 					updateWebcamPreviewSettings(getWebcamRoundnessPatch(value))
 				}
