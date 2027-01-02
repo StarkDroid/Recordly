@@ -1193,7 +1193,7 @@ function updateTrayMenu(recording: boolean = false) {
 						}
 					},
 				},
-				createUpdateMenuItem(),
+				...(LOCAL_MODE ? [] : [createUpdateMenuItem()]),
 				{
 					label: nativeT("quit"),
 					click: () => {
