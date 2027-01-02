@@ -2,6 +2,127 @@
 
 Every release collects the merged pull requests not covered by an earlier release tag, with entries grouped from their titles and descriptions.
 
+## v2.2.0 - 2027-01-02
+
+### Features
+
+#### Integrate safe upstream PRs (2026-12-31) ([#7](https://github.com/StarkDroid/Recordly/pull/7)) by @StarkDroid
+
+Integrates the open upstream PRs that are safe alongside the fork customizations, and refreshes previously integrated PRs whose upstream heads received follow-up fixes. Upstream PR numbers refer to webadderallorg/Recordly.
+
+##### Integrated (new)
+- **#1505** Keep the saved camera and microphone working after a restart: resolve stale per-origin device IDs by label and fall back to the default camera instead of failing startup.
+- **#1507** Reserve undo/redo shortcuts and pause editor shortcuts while recording a key binding.
+- **#1523** Allow capitalization-only project renames on Windows while keeping backups, checkpoints and thumbnails.
+- **#1524** Restore the project name and rename control after a refused library rename.
+- **#1525** Pass clicks outside the idle HUD through on X11, including short-screen clipping after menu close.
+- **#1529** Reuse `Intl.NumberFormat` in timeline blocks to reduce per-frame allocations during playback.
+
+##### Refreshed (previously integrated)
+- **#1394** Match current frame in custom gradients: adds stale-frame rejection and restores the `FrameSampleContext.Provider` that was lost in an earlier sync conflict resolution (the button had stopped rendering).
+- **#1387** Filler word and long-silence removal: latest timing/audio-alignment fixes, language selection and pause threshold.
+- **#1392** Discard and record again: latest safety/serialization fixes, plus restored editor header trigger/dialog wiring lost in the sync resolution.
+
+##### Reviewed and skipped
+- #1504 (portrait mouse follow duplicates the fork's vertical pointer-locked framing).
+- #1510 (audio timing/export overlap), #1512 (conflicts with the current HUD popover API), #1513/#1514/#1515/#1516/#1517/#1518/#1520 (large upstream integration PRs touching fork-customized launch, annotation, timeline, recording or export paths), #1530 (stacked on #1515).
+- Updated heads of already-integrated #1391/#1421/#1422/#1423 conflict heavily with the fork's rewritten annotation, idle-cut, loudness and multi-ratio code; left for targeted refresh later.
+- Draft PRs #1448/#1456/#1501 skipped.
+
+##### Docs
+- AGENTS.md records the 2026-12-31 upstream sync, PR triage, drawing annotation architecture, restored sync-regression checks and the known Windows Vitest baseline (69 failures in 11 platform-environment suites).
+
+##### Verification
+- `npm run typecheck` clean
+- `npm run lint` clean (only 2 pre-existing hook-deps warnings)
+- Full `npm test`: same 11 platform-environment failing suites / 69 tests as the fork baseline; no new failures; 581 files passed
+- Targeted tests for every integrated PR and refreshed feature passed
+
+#### Show captured audio waveforms on the timeline ([#9](https://github.com/StarkDroid/Recordly/pull/9)) by @StarkDroid
+
+##### Summary
+
+Adds a dedicated captured-audio view to the editor timeline, showing the waveform of the recorded audio (microphone, system audio, or embedded source audio) underneath the video clip track.
+
+##### Changes
+
+- Show the existing source-audio waveform rows automatically whenever clips and captured audio peaks are available, instead of hiding them behind the removed per-clip separation setting.
+- Render the captured waveform for every clip, following cuts, trims, moves and clip speed through the existing source-span mapping.
+- Keep the waveform rows synced with timeline height/track counting and show the source-audio volume control whenever a clip with captured audio is selected.
+- Add a Playwright regression test that mocks a captured microphone sidecar and verifies the new track draws a waveform canvas.
+
+##### Verification
+
+- `npm run typecheck` clean
+- `npm run lint` clean (2 pre-existing hook dependency warnings)
+- Timeline/audio Vitest suites: 29 files / 348 tests passed
+- New UI test `tests/ui/captured-audio-timeline.spec.ts` passed
+
+#### Add device frame orientation control with ratio-aware default ([#11](https://github.com/StarkDroid/Recordly/pull/11)) by @StarkDroid
+
+##### Summary
+- Add an orientation selector (Auto, Portrait, Landscape) to the device frame settings.
+- Device frame orientation now defaults to the chosen frame ratio: portrait ratios use portrait hardware, otherwise landscape.
+- Carry the orientation through preview, modern/legacy video export, GIF export, project thumbnails, saved projects, and editor presets/preferences.
+- Keep a manual Portrait/Landscape override independent of the selected aspect ratio.
+- Keep device frames fully visible across aspect ratios: render the frame and backdrop outside the camera transform, contain-fit the frame, and disable vertical cover-follow while a frame is active.
+- Hide **Check for Updates** in the tray/taskbar popup in local mode, matching the application Help menu.
+- Show the current app version centered at the bottom of the Home sidebar.
+
+##### Test plan
+- [x] `npm run typecheck`
+- [x] `npx vitest run src/components/video-editor src/lib/exporter` (2919 tests)
+- [x] `npx vitest run src/components/video-editor/deviceFrame.test.ts` (2925 tests) and `tests/ui/device-frame-orientation.spec.ts`
+- [x] `npx vitest run src/components/video-editor/dashboard/AppVersionLabel.test.tsx`
+- [x] `npx playwright test tests/ui/device-frame-orientation.spec.ts --workers=1`
+- [x] `npm run lint`
+
+### Fixes
+
+#### Keep recorded webcam synced with timeline cuts ([#8](https://github.com/StarkDroid/Recordly/pull/8)) by @StarkDroid
+
+##### Root cause
+
+Windows native capture names the screen file with the main-process start timestamp, while the webcam writer names its file with the renderer's start timestamp. Paired recordings therefore differ by a few milliseconds, for example:
+
+- `recording-1798816346909.mp4`
+- `recording-1798816346891-webcam.mp4`
+
+shouldLoopWebcamSource only recognized matching stems or the exact `recording-<video timestamp>-webcam` filename, so these recorded webcams were misclassified as standalone uploads and saved with loop: true.
+
+With loop: true, webcam sync follows timeline time instead of the screen source time (webcamReferenceSeconds). Cutting out a middle segment makes screen video and mic audio jump forward in source time, while the webcam keeps playing on the uncut timeline clock — producing the drift where the webcam appears not to receive the cuts.
+
+##### Fix
+
+- Recognize separately timestamped `recording-<digits>` / `recording-<digits>-webcam` files in the same recordings folder as a paired recording when their start timestamps are within the startup skew window.
+- Recompute webcam pairing when loading saved projects so projects already saved with the incorrect loop: true are repaired in memory and follow cuts again; the corrected flag persists on the next save.
+- Added regression tests covering the observed paired filenames, old saved projects, and non-paired uploads.
+
+##### Verification
+
+- `npm run typecheck` clean
+- `npm run lint` clean (2 pre-existing hook dependency warnings)
+- Targeted suite: 18 files / 258 tests passed, including webcam sync, project load, clip playback and modern/legacy webcam export tests
+
+#### Remove webcam width control from the recording HUD ([#12](https://github.com/StarkDroid/Recordly/pull/12)) by @StarkDroid
+
+Remove the webcam width slider from the recording HUD camera picker, keep rounding in the HUD and width controls in the editor.
+
+#### Eliminate double zoom-out, detect stale MCP setups, and restore preview quality ([#10](https://github.com/StarkDroid/Recordly/pull/10)) by @StarkDroid
+
+##### Summary
+- Fix the double zoom-out after an isolated zoom region: pointer follow now starts from the displayed zoom scale instead of replaying the spring from the old zoom depth.
+- Detect Recordly-managed MCP client entries left by another profile/installation, mark them as needing repair, and allow **Repair setup** to replace the stale entry instead of conflicting.
+- Restore visible production preview quality controls: a **Quality** menu (Auto with effective scale, Full, 1/2, 1/4) and the **Proxy** quality menu beside Crop.
+
+##### Test plan
+- [x] `npm run typecheck`
+- [x] `npx vitest run electron/agentConnections.test.ts src/components/video-editor/videoPlayback/cameraPan.test.ts src/components/video-editor/hooks/usePlaybackResolution.test.ts src/i18n tests`
+- [x] `npx playwright test tests/ui/preview-quality.spec.ts --workers=1`
+- [x] `npm test` (Windows baseline only: 69 failures in 11 known platform-environment suites)
+- [x] Rendered the open project via the CLI renderer and verified a single smooth zoom-out around 68.6–72.0 s.
+- [x] `npm run build:win` and installed `release/Recordly-windows-x64.exe`.
+
 ## v2.1.0 - 2026-12-25
 
 ### Features
@@ -101,4 +222,3 @@ Follow-up to #1: the duplication clusters that were deliberately left alone ther
 - `npm run typecheck` passes.
 - `npm test`: 6168 passed; 5 Windows-only failures (temp-dir EPERM/ENOTEMPTY and a POSIX path expectation), unrelated to these changes.
 - `npm audit --omit=dev`: 0 vulnerabilities. 13 dev/build-tooling advisories remain in the electron-builder chain and tar; npm's only fix would downgrade electron-builder.
-
